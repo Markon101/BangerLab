@@ -1,0 +1,7 @@
+/target/
+/runs/
+*.wav
+*.mid
+*.flac
+*.npy
+*.part
