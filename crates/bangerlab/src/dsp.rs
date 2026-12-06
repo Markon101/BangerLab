@@ -1,0 +1,448 @@
+//! Prepared voice kernels. State belongs to a voice and never crosses track workers.
+use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
+use serde::{Deserialize, Serialize};
+use std::f32::consts::{PI, TAU};
+
+pub type Stereo = [f32; 2];
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Neural,
+    Additive,
+    Bass,
+    Waveguide,
+    Modal,
+    Kick,
+    Snare,
+    Hat,
+    Swell,
+}
+impl Kind {
+    pub fn percussion(self) -> bool {
+        matches!(self, Self::Kick | Self::Snare | Self::Hat)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Instrument {
+    pub schema: u32,
+    pub kind: Kind,
+    pub attack_s: f32,
+    pub release_s: f32,
+    pub tone: f32,
+    pub motion: f32,
+}
+
+impl Instrument {
+    pub fn preset(kind: Kind) -> Self {
+        let (attack_s, release_s, tone, motion) = match kind {
+            Kind::Neural => (0.018, 0.39, 0.57, 0.60),
+            Kind::Additive => (0.28, 0.71, 0.46, 0.53),
+            Kind::Bass => (0.008, 0.11, 0.66, 0.43),
+            Kind::Waveguide => (0.003, 0.58, 0.50, 0.27),
+            Kind::Modal => (0.004, 0.93, 0.55, 0.35),
+            Kind::Kick => (0.0015, 0.28, 0.52, 0.50),
+            Kind::Snare => (0.001, 0.22, 0.55, 0.55),
+            Kind::Hat => (0.001, 0.11, 0.68, 0.34),
+            Kind::Swell => (0.18, 0.34, 0.60, 0.67),
+        };
+        Self {
+            schema: SCHEMA,
+            kind,
+            attack_s,
+            release_s,
+            tone,
+            motion,
+        }
+    }
+
+    pub fn validate(self) -> Result<()> {
+        require(
+            self.schema == SCHEMA
+                && (0.0005..=5.0).contains(&self.attack_s)
+                && (0.005..=5.0).contains(&self.release_s)
+                && (0.0..=1.0).contains(&self.tone)
+                && (0.0..=1.0).contains(&self.motion),
+            "invalid instrument parameters",
+        )
+    }
+}
+
+#[inline]
+pub fn smooth(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+#[inline]
+fn pole(hz: f32, rate: f32) -> f32 {
+    1.0 - (-TAU * hz.min(rate * 0.44) / rate).exp()
+}
+
+#[inline]
+fn wave(p: f32) -> f32 {
+    (p * TAU).sin()
+}
+
+#[derive(Clone, Copy, Default)]
+struct Resonator {
+    sin: f32,
+    cos: f32,
+    step_s: f32,
+    step_c: f32,
+}
+
+impl Resonator {
+    fn new(hz: f32, rate: f32, decay: f32, phase: f32) -> Self {
+        if hz >= rate * 0.45 {
+            return Self::default();
+        }
+        let (sin, cos) = (phase * TAU).sin_cos();
+        let (s, c) = (TAU * hz / rate).sin_cos();
+        let d = (-decay / rate).exp();
+        Self {
+            sin,
+            cos,
+            step_s: s * d,
+            step_c: c * d,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> f32 {
+        let y = self.sin;
+        let z = self.cos;
+        self.sin = y * self.step_c + z * self.step_s;
+        self.cos = z * self.step_c - y * self.step_s;
+        y
+    }
+}
+
+struct Guide {
+    ring: Vec<f32>,
+    cursor: usize,
+    prev: f32,
+    x: f32,
+    y: f32,
+    a: f32,
+    decay: f32,
+    damping: f32,
+}
+
+impl Guide {
+    fn new(rate: f32, hz: f32, instrument: Instrument, rng: &mut Rng) -> Self {
+        let length = (rate / hz - 0.5).max(2.0);
+        let size = length as usize;
+        let frac = length - size as f32;
+        let mut ring = Vec::with_capacity(size);
+        let mut filtered = 0.0;
+        for _ in 0..size {
+            filtered += (rng.signed() - filtered) * (0.24 + 0.50 * instrument.tone);
+            ring.push(filtered);
+        }
+        let dc = ring.iter().sum::<f32>() / size as f32;
+        for x in &mut ring {
+            *x -= dc;
+        }
+        Self {
+            ring,
+            cursor: 0,
+            prev: 0.0,
+            x: 0.0,
+            y: 0.0,
+            a: (1.0 - frac.max(0.001)) / (1.0 + frac.max(0.001)),
+            decay: (-2.0 * size as f32 / rate).exp(),
+            damping: 0.5,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self) -> f32 {
+        let sample = self.ring[self.cursor];
+        let low = self.damping * sample + (1.0 - self.damping) * self.prev;
+        self.prev = sample;
+        let delayed = self.a * (low - self.y) + self.x;
+        self.x = low;
+        self.y = delayed;
+        self.ring[self.cursor] = delayed * self.decay;
+        self.cursor += 1;
+        if self.cursor == self.ring.len() {
+            self.cursor = 0;
+        }
+        sample
+    }
+}
+
+pub struct Voice {
+    instrument: Instrument,
+    pub end: usize,
+    start: usize,
+    gate: usize,
+    attack: f32,
+    inverse_rate: f32,
+    amplitude: f32,
+    hz: f32,
+    band: usize,
+    seed_phase: f32,
+    phase: [f32; 3],
+    filter: [f32; 3],
+    coefficient: [f32; 3],
+    sweep: f32,
+    sweep_decay: f32,
+    decay: [f32; 2],
+    decay_coeff: [f32; 2],
+    rng: Rng,
+    partials: [Resonator; 12],
+    guide: Option<Guide>,
+}
+
+impl Voice {
+    pub fn new(
+        instrument: Instrument,
+        rate: u32,
+        hz: f32,
+        start: usize,
+        gate: usize,
+        velocity: u8,
+        seed: u64,
+    ) -> Self {
+        let sr = rate as f32;
+        let kind = instrument.kind;
+        // The pitch guard is shared by kernels; near-Nyquist fundamentals are silenced by the renderer.
+        let hz = hz.min(sr * 0.45);
+        let mut rng = Rng::new(seed);
+        let seed_phase = rng.unit();
+        let mut partials = [Resonator::default(); 12];
+        if kind == Kind::Additive {
+            for (i, r) in partials.iter_mut().enumerate() {
+                let harmonic = (i % 6 + 1) as f32;
+                let detune = if i < 6 { 0.998 } else { 1.0022 };
+                *r = Resonator::new(
+                    hz * harmonic * detune,
+                    sr,
+                    0.034,
+                    seed_phase + harmonic * 0.237,
+                );
+            }
+        }
+        if kind == Kind::Modal {
+            for (i, ratio) in [1.0, 2.011, 2.764, 4.09, 5.44, 7.33]
+                .into_iter()
+                .enumerate()
+            {
+                partials[i] = Resonator::new(hz * ratio, sr, 1.9 + i as f32 * 2.6, 0.0);
+            }
+        }
+        let guide = (kind == Kind::Waveguide).then(|| Guide::new(sr, hz, instrument, &mut rng));
+        let coefficient = match kind {
+            Kind::Bass => [
+                pole(260.0 + instrument.tone * 1_260.0, sr),
+                pole(85.0, sr),
+                0.0,
+            ],
+            Kind::Snare => [pole(950.0, sr), pole(5500.0, sr), 0.0],
+            Kind::Hat => [pole(5300.0 + instrument.tone * 2100.0, sr), 0.0, 0.0],
+            Kind::Swell => [pole(260.0, sr), pole(5700.0, sr), 0.0],
+            _ => [0.0; 3],
+        };
+        let (decay_a, decay_b) = match kind {
+            Kind::Kick => (11.0, 260.0),
+            Kind::Snare => (26.0, 16.5),
+            Kind::Hat => (41.0, 5.0),
+            _ => (0.0, 0.0),
+        };
+        Self {
+            instrument,
+            end: gate + (instrument.release_s * sr).ceil() as usize,
+            start,
+            gate,
+            attack: (instrument.attack_s * sr).min(((gate - start) as f32 * 0.6).max(1.0)),
+            inverse_rate: 1.0 / sr,
+            amplitude: (f32::from(velocity) / 127.0).powf(1.35),
+            hz,
+            band: WaveBank::band(hz * 1.01),
+            seed_phase,
+            phase: [0.0, seed_phase, 0.0],
+            filter: [0.0; 3],
+            coefficient,
+            sweep: 1.0,
+            sweep_decay: (-42.0 / sr).exp(),
+            decay: [1.0; 2],
+            decay_coeff: [(-decay_a / sr).exp(), (-decay_b / sr).exp()],
+            rng,
+            partials,
+            guide,
+        }
+    }
+
+    #[inline]
+    fn advance(&mut self, index: usize, hz: f32) -> f32 {
+        let phase = self.phase[index];
+        let next = phase + hz * self.inverse_rate;
+        self.phase[index] = next - next.floor();
+        phase
+    }
+
+    #[inline]
+    fn lowpass(&mut self, index: usize, signal: f32) -> f32 {
+        self.filter[index] += self.coefficient[index] * (signal - self.filter[index]);
+        self.filter[index]
+    }
+
+    #[inline]
+    fn decay(&mut self, i: usize) -> f32 {
+        let x = self.decay[i];
+        self.decay[i] *= self.decay_coeff[i];
+        x
+    }
+
+    pub fn render(
+        &mut self,
+        start: usize,
+        out: &mut [Stereo],
+        gain: Stereo,
+        bank: Option<&WaveBank>,
+    ) {
+        let lo = start.max(self.start);
+        let hi = (start + out.len()).min(self.end);
+        let gate_len = (self.gate - self.start) as f32;
+        for sample in lo..hi {
+            let age = (sample - self.start) as f32;
+            let attack = smooth((age + 1.0) / self.attack);
+            let release = if sample >= self.gate {
+                let progress = (self.end - sample - 1) as f32 / (self.end - self.gate) as f32;
+                progress * progress
+            } else {
+                1.0
+            };
+            let env = attack * release * self.amplitude;
+            let t = age * self.inverse_rate;
+            let sound = match self.instrument.kind {
+                Kind::Neural => {
+                    let motion = self.instrument.motion;
+                    let control = (self.instrument.tone
+                        + motion
+                            * (0.22 * wave(t * 0.83 + self.seed_phase) + 0.15 * smooth(t * 4.0)))
+                    .clamp(0.0, 1.0);
+                    let vibrato = 1.0 + 0.0018 * smooth(t * 4.0) * wave(t * 5.1);
+                    let a = self.advance(0, self.hz * vibrato * 0.999);
+                    let b = self.advance(1, self.hz * vibrato * 1.001);
+                    let bank = bank.expect("prepared neural bank");
+                    [
+                        0.63 * bank.sample(self.band, a, control) + 0.13 * wave(a),
+                        0.63 * bank.sample(self.band, b, control) + 0.13 * wave(a),
+                    ]
+                }
+                Kind::Additive => {
+                    let mut stereo = [0.0; 2];
+                    let drift = 0.5 + 0.5 * wave(t * 0.32 + self.seed_phase);
+                    let tilt =
+                        self.instrument.tone * (0.68 + self.instrument.motion * drift * 0.55);
+                    let weights = [0.58, 0.23, 0.16, 0.11, 0.066, 0.042];
+                    for (i, resonator) in self.partials.iter_mut().enumerate() {
+                        let amp = weights[i % 6] * if i % 6 > 1 { tilt } else { 1.0 };
+                        stereo[i / 6] += amp * resonator.next();
+                    }
+                    [
+                        0.83 * stereo[0] + 0.17 * stereo[1],
+                        0.83 * stereo[1] + 0.17 * stereo[0],
+                    ]
+                }
+                Kind::Bass => {
+                    let p = self.advance(0, self.hz);
+                    let dt = self.hz * self.inverse_rate;
+                    let saw = 2.0 * p - 1.0 - poly_blep(p, dt);
+                    let body = self.lowpass(0, saw);
+                    let low = self.lowpass(1, body);
+                    let growl = body - 0.54 * low;
+                    let x = 0.62 * wave(p) + (0.44 + 0.49 * self.instrument.tone) * growl;
+                    [x, x]
+                }
+                Kind::Waveguide => {
+                    let x = self.guide.as_mut().expect("prepared waveguide").next();
+                    let p = self.advance(0, self.hz);
+                    let body = 0.17 * wave(p) / (1.0 + t * 12.0);
+                    [0.70 * x + body, 0.70 * x + body]
+                }
+                Kind::Modal => {
+                    let mut stereo = [0.0; 2];
+                    for (i, r) in self.partials[..6].iter_mut().enumerate() {
+                        let x = r.next() * [0.42, 0.17, 0.14, 0.10, 0.071, 0.042][i];
+                        stereo[0] += if i % 2 == 0 { x } else { x * 0.78 };
+                        stereo[1] += if i % 2 == 1 { x } else { x * 0.80 };
+                    }
+                    stereo
+                }
+                Kind::Kick => {
+                    let p =
+                        self.advance(0, 49.0 + (81.0 + self.instrument.tone * 72.0) * self.sweep);
+                    self.sweep *= self.sweep_decay;
+                    let body = wave(p) * self.decay(0);
+                    let click = self.rng.signed() * self.decay(1);
+                    let x = 0.94 * body + 0.13 * click;
+                    [x, x]
+                }
+                Kind::Snare => {
+                    let noise = self.rng.signed();
+                    let low = self.lowpass(0, noise);
+                    let band = self.lowpass(1, noise - low);
+                    let a = self.advance(0, 177.0);
+                    let b = self.advance(1, 333.0);
+                    let x = (0.46 * wave(a) + 0.15 * wave(b)) * self.decay(0)
+                        + band * self.decay(1) * 0.76;
+                    [x, x]
+                }
+                Kind::Hat => {
+                    let noise = self.rng.signed();
+                    let high = noise - self.lowpass(0, noise);
+                    let metal = (wave(self.advance(
+                        0,
+                        (4773.0 * self.inverse_rate).min(0.41) / self.inverse_rate,
+                    )) >= 0.0)
+                        != (wave(self.advance(
+                            1,
+                            (3371.0 * self.inverse_rate).min(0.37) / self.inverse_rate,
+                        )) >= 0.0);
+                    let x = (0.73 * high + if metal { 0.09 } else { -0.09 }) * self.decay(0);
+                    [x, x]
+                }
+                Kind::Swell => {
+                    let progress = smooth(age / gate_len);
+                    let noise = self.rng.signed();
+                    let dark = self.lowpass(0, noise);
+                    let bright = self.lowpass(1, noise);
+                    let sweep = 0.52 * wave(self.advance(0, self.hz * (1.0 + 0.75 * progress)));
+                    let trem = 0.74 + 0.26 * wave(t * (0.9 + progress * 5.0));
+                    let level = progress * trem;
+                    [
+                        level * (dark + bright * progress + sweep),
+                        level * (dark + bright * progress - sweep * 0.74),
+                    ]
+                }
+            };
+            let frame = &mut out[sample - start];
+            frame[0] += sound[0] * gain[0] * env;
+            frame[1] += sound[1] * gain[1] * env;
+        }
+    }
+}
+
+#[inline]
+fn poly_blep(t: f32, dt: f32) -> f32 {
+    if t < dt {
+        let x = t / dt;
+        x + x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + x + x + 1.0
+    } else {
+        0.0
+    }
+}
+
+pub fn pan(gain: f32, pan: f32) -> Stereo {
+    let angle = (pan + 1.0) * PI * 0.25;
+    [angle.cos() * gain, angle.sin() * gain]
+}

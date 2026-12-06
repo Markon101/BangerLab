@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "kind": "waveguide",
+  "attack_s": 0.003,
+  "release_s": 0.78,
+  "tone": 0.73,
+  "motion": 0.27
+}

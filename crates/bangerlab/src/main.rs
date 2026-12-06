@@ -1,0 +1,663 @@
+use bangerlab::{
+    analysis, check_rate,
+    dsp::{Instrument, Kind, Stereo, Voice},
+    evolve, export, frontier,
+    graph::Patch,
+    load_json,
+    music::{self, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    neural::{Model, WaveBank},
+    render::{self, Sink},
+    require, save_json, Result, SCHEMA,
+};
+use clap::{Args, Parser, Subcommand};
+use serde::{ser::Serializer, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+#[derive(Parser)]
+#[command(version, about = "BangerLab Genesis — Evolution has a sound.")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Compose, render, and export a new score bundle.
+    Generate {
+        #[command(flatten)]
+        compose: CompositionArgs,
+        #[command(flatten)]
+        render: RenderArgs,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        no_stems: bool,
+    },
+    /// Write a versioned symbolic score JSON.
+    Compose {
+        #[command(flatten)]
+        compose: CompositionArgs,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Render a saved symbolic score.
+    Render {
+        score: PathBuf,
+        #[command(flatten)]
+        render: RenderArgs,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        no_stems: bool,
+    },
+    /// Audition a voice or typed patch as stereo float WAV.
+    Synth {
+        #[arg(long, conflicts_with = "patch")]
+        instrument: Option<String>,
+        #[arg(long)]
+        patch: Option<PathBuf>,
+        #[arg(long, default_value = "A3")]
+        note: String,
+        #[arg(long, default_value_t = 0)]
+        cents: i16,
+        #[arg(long, default_value_t = 3.0)]
+        duration: f32,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Validate a patch and report its executable domains and timing.
+    Patch {
+        #[command(subcommand)]
+        action: PatchAction,
+    },
+    /// Run bounded quality-diversity search and export its lineage and patches.
+    Evolve {
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 32)]
+        population: usize,
+        #[arg(long, default_value_t = 24)]
+        generations: usize,
+        #[arg(long, default_value_t = 110.0)]
+        hz: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Analyze WAV acoustics or summarize a symbolic score.
+    Analyze { source: PathBuf },
+    /// Time the in-memory arrangement renderer in release builds.
+    Bench {
+        #[command(flatten)]
+        compose: CompositionArgs,
+        #[arg(long, default_value = "1,2,4,6,8")]
+        threads: String,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 8192)]
+        slab: usize,
+        #[arg(long, default_value_t = 5)]
+        repeats: usize,
+        #[arg(long, default_value_t = 96)]
+        memory_mib: usize,
+    },
+    /// Run a bounded reproducible research experiment.
+    Experiment {
+        #[command(subcommand)]
+        action: Experiment,
+    },
+    /// Run the opt-in mathematical synthesis laboratory.
+    Math {
+        #[command(subcommand)]
+        action: MathAction,
+    },
+    /// List bundled genre IDs.
+    Genres,
+    /// Print versioned instrument presets.
+    Instruments,
+}
+
+#[derive(Subcommand)]
+enum PatchAction {
+    Validate {
+        path: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+    Inspect {
+        path: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum Experiment {
+    /// Compare a fitted neural readout with unfitted and sinusoidal controls.
+    Neural {
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum MathAction {
+    /// Render and evaluate the first mathematical synthesis studies.
+    Demo {
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Validate a serialized mathematical equation.
+    Validate {
+        path: PathBuf,
+        #[arg(long, default_value_t = 110.0)]
+        hz: f64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+    /// Render a serialized mathematical equation.
+    Render {
+        path: PathBuf,
+        #[arg(long, default_value_t = 110.0)]
+        hz: f64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 6.0)]
+        duration: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Score an agent-authored equation with the same two-pitch evaluator as search.
+    Evaluate { path: PathBuf },
+    /// Evolve equation structure and connections under a fixed scoring budget.
+    Evolve {
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 256)]
+        budget: usize,
+        /// Draw independent mutations of the starting equation as a control.
+        #[arg(long)]
+        independent: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Args)]
+struct CompositionArgs {
+    #[arg(long, default_value_t = 1729)]
+    seed: u64,
+    #[arg(long, default_value_t = 16)]
+    bars: u32,
+    #[arg(long, default_value = "cinematic:0.8,hyperpop:0.6")]
+    genre: String,
+    #[arg(long)]
+    genre_dir: Option<PathBuf>,
+    #[arg(long, default_value_t = 0.65)]
+    creativity: f32,
+    #[arg(long)]
+    root: Option<String>,
+}
+
+#[derive(Args)]
+struct RenderArgs {
+    #[arg(long, default_value_t = 48000)]
+    rate: u32,
+    #[arg(long, default_value_t = 2)]
+    threads: usize,
+    #[arg(long, default_value_t = 96)]
+    memory_mib: usize,
+    #[arg(long, default_value_t = 8192)]
+    slab: usize,
+}
+impl From<RenderArgs> for render::Options {
+    fn from(args: RenderArgs) -> Self {
+        Self {
+            rate: args.rate,
+            threads: args.threads,
+            memory_mib: args.memory_mib,
+            slab: args.slab,
+        }
+    }
+}
+impl CompositionArgs {
+    fn score(&self) -> Result<Score> {
+        let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
+        let root = self.root.as_deref().map(parse_note).transpose()?;
+        PhraseSearch.compose(ComposeOptions {
+            seed: self.seed,
+            bars: self.bars,
+            genre,
+            creativity: self.creativity,
+            root,
+        })
+    }
+}
+
+fn parse_note(s: &str) -> Result<u8> {
+    if let Ok(n) = s.parse::<u8>() {
+        require(n < 128, "MIDI note must be 0..=127")?;
+        return Ok(n);
+    }
+    let mut chars = s.chars();
+    let pc = match chars.next().map(|c| c.to_ascii_uppercase()) {
+        Some('C') => 0,
+        Some('D') => 2,
+        Some('E') => 4,
+        Some('F') => 5,
+        Some('G') => 7,
+        Some('A') => 9,
+        Some('B') => 11,
+        _ => return Err("expected a MIDI key such as 57 or pitch name A3".into()),
+    };
+    let rest = chars.as_str();
+    let (offset, octave) = if let Some(n) = rest.strip_prefix('#') {
+        (1, n)
+    } else if let Some(n) = rest.strip_prefix('b') {
+        (-1, n)
+    } else {
+        (0, rest)
+    };
+    let octave = octave.parse::<i16>()?;
+    let midi = (i32::from(octave) + 1) * 12 + pc + offset;
+    require((0..128).contains(&midi), "pitch out of MIDI range")?;
+    Ok(midi as u8)
+}
+
+const KINDS: [Kind; 9] = [
+    Kind::Neural,
+    Kind::Additive,
+    Kind::Bass,
+    Kind::Waveguide,
+    Kind::Modal,
+    Kind::Kick,
+    Kind::Snare,
+    Kind::Hat,
+    Kind::Swell,
+];
+
+fn instrument(arg: &str) -> Result<Instrument> {
+    let obj = if let Ok(kind) =
+        serde_json::from_value::<Kind>(serde_json::Value::String(arg.to_owned()))
+    {
+        Instrument::preset(kind)
+    } else {
+        load_json(Path::new(arg))?
+    };
+    obj.validate()?;
+    Ok(obj)
+}
+
+#[derive(Serialize)]
+struct BenchRow {
+    requested_threads: usize,
+    active_threads: usize,
+    seconds: Vec<f64>,
+    median_seconds: f64,
+    realtime_multiple: f64,
+    estimated_engine_memory_bytes: usize,
+    raw_peak: f32,
+    master_peak: f32,
+}
+struct Null;
+impl Sink for Null {
+    fn mix(&mut self, _: &[Stereo], _: &[Stereo]) -> Result<()> {
+        Ok(())
+    }
+}
+
+fn print_json(value: &impl Serialize) -> Result<()> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    serde_json::to_writer_pretty(&mut out, value)?;
+    out.write_all(b"\n")?;
+    Ok(())
+}
+
+fn synth(
+    out: &Path,
+    patch: Option<Patch>,
+    voice: Option<(Instrument, Pitch)>,
+    rate: u32,
+    duration: f32,
+    seed: u64,
+) -> Result<()> {
+    check_rate(rate)?;
+    require(
+        (0.02..=600.0).contains(&duration),
+        "audition duration must be in 0.02..=600 seconds",
+    )?;
+    let frames = (duration * rate as f32).round() as usize;
+    let mut runner = patch.map(|p| p.compile(rate, seed)).transpose()?;
+    let bank = voice
+        .filter(|(i, _)| i.kind == Kind::Neural)
+        .map(|_| WaveBank::bake(&Model::fit(seed).0, rate));
+    let mut player = None;
+    if let Some((program, pitch)) = voice {
+        let hz = pitch.hz();
+        require(
+            program.kind.percussion() || hz < rate as f32 * 0.45,
+            "note is above the synthesis guard band",
+        )?;
+        let release = ((program.release_s * rate as f32).ceil() as usize).min(frames / 2);
+        player = Some(Voice::new(
+            program,
+            rate,
+            hz,
+            0,
+            frames - release,
+            111,
+            seed,
+        ));
+    }
+    let mut wav = export::float_wav(out, rate)?;
+    let mut samples = [[0.0; 2]; 1024];
+    let mut mono = [0.0; 1024];
+    for start in (0..frames).step_by(samples.len()) {
+        let n = (frames - start).min(samples.len());
+        let data = &mut samples[..n];
+        data.fill([0.0; 2]);
+        if let Some(graph) = &mut runner {
+            graph.process(&mut mono[..n])?;
+            for (dst, src) in data.iter_mut().zip(&mono) {
+                *dst = [*src; 2];
+            }
+        }
+        if let Some(v) = &mut player {
+            v.render(start, data, [0.8; 2], bank.as_ref());
+        }
+        let fade = (rate as usize / 50).min(frames / 2).max(1);
+        for (i, frame) in data.iter_mut().enumerate() {
+            let gain = dsp_fade(start + i, frames, fade);
+            for ch in frame {
+                require(ch.is_finite(), "audition contains a nonfinite sample")?;
+                *ch *= gain;
+            }
+        }
+        export::samples(&mut wav, data)?;
+    }
+    wav.finalize()?;
+    Ok(())
+}
+fn dsp_fade(index: usize, frames: usize, fade: usize) -> f32 {
+    bangerlab::dsp::smooth(index.min(frames - 1 - index).min(fade) as f32 / fade as f32)
+}
+
+struct Finite(f64);
+impl Serialize for Finite {
+    fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_f64(self.0)
+    }
+}
+
+fn run(cli: Cli) -> Result<()> {
+    match cli.command {
+        Command::Generate {
+            compose,
+            render,
+            out,
+            no_stems,
+        } => print_json(&export::bundle(
+            &out,
+            &compose.score()?,
+            render.into(),
+            !no_stems,
+        )?),
+        Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Render {
+            score,
+            render,
+            out,
+            no_stems,
+        } => print_json(&export::bundle(
+            &out,
+            &load_json(&score)?,
+            render.into(),
+            !no_stems,
+        )?),
+        Command::Synth {
+            instrument: name,
+            patch,
+            note,
+            cents,
+            duration,
+            rate,
+            seed,
+            out,
+        } => {
+            let patch = patch.as_deref().map(load_json).transpose()?;
+            require(
+                (-1200..=1200).contains(&cents),
+                "cents must be -1200..=1200",
+            )?;
+            let voice = if patch.is_none() {
+                Some((
+                    instrument(name.as_deref().unwrap_or("neural"))?,
+                    Pitch {
+                        midi: parse_note(&note)?,
+                        cents,
+                    },
+                ))
+            } else {
+                None
+            };
+            synth(&out, patch, voice, rate, duration, seed)
+        }
+        Command::Patch { action } => {
+            let (path, rate, inspect) = match action {
+                PatchAction::Validate { path, rate } => (path, rate, false),
+                PatchAction::Inspect { path, rate } => (path, rate, true),
+            };
+            let patch: Patch = load_json(&path)?;
+            let runner = patch.compile(rate, 0)?;
+            let mut info = serde_json::json!({
+                "schema": patch.schema, "valid": true, "rate": rate,
+                "quantum_frames": runner.quantum(), "active_nodes": runner.active_nodes(), "declared_nodes": patch.nodes.len()
+            });
+            if inspect {
+                info["nodes"] = serde_json::json!(patch.nodes.iter().map(|node| {
+                    let (inputs, output) = node.op.signature();
+                    serde_json::json!({"id": node.id, "op": node.op, "input_domains": inputs, "output_domain": output})
+                }).collect::<Vec<_>>());
+            }
+            print_json(&info)
+        }
+        Command::Evolve {
+            seed,
+            population,
+            generations,
+            hz,
+            out,
+        } => {
+            require(
+                (12.0..=480.0).contains(&hz),
+                "evolution audition root must be 12..=480 Hz",
+            )?;
+            let archive = evolve::search(seed, population, generations)?;
+            std::fs::create_dir(&out)?;
+            for elite in &archive.elites {
+                let [a, b] = elite.bin;
+                save_json(
+                    &out.join(format!("bin-{a}-{b}.json")),
+                    &elite.genome.patch(hz)?,
+                )?;
+            }
+            save_json(&out.join("archive.json"), &archive)?;
+            print_json(
+                &serde_json::json!({"schema": SCHEMA, "evaluations": population * generations, "niches": archive.elites.len()}),
+            )
+        }
+        Command::Analyze { source } => {
+            if source
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+            {
+                let score: Score = load_json(&source)?;
+                score.validate()?;
+                print_json(
+                    &serde_json::json!({"schema": score.schema, "bars": score.bars, "seed": score.seed,
+                        "motif": score.motif, "phrases": score.phrases, "sections": score.sections,
+                        "tracks": score.tracks.iter().map(|t| (&t.name, t.notes.len())).collect::<Vec<_>>(),
+                        "harmonic_functions": score.harmony.iter().map(|h| &h.function).collect::<Vec<_>>()
+                    }),
+                )
+            } else {
+                print_json(&analysis::wav(&source)?)
+            }
+        }
+        Command::Bench {
+            compose,
+            threads,
+            rate,
+            slab,
+            repeats,
+            memory_mib,
+        } => {
+            require((1..=30).contains(&repeats), "repeats must be 1..=30")?;
+            let workers: Vec<usize> = threads
+                .split(',')
+                .map(str::parse)
+                .collect::<std::result::Result<_, _>>()?;
+            require(
+                (1..=16).contains(&workers.len()) && workers.iter().all(|n| (1..=64).contains(n)),
+                "invalid thread list",
+            )?;
+            let score = compose.score()?;
+            let mut rows = Vec::new();
+            let mut frames = 0;
+            for requested_threads in workers {
+                let opts = render::Options {
+                    rate,
+                    threads: requested_threads,
+                    memory_mib,
+                    slab,
+                };
+                let warmup = render::process(&score, opts, &mut Null)?;
+                frames = warmup.frames;
+                let mut seconds = Vec::with_capacity(repeats);
+                for _ in 0..repeats {
+                    let start = Instant::now();
+                    render::process(&score, opts, &mut Null)?;
+                    seconds.push(start.elapsed().as_secs_f64());
+                }
+                let mut sorted = seconds.clone();
+                sorted.sort_by(f64::total_cmp);
+                let median = (sorted[(repeats - 1) / 2] + sorted[repeats / 2]) * 0.5;
+                rows.push(BenchRow {
+                    requested_threads,
+                    active_threads: warmup.active_threads,
+                    seconds,
+                    median_seconds: median,
+                    realtime_multiple: frames as f64 / f64::from(rate) / median,
+                    estimated_engine_memory_bytes: warmup.estimated_engine_memory_bytes,
+                    raw_peak: warmup.raw_peak,
+                    master_peak: warmup.master_peak,
+                });
+            }
+            print_json(
+                &serde_json::json!({"schema": SCHEMA, "workload": "prepared_score_render_to_null_sink_including_voice_setup",
+                "warmups_per_row": 1, "repeats_per_row": repeats, "version": env!("CARGO_PKG_VERSION"),
+                "seed": score.seed, "bars": score.bars, "genre": score.genre, "root_midi": score.root_midi,
+                "creativity": score.creativity, "rate": rate, "frames": frames, "slab": slab, "rows": rows }),
+            )
+        }
+        Command::Experiment {
+            action: Experiment::Neural { seed, rate },
+        } => {
+            check_rate(rate)?;
+            let (model, report) = Model::fit(seed);
+            let bank = WaveBank::bake(&model, rate);
+            let mut squared = 0.0;
+            let mut live_means = [0.0; 3];
+            let controls = [-0.64, 0.12, 0.67];
+            for (i, control) in controls.into_iter().enumerate() {
+                for j in 0..729 {
+                    live_means[i] += model.evaluate(j as f64 / 729.0, control);
+                }
+                live_means[i] /= 729.0;
+                for j in 0..729 {
+                    let phase = j as f64 / 729.0;
+                    let source = model.evaluate(phase, control) - live_means[i];
+                    let baked = bank.sample(
+                        WaveBank::band(110.0),
+                        phase as f32,
+                        (0.5 + 0.5 * control) as f32,
+                    );
+                    squared += (source - f64::from(baked)).powi(2);
+                }
+            }
+            print_json(
+                &serde_json::json!({"schema": SCHEMA, "experiment": "neural_waveshape_holdout",
+                "seed": seed, "rate": rate, "fit": report, "bake_probe_hz": 110, "bake_probe_rows": 2187,
+                "baked_vs_dc_removed_live_mse": Finite(squared / 2187.0) }),
+            )
+        }
+        Command::Math { action } => match action {
+            MathAction::Demo { seed, rate, out } => print_json(&frontier::suite(&out, rate, seed)?),
+            MathAction::Validate { path, hz, rate } => {
+                let equation: frontier::equation::Equation = load_json(&path)?;
+                print_json(&equation.compile(rate, hz)?.cost())
+            }
+            MathAction::Render {
+                path,
+                hz,
+                rate,
+                duration,
+                out,
+            } => print_json(&frontier::render_equation(
+                &out,
+                &load_json(&path)?,
+                rate,
+                hz,
+                duration,
+            )?),
+            MathAction::Evaluate { path } => {
+                print_json(&frontier::equation::evaluate(load_json(&path)?)?)
+            }
+            MathAction::Evolve {
+                seed,
+                budget,
+                independent,
+                out,
+            } => {
+                let started = Instant::now();
+                let archive = frontier::equation::search(seed, budget, !independent)?;
+                std::fs::create_dir(&out)?;
+                for elite in &archive.elites {
+                    let [a, b] = elite.niche;
+                    save_json(&out.join(format!("equation-{a}-{b}.json")), &elite.equation)?;
+                }
+                save_json(&out.join("archive.json"), &archive)?;
+                print_json(
+                    &serde_json::json!({"schema": SCHEMA, "budget": budget, "rejected": archive.rejected,
+                    "niches": archive.elites.len(), "seconds_including_export": started.elapsed().as_secs_f64()}),
+                )
+            }
+        },
+        Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
+        Command::Instruments => print_json(&KINDS.map(Instrument::preset)),
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("bangerlab: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

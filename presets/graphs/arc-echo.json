@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "nodes": [
+    {"id":"carrier","inputs":[],"op":{"kind":"sine","hz":164.81,"phase":0.0}},
+    {"id":"motion","inputs":[],"op":{"kind":"lfo","hz":1.25,"period":32,"center":0.56,"depth":0.39}},
+    {"id":"held-motion","inputs":["motion"],"op":{"kind":"hold"}},
+    {"id":"dry","inputs":["carrier","held-motion"],"op":{"kind":"multiply"}},
+    {"id":"history","inputs":["mix"],"op":{"kind":"delay","samples":7900,"gain":0.60}},
+    {"id":"feedback","inputs":["history"],"op":{"kind":"soft_clip"}},
+    {"id":"mix","inputs":["dry","feedback"],"op":{"kind":"sum"}},
+    {"id":"out","inputs":["mix"],"op":{"kind":"gain","gain":0.66}}
+  ],
+  "output": "out"
+}

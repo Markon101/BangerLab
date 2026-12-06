@@ -1,0 +1,410 @@
+//! Bounded track rendering and a canonical mix order.
+use crate::{
+    check_rate,
+    dsp::{pan, smooth, Kind, Stereo, Voice},
+    music::{Score, Track, PPQ},
+    neural::{FitReport, Model, WaveBank},
+    require,
+    rng::derive,
+    Result,
+};
+use serde::Serialize;
+use std::{mem::size_of, sync::mpsc::sync_channel, thread};
+
+const SLAB: usize = 8192;
+const TAIL_SECONDS: usize = 6;
+const MAX_VOICES_PER_TRACK: usize = 128;
+
+#[derive(Clone, Copy)]
+pub struct Options {
+    pub rate: u32,
+    pub threads: usize,
+    pub memory_mib: usize,
+    pub slab: usize,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            rate: 48_000,
+            threads: 2,
+            memory_mib: 96,
+            slab: SLAB,
+        }
+    }
+}
+
+#[derive(Serialize, Debug)]
+pub struct Report {
+    pub rate: u32,
+    pub frames: usize,
+    pub requested_threads: usize,
+    pub active_threads: usize,
+    pub slab_frames: usize,
+    pub estimated_engine_memory_bytes: usize,
+    pub raw_peak: f32,
+    pub master_peak: f32,
+    pub neural: Option<FitReport>,
+}
+
+struct Event {
+    start: usize,
+    gate: usize,
+    pitch_hz: f32,
+    velocity: u8,
+    seed: u64,
+}
+
+struct TrackState<'a> {
+    track: &'a Track,
+    events: Vec<Event>,
+    voices: Vec<Voice>,
+    next: usize,
+    rate: u32,
+    gain: Stereo,
+    ring: Vec<Stereo>,
+    cursor: usize,
+    tap: usize,
+    kicks: &'a [usize],
+    kick: usize,
+}
+
+fn delays(score: &Score, rate: u32) -> (usize, usize) {
+    (
+        score.frame(PPQ * 3 / 4, rate),
+        score.frame(PPQ * 5 / 4, rate),
+    )
+}
+
+fn playable(rate: u32, kind: Kind, hz: f32) -> bool {
+    kind.percussion() || hz < rate as f32 * 0.45
+}
+
+fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
+    score.validate()?;
+    check_rate(opt.rate)?;
+    require(
+        (1..=64).contains(&opt.threads)
+            && (4..=1024).contains(&opt.memory_mib)
+            && (128..=65_536).contains(&opt.slab),
+        "expected 1..=64 threads, 4..=1024 MiB and 128..=65536 slab frames",
+    )?;
+    let frames = score.frame(score.total_ticks(), opt.rate) + opt.rate as usize * TAIL_SECONDS;
+    // One RIFF data chunk uses a 32-bit size, plus container headers.
+    require(
+        frames < (u32::MAX as usize - 128) / size_of::<Stereo>(),
+        "score exceeds WAV RIFF size limit",
+    )?;
+    let (_, tap) = delays(score, opt.rate);
+    let mut bytes = (score.tracks.len() + 2) * opt.slab * size_of::<Stereo>();
+    bytes += score.tracks.len() * MAX_VOICES_PER_TRACK * size_of::<Voice>();
+    // Includes wavetable bank, FFT work arrays, and bounded per-track WAV writer buffers.
+    bytes += 2 * 1024 * 1024 + score.tracks.len() * 65_536;
+    for track in &score.tracks {
+        bytes += track.notes.len() * (size_of::<Event>() + size_of::<usize>());
+        if track.space > 0.0 {
+            bytes += tap * size_of::<Stereo>();
+        }
+        // Half-open voice intervals. Ends sort before starts at equal frame positions.
+        let mut endpoints = Vec::with_capacity(track.notes.len() * 2);
+        let tail = (track.instrument.release_s * opt.rate as f32).ceil() as usize;
+        for note in &track.notes {
+            let hz = note.pitch.hz();
+            if !playable(opt.rate, track.instrument.kind, hz) {
+                continue;
+            }
+            let start = score.frame(note.tick, opt.rate);
+            let gate = score
+                .frame(note.tick + note.duration, opt.rate)
+                .max(start + 1);
+            let guide = if track.instrument.kind == Kind::Waveguide {
+                (opt.rate as f32 / hz + 2.0) as isize * 4
+            } else {
+                0
+            };
+            endpoints.extend([(start, 1, guide), (gate + tail, -1, -guide)]);
+        }
+        endpoints.sort_unstable();
+        let (mut poly, mut memory, mut peak_memory) = (0, 0, 0);
+        bytes += endpoints.capacity() * size_of::<(usize, i32, isize)>();
+        for (_, voices, storage) in endpoints {
+            poly += voices;
+            memory += storage;
+            peak_memory = peak_memory.max(memory);
+            require(
+                poly <= MAX_VOICES_PER_TRACK as i32,
+                "track exceeds 128 simultaneous voices including releases",
+            )?;
+        }
+        bytes += peak_memory as usize;
+    }
+    require(
+        bytes <= opt.memory_mib * 1024 * 1024,
+        format!(
+            "engine needs about {:.1} MiB for buffers and voice state",
+            bytes as f64 / 1_048_576.0
+        ),
+    )?;
+    Ok((frames, bytes))
+}
+
+impl<'a> TrackState<'a> {
+    fn new(score: &'a Score, index: usize, rate: u32, kicks: &'a [usize]) -> Self {
+        let track = &score.tracks[index];
+        let events = track
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(event, note)| {
+                let start = score.frame(note.tick, rate);
+                let gate = score.frame(note.tick + note.duration, rate).max(start + 1);
+                let pitch_hz = note.pitch.hz();
+                playable(rate, track.instrument.kind, pitch_hz).then(|| Event {
+                    start,
+                    gate,
+                    pitch_hz,
+                    velocity: note.velocity,
+                    seed: derive(score.seed, &[0x564f4943, index as u64, event as u64]),
+                })
+            })
+            .collect();
+        let (tap, delay) = delays(score, rate);
+        Self {
+            track,
+            events,
+            voices: Vec::with_capacity(MAX_VOICES_PER_TRACK),
+            next: 0,
+            rate,
+            gain: pan(track.gain, track.pan),
+            ring: vec![[0.0; 2]; if track.space > 0.0 { delay } else { 0 }],
+            cursor: 0,
+            tap,
+            kicks,
+            kick: 0,
+        }
+    }
+
+    fn process(&mut self, start: usize, out: &mut [Stereo], bank: Option<&WaveBank>) {
+        out.fill([0.0; 2]);
+        for voice in &mut self.voices {
+            voice.render(start, out, self.gain, bank);
+        }
+        let stop = start + out.len();
+        self.voices.retain(|voice| voice.end > stop);
+        for event in &self.events[self.next..] {
+            if event.start >= stop {
+                break;
+            }
+            self.next += 1;
+            let mut voice = Voice::new(
+                self.track.instrument,
+                self.rate,
+                event.pitch_hz,
+                event.start,
+                event.gate,
+                event.velocity,
+                event.seed,
+            );
+            voice.render(start, out, self.gain, bank);
+            if voice.end > stop {
+                self.voices.push(voice);
+            }
+        }
+        let len = self.ring.len();
+        let mut kick = self.kick;
+        let duck = self.track.duck;
+        let space = self.track.space;
+        let inv_attack = 1.0 / (self.rate as f32 * 0.005);
+        let inv_recovery = 1.0 / (self.rate as f32 * 0.265);
+        for (i, sample) in out.iter_mut().enumerate() {
+            let frame = start + i;
+            if duck > 0.0 {
+                while kick < self.kicks.len() && self.kicks[kick] <= frame {
+                    kick += 1;
+                }
+                if kick > 0 {
+                    let age = (frame - self.kicks[kick - 1]) as f32;
+                    let envelope = smooth(age * inv_attack) * (1.0 - smooth(age * inv_recovery));
+                    let gain = 1.0 - duck * envelope;
+                    sample[0] *= gain;
+                    sample[1] *= gain;
+                }
+            }
+            if len > 0 {
+                let first = if self.cursor >= self.tap {
+                    self.cursor - self.tap
+                } else {
+                    self.cursor + len - self.tap
+                };
+                let a = self.ring[first];
+                let b = self.ring[self.cursor];
+                self.ring[self.cursor] = *sample;
+                sample[0] += space * (0.31 * a[1] + 0.17 * b[0]);
+                sample[1] += space * (0.31 * a[0] + 0.17 * b[1]);
+                self.cursor += 1;
+                if self.cursor == len {
+                    self.cursor = 0;
+                }
+            }
+        }
+        self.kick = kick;
+    }
+}
+
+pub trait Sink {
+    fn stem(&mut self, _index: usize, _data: &[Stereo]) -> Result<()> {
+        Ok(())
+    }
+    fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> Result<()>;
+}
+
+struct Mixer<'a, S> {
+    sink: &'a mut S,
+    raw: Vec<Stereo>,
+    master: Vec<Stereo>,
+    raw_peak: f32,
+    master_peak: f32,
+    frames: usize,
+    fade: usize,
+}
+
+fn master_sample(x: f32) -> f32 {
+    let magnitude = x.abs();
+    let excess = (magnitude - 0.80).max(0.0);
+    if excess == 0.0 {
+        x
+    } else {
+        (0.80 + excess / (1.0 + excess * 5.5)).copysign(x)
+    }
+}
+
+impl<S: Sink> Mixer<'_, S> {
+    fn add(&mut self, index: usize, start: usize, data: &mut [Stereo]) -> Result<()> {
+        for (i, (raw, sample)) in self.raw.iter_mut().zip(data.iter_mut()).enumerate() {
+            let left = self.frames - (start + i) - 1;
+            if left < self.fade {
+                let gain = left as f32 / self.fade as f32;
+                sample[0] *= gain;
+                sample[1] *= gain;
+            }
+            raw[0] += sample[0];
+            raw[1] += sample[1];
+        }
+        self.sink.stem(index, data)
+    }
+
+    fn write(&mut self, len: usize) -> Result<()> {
+        for (raw, master) in self.raw[..len].iter().zip(&mut self.master) {
+            for ch in 0..2 {
+                require(raw[ch].is_finite(), "nonfinite mix sample")?;
+                self.raw_peak = self.raw_peak.max(raw[ch].abs());
+                master[ch] = master_sample(raw[ch]);
+                self.master_peak = self.master_peak.max(master[ch].abs());
+            }
+        }
+        self.sink.mix(&self.raw[..len], &self.master[..len])?;
+        self.raw[..len].fill([0.0; 2]);
+        Ok(())
+    }
+}
+
+pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Report> {
+    let (frames, bytes) = preflight(score, opt)?;
+    let count = score.tracks.len();
+    let worker_count = opt.threads.min(count);
+    let mut kicks: Vec<_> = score
+        .tracks
+        .iter()
+        .filter(|t| t.instrument.kind == Kind::Kick)
+        .flat_map(|t| t.notes.iter().map(|n| score.frame(n.tick, opt.rate)))
+        .collect();
+    kicks.sort_unstable();
+    kicks.dedup();
+    let (bank, neural) = if score
+        .tracks
+        .iter()
+        .any(|t| t.instrument.kind == Kind::Neural)
+    {
+        let (model, report) = Model::fit(score.seed);
+        (Some(WaveBank::bake(&model, opt.rate)), Some(report))
+    } else {
+        (None, None)
+    };
+    let bank_ref = bank.as_ref();
+    let mut mixer = Mixer {
+        sink,
+        raw: vec![[0.0; 2]; opt.slab],
+        master: vec![[0.0; 2]; opt.slab],
+        raw_peak: 0.0,
+        master_peak: 0.0,
+        frames,
+        fade: opt.rate as usize / 10,
+    };
+    if worker_count == 1 {
+        let mut states: Vec<_> = (0..count)
+            .map(|index| TrackState::new(score, index, opt.rate, &kicks))
+            .collect();
+        let mut stem = vec![[0.0; 2]; opt.slab];
+        for start in (0..frames).step_by(opt.slab) {
+            let len = (frames - start).min(opt.slab);
+            for (idx, state) in states.iter_mut().enumerate() {
+                state.process(start, &mut stem[..len], bank_ref);
+                mixer.add(idx, start, &mut stem[..len])?;
+            }
+            mixer.write(len)?;
+        }
+    } else {
+        thread::scope(|scope| -> Result<()> {
+            let mut workers = Vec::new();
+            let kicks = &kicks;
+            for worker in 0..worker_count {
+                let first = worker * count / worker_count;
+                let stop = (worker + 1) * count / worker_count;
+                let (send, receive) = sync_channel::<Vec<Vec<Stereo>>>(0);
+                let (recycle, recycled) = sync_channel(0);
+                thread::Builder::new()
+                    .name(format!("bangerlab-track-{worker}"))
+                    .spawn_scoped(scope, move || {
+                        let mut states: Vec<_> = (first..stop)
+                            .map(|idx| TrackState::new(score, idx, opt.rate, kicks))
+                            .collect();
+                        let mut rows = vec![vec![[0.0; 2]; opt.slab]; stop - first];
+                        for start in (0..frames).step_by(opt.slab) {
+                            let len = (frames - start).min(opt.slab);
+                            for (state, row) in states.iter_mut().zip(&mut rows) {
+                                state.process(start, &mut row[..len], bank_ref);
+                            }
+                            if send.send(rows).is_err() {
+                                break;
+                            }
+                            let Ok(returned) = recycled.recv() else { break };
+                            rows = returned;
+                        }
+                    })?;
+                workers.push((first, receive, recycle));
+            }
+            for start in (0..frames).step_by(opt.slab) {
+                let len = (frames - start).min(opt.slab);
+                for (first, receive, recycle) in &workers {
+                    let mut rows = receive.recv()?;
+                    for (offset, row) in rows.iter_mut().enumerate() {
+                        mixer.add(first + offset, start, &mut row[..len])?;
+                    }
+                    recycle.send(rows)?;
+                }
+                mixer.write(len)?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(Report {
+        rate: opt.rate,
+        frames,
+        requested_threads: opt.threads,
+        active_threads: worker_count,
+        slab_frames: opt.slab,
+        estimated_engine_memory_bytes: bytes,
+        raw_peak: mixer.raw_peak,
+        master_peak: mixer.master_peak,
+        neural,
+    })
+}

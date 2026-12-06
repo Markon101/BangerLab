@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "expressions": [
+    {
+      "op": "root"
+    },
+    {
+      "op": "constant",
+      "unit": "ratio",
+      "value": 3.0
+    },
+    {
+      "op": "constant",
+      "unit": "ratio",
+      "value": 4.0
+    },
+    {
+      "op": "scale_hz",
+      "hz": 0,
+      "ratio": 1
+    },
+    {
+      "op": "scale_hz",
+      "hz": 0,
+      "ratio": 2
+    },
+    {
+      "op": "phase",
+      "hz": 3
+    },
+    {
+      "op": "phase",
+      "hz": 4
+    },
+    {
+      "op": "sine",
+      "phase": 5
+    },
+    {
+      "op": "sine",
+      "phase": 6
+    },
+    {
+      "op": "ring",
+      "a": 7,
+      "b": 8
+    }
+  ],
+  "output": 9
+}
