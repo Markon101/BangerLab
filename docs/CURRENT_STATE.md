@@ -17,7 +17,7 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 
 **Gravity Assist** and **The Long Parallax** are the first schema 2 scores. They change tempo and meter at bar boundaries and hold common tones across barlines. They also use the new `formant` and `cross_pm` voices. Gate lengths vary by default. `--gate-quantum` and `--fixed-gate` are explicit alternatives. See [GEN-05](experiments/atlas-timing.md). The listener called both “amazing,” coherent, nicely varied and full-sounding.
 
-**Chromashift** (`--composer kinetic`) exercises schema 2's shared stereo FDN reverb bus, per-note pitch glides (`glide_cents`/`glide_ms`), track-level `tone`/`motion`/`gain` automation, and the `crash` and `riser` transition voices. See [GEN-06 & ML-02](experiments/kinetic-expression.md); human listening is pending.
+**Chromashift** (`--composer kinetic`) exercises schema 2's shared stereo FDN reverb bus, per-note pitch glides (`glide_cents`/`glide_ms`), track-level `tone`/`motion`/`gain` automation, and the `crash` and `riser` transition voices. The listener called it “an absolutely beautiful improvement.” Four follow-up Kinetic auditions (**Crystal Strobe**, **Neon Fracture**, **Velvet Horizon**, and **Shatterglass Drift**) are rendered and awaiting human listening. See [GEN-06 & ML-02](experiments/kinetic-expression.md).
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

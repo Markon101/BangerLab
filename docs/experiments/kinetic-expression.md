@@ -1,6 +1,8 @@
 # GEN-06 & ML-02 · Chromashift, reverb bus, transitions, pitch glides and automation
 
-Following the [ML-01](machine-listening-01.md) audit and listener approval, this study adds a shared stereo FDN reverb bus, two transition voice kernels (`crash` and `riser`), per-note pitch glides, and track-level `tone`/`motion`/`gain` automation, showcased in a new `Atlas::Kinetic` composer (`--composer kinetic`) and rendered as **Chromashift**. No human listening judgment has been recorded for Chromashift yet.
+Following the [ML-01](machine-listening-01.md) audit and listener approval, this study adds a shared stereo FDN reverb bus, two transition voice kernels (`crash` and `riser`), per-note pitch glides, and track-level `tone`/`motion`/`gain` automation, showcased in a new `Atlas::Kinetic` composer (`--composer kinetic`) and rendered as **Chromashift** plus four varied follow-up auditions.
+
+Listener feedback on Chromashift: “an absolutely beautiful improvement.” No human listening judgment has been recorded for the four follow-up tracks yet.
 
 ## Engine additions
 
@@ -46,6 +48,17 @@ Following the [ML-01](machine-listening-01.md) audit and listener approval, this
 | `runs/chromashift/master.wav` | `e336a383193202901989cde997a4710a86d7d47e914c7b3da236c4ceebd1ba85` |
 | `Chromashift.flac` (`<EXPORT_DIR>/Genesis/`) | `c9d176cbaa262c7e6710f15ecaf9f6e490ecaf8edb5225e7504150cd7a56bc82` |
 | `runs/chromashift/score.json` | `e8a108146840a20a5617cd73160141ecf7b7c38850ca6ddc7e124b26ca6a3774` |
+
+## Follow-up Kinetic auditions (human listening pending)
+
+Four additional genre, bar-count, tonic, and gate variations were rendered and verified with `scripts/verify-bundle.py` (12 stems each, 0 clipped samples). No machine listening was run on this batch.
+
+| Track | Command | Duration / FLAC | Loudness / Peak | `master.wav` / FLAC SHA-256 |
+|---|---|---|---|---|
+| **Crystal Strobe** | `bangerlab generate --composer kinetic --root E3 --bars 64 --seed 9511 --genre hyperpop:1.0 --creativity 0.85 --gate-quantum 240 --threads 4 --out runs/crystal-strobe` | 109.60 s export, 105 s FLAC | −14.3 LUFS / −1.1 dBFS | `4429187d…c57e` / `dabeae1d…c4e3` |
+| **Neon Fracture** | `bangerlab generate --composer kinetic --root C3 --bars 72 --seed 7129 --genre hyperpop:0.65,industrial:0.35 --creativity 0.88 --threads 4 --out runs/neon-fracture` | 125.94 s export, 122 s FLAC | −14.5 LUFS / −1.4 dBFS | `47828f99…dcf4` / `6336ad5d…20fd` |
+| **Velvet Horizon** | `bangerlab generate --composer kinetic --root F3 --bars 56 --seed 8831 --genre cinematic:0.60,progressive:0.40 --creativity 0.72 --threads 4 --out runs/velvet-horizon` | 122.99 s export, 118 s FLAC | −14.4 LUFS / −1.3 dBFS | `4b3042df…8226` / `d0d99112…c94e` |
+| **Shatterglass Drift** | `bangerlab generate --composer kinetic --root D3 --bars 52 --seed 3187 --genre ambient:0.55,cinematic:0.25,hyperpop:0.20 --creativity 0.74 --threads 4 --out runs/shatterglass-drift` | 132.59 s export, 128 s FLAC | −14.5 LUFS / −0.9 dBFS | `16da3943…87cd` / `0fc1b004…0966` |
 
 ## Blind multimodal machine listening (ML-02)
 
