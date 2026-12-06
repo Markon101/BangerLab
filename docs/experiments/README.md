@@ -7,7 +7,7 @@
 | GEN-03 | Oryon thread and slab sweep | A 64-bar release workload ran through 1, 2, 4, 6 and 8 workers. The larger slab sweep changed Android placement and does not isolate a slab effect. [Method and timings](../PERFORMANCE.md) |
 | FMS-01 | Finite mathematical controls and equation search | Geometry, limit cycle, fractional DFT, finite resonators, contractive coupling, a digital difference product and stateless antialiasing. Matched ancestry and independent-mutation comparisons at eight seeds. [Interpretation](../research/mathematical_synthesis/README.md), [machine-readable evidence](frontier-01.json) |
 
-See also [GEN-04, Prism Relay](prism-relay.md), the first arrangement using the Orbit voice, and [GEN-05, Atlas conductor](atlas-timing.md): Gravity Assist and The Long Parallax with tempo and meter changes, sustained common tones, and the formant and cross-PM voices.
+See also [GEN-04, Prism Relay](prism-relay.md), the first arrangement using the Orbit voice, and [GEN-05, Atlas conductor](atlas-timing.md): Gravity Assist and The Long Parallax with tempo and meter changes, sustained common tones, and the formant and cross-PM voices. [ML-01](machine-listening-01.md) records a validated multimodal machine listening pass: form and timbre critique usable, tempo/meter perception not.
 
 The default `phrase` composer now varies gate lengths. Add `--composer phrase-legacy` to the GEN-01 commands to replay Glass Meridian and Iron Aurora byte for byte.
 
