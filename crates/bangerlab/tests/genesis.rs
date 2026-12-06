@@ -36,10 +36,8 @@ impl Scratch {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         );
-        let path = std::env::current_dir()
-            .unwrap()
-            .join("../../target")
-            .join(name);
+        let exe = std::env::current_exe().unwrap();
+        let path = exe.parent().unwrap().join(name);
         fs::create_dir(&path).unwrap();
         Self(path)
     }
@@ -394,4 +392,33 @@ fn fitting_beats_controls_and_harmonic_archive_preserves_lineage() {
             .compile(48_000, 0)
             .unwrap();
     }
+}
+
+#[test]
+fn four_minute_render_streams_under_the_engine_budget() {
+    struct Count(usize);
+    impl Sink for Count {
+        fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> Result<()> {
+            assert_eq!(raw.len(), master.len());
+            self.0 += raw.len();
+            Ok(())
+        }
+    }
+    let a = score(42, 128);
+    let mut sink = Count(0);
+    let report = render::process(
+        &a,
+        Options {
+            rate: 8000,
+            threads: 4,
+            slab: 4096,
+            memory_mib: 16,
+        },
+        &mut sink,
+    )
+    .unwrap();
+    assert!(report.frames >= 8_000 * 240);
+    assert_eq!(sink.0, report.frames);
+    assert!(report.estimated_engine_memory_bytes < 16 * 1024 * 1024);
+    assert!(report.master_peak > 0.08 && report.master_peak < 1.0);
 }

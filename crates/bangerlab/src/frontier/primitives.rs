@@ -361,7 +361,7 @@ impl RotatingNetwork {
             damping: (-damping * dt).exp(),
             rotation: [
                 (TAU * hz * dt).sin_cos(),
-                (TAU * hz * 1.414_213_562_373_095_1 * dt).sin_cos(),
+                (TAU * hz * std::f64::consts::SQRT_2 * dt).sin_cos(),
             ],
         })
     }

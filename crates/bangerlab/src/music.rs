@@ -675,7 +675,7 @@ impl Composer for PhraseSearch {
         let sections = sections(o.bars);
         let form: Vec<_> = sections
             .iter()
-            .flat_map(|s| std::iter::repeat(s.kind).take(s.bars as usize))
+            .flat_map(|s| std::iter::repeat_n(s.kind, s.bars as usize))
             .collect();
         let home = [[0, 1, 2, 3], [0, 3, 1, 4], [0, 2, 3, 1], [0, 4, 1, 5]][harmony_rng.index(4)];
         let mut harmony = Vec::new();
