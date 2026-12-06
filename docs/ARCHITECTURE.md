@@ -13,7 +13,7 @@ flowchart LR
   F --> W
 ```
 
-- `music.rs` owns the versioned score, genre blend and `Composer` trait. The bundled composer uses harmonically guided beam search and sectional motif transformations.
+- `music.rs` owns the versioned score, genre blend and `Composer` trait. The phrase composer uses harmonically guided beam search and sectional motif transformations. `ExpressivePhrase` adds per-note gate variation and pad ties on top of it. `music/atlas.rs` holds the mixed-meter Atlas forms that emit schema 2 conductor points.
 - `dsp.rs` owns prepared voice state. `render.rs` maps integer ticks into frame-addressed events, dispatches independent track groups, and reduces samples in score order.
 - `graph.rs` validates and executes an independent mono signal patch with typed port signatures, explicit conversion, and causal feedback. It is used through `patch` and `synth --patch`.
 - `frontier/` contains opt-in mathematical kernels, a discrete equation representation and register VM, and evaluation, mutation, and audio controls.

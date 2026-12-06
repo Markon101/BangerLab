@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Score schema 2 adds bar-aligned tempo and meter changes. Frames, MIDI tempo/time-signature events and the bundle verifier all follow the same conductor.
+- Added independent gate policies (`--gate-quantum`, `--fixed-gate`) and expressive default gates. `--composer phrase-legacy` keeps Genesis output.
+- Added the mixed-meter Atlas composers `slingshot` and `nocturne` with sustained common tones. Added the `formant` and `cross_pm` voices.
+- Rendered Gravity Assist and The Long Parallax (GEN-05).
+
 ## Genesis 0.1.0
 
 - Added deterministic symbolic composition, editable genre priors, nine voice kernels, bounded track workers, and float WAV, aligned stems, and MIDI exports.

@@ -43,15 +43,27 @@ def f32(x):
     return struct.unpack("<f", struct.pack("<f", x))[0]
 
 
-def verify_midi(path, score):
+def verify_midi(path, score, rate, frames):
     midi = path.read_bytes()
     header, len_header, kind, tracks, ppq = struct.unpack_from(">4sIHHH", midi)
     assert (header, len_header, kind, tracks, ppq) == (b"MThd", 6, 1, len(score["tracks"]) + 1, 960)
-    meter_n, meter_d = score["meter"]
-    ticks = score["bars"] * meter_n * ppq * 4 // meter_d
+    clock = [{"bar": 0, "tempo_us": score["tempo_us"], "meter": score["meter"]}, *score.get("timing", [])]
+    wanted_tempos, wanted_meters = [], []
+    ticks = elapsed = 0
+    for i, point in enumerate(clock):
+        stop = clock[i+1]["bar"] if i+1 < len(clock) else score["bars"]
+        num, den = point["meter"]
+        wanted_tempos.append((ticks,point["tempo_us"]))
+        wanted_meters.append((ticks,num,den))
+        span = (stop-point["bar"])*num*ppq*4//den
+        assert span > 0
+        ticks += span
+        elapsed += span*point["tempo_us"]
+    divisor = ppq*1_000_000
+    assert frames == (elapsed*rate+divisor//2)//divisor + 6*rate
     offset = 14
     notes = []
-    tempo = None
+    tempos, meters = [], []
     for track in range(tracks):
         tag, size = struct.unpack_from(">4sI", midi, offset)
         assert tag == b"MTrk"
@@ -88,8 +100,11 @@ def verify_midi(path, score):
                     assert tick == ticks and n == 0 and offset == end
                     terminated = True
                 if tag == 0x51:
-                    assert track == 0 and n == 3 and tick == 0
-                    tempo = int.from_bytes(midi[offset:offset + n], "big")
+                    assert track == 0 and n == 3
+                    tempos.append((tick,int.from_bytes(midi[offset:offset + n], "big")))
+                if tag == 0x58:
+                    assert track == 0 and n == 4
+                    meters.append((tick,midi[offset],2**midi[offset+1]))
                 offset += n
             elif event >> 4 == 0xC:
                 assert midi[offset] < 128
@@ -108,8 +123,8 @@ def verify_midi(path, score):
                 offset += 2
         assert terminated and not active
         notes.append(count)
-    assert offset == len(midi) and tempo == score["tempo_us"]
-    return {"type": kind, "tracks": tracks, "musical_ticks": ticks, "note_on_per_track": notes}
+    assert offset == len(midi) and tempos == wanted_tempos and meters == wanted_meters
+    return {"type": kind, "tracks": tracks, "conductor_points": len(tempos), "musical_ticks": ticks, "note_on_per_track": notes}
 
 
 def verify(directory):
@@ -134,7 +149,7 @@ def verify(directory):
                 assert mix == [left, right]
         assert sample(master, count - 1) == (0.0, 0.0)
     return {"schema": 1, "frames": count, "rate": rate, "stem_count": len(stems), "checked_frames": len(frames),
-        "midi": verify_midi(directory / manifest["midi"], score)}
+        "midi": verify_midi(directory / manifest["midi"], score, rate, count)}
 
 
 if __name__ == "__main__":

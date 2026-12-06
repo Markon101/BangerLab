@@ -4,12 +4,29 @@ Schema 1 stores score seed, constant tempo, meter, resolved genre priors,
 creativity, tonic, a motif contour, sections, phrases, harmonic regions
 and tracks. A note carries start tick, positive duration, MIDI number,
 integer cents and velocity. Motion belongs in the note timing, note velocity,
-voice configuration, or a future typed control stream. The current composer
-emits 4/4 and equal temperament. The renderer accepts the validated supported
+voice configuration, or a future typed control stream. The phrase composers
+emit 4/4. The Atlas composers emit mixed meters. All composers use equal temperament. The renderer accepts the validated supported
 meters and cent offsets in hand-edited scores. MIDI rounds tuning to a nearest
 semitone and reports the number of affected notes. Where same-pitch MIDI
 overlaps cannot be represented unambiguously, the file reports trimmed gates.
 The float WAV uses the full score tuning and gate.
+
+Schema 2 adds an optional `timing` list of bar-aligned conductor points.
+Each point is `{bar, tempo_us, meter}`. The score's top-level `tempo_us` and
+`meter` apply from bar 0. Bars must be strictly increasing inside
+`1..bars`. Every point must satisfy the same tempo (40–240 BPM) and meter
+limits as the opening. Schema 1 scores must have an empty conductor. Tempo is a step
+function at each point. Ramps are expressed as one point per bar. Ticks
+remain the single musical clock. Harmony, sections and notes are laid out in ticks,
+and a bar's tick length follows its meter.
+
+Note duration is independent of onset. Composers may hold a note across
+barlines and conductor points. A duration policy can be applied after
+composition or before rendering. `--gate-quantum N` rounds each pitched
+duration to the nearest multiple of `N` ticks (minimum `N`). `--fixed-gate N`
+sets every pitched duration to `N`. Both clip at the score end, and
+percussion gates are left unchanged. The two policies are mutually exclusive.
+Without either flag, the composer's gates are used as written.
 
 A genre profile contains BPM and scalar priors in `[0,1]` for darkness,
 density, swing, tension, drive, space, and motif recurrence. A blend forms a

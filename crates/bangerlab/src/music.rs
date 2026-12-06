@@ -1,4 +1,5 @@
 //! Symbolic score, editable genre priors and the first phrase-search composer.
+pub mod atlas;
 use crate::{
     dsp::{Instrument, Kind},
     load_json, require,
@@ -84,6 +85,21 @@ pub struct Phrase {
     pub transform: String,
 }
 
+/// A bar-aligned conductor change. Tempo is microseconds per quarter note.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingChange {
+    pub bar: u32,
+    pub tempo_us: u32,
+    pub meter: [u8; 2],
+}
+
+impl TimingChange {
+    pub fn bar_ticks(self) -> u32 {
+        u32::from(self.meter[0]) * (PPQ * 4 / u32::from(self.meter[1]))
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Score {
@@ -92,6 +108,8 @@ pub struct Score {
     pub bars: u32,
     pub tempo_us: u32,
     pub meter: [u8; 2],
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timing: Vec<TimingChange>,
     pub genre: Genre,
     pub creativity: f32,
     pub root_midi: u8,
@@ -103,29 +121,93 @@ pub struct Score {
 }
 
 impl Score {
+    pub fn conductor(&self) -> impl Iterator<Item = (u32, TimingChange)> + '_ {
+        let first = TimingChange {
+            bar: 0,
+            tempo_us: self.tempo_us,
+            meter: self.meter,
+        };
+        std::iter::once(first)
+            .chain(self.timing.iter().copied())
+            .scan((0, first), |state, next| {
+                let (tick, previous) = *state;
+                let at = tick + (next.bar - previous.bar) * previous.bar_ticks();
+                *state = (at, next);
+                Some(*state)
+            })
+    }
+
     pub fn total_ticks(&self) -> u32 {
-        self.bars * u32::from(self.meter[0]) * (PPQ * 4 / u32::from(self.meter[1]))
+        let (tick, last) = self.conductor().last().expect("initial meter");
+        tick + (self.bars - last.bar) * last.bar_ticks()
     }
 
     pub fn frame(&self, tick: u32, rate: u32) -> usize {
-        let num = u128::from(tick) * u128::from(self.tempo_us) * u128::from(rate);
+        let mut elapsed = 0u128;
+        let mut start = 0;
+        let mut tempo = self.tempo_us;
+        for (at, change) in self.conductor().skip(1).take_while(|(at, _)| *at <= tick) {
+            elapsed += u128::from(at - start) * u128::from(tempo);
+            start = at;
+            tempo = change.tempo_us;
+        }
+        elapsed += u128::from(tick - start) * u128::from(tempo);
         let den = u128::from(PPQ) * 1_000_000;
-        ((num + den / 2) / den) as usize
+        ((elapsed * u128::from(rate) + den / 2) / den) as usize
+    }
+
+    /// Apply a chosen duration policy to pitched notes. Preserve their onset positions.
+    pub fn set_gates(&mut self, fixed: Option<u32>, quantum: Option<u32>) -> Result<()> {
+        self.validate()?;
+        require(
+            !(fixed.is_some() && quantum.is_some()) && fixed != Some(0) && quantum != Some(0),
+            "choose a positive fixed gate or a positive gate quantum",
+        )?;
+        let total = self.total_ticks();
+        for track in self
+            .tracks
+            .iter_mut()
+            .filter(|t| !t.instrument.kind.percussion())
+        {
+            for note in &mut track.notes {
+                let length = if let Some(grid) = quantum {
+                    let grid = u64::from(grid);
+                    ((u64::from(note.duration) + grid / 2) / grid).max(1) * grid
+                } else {
+                    u64::from(fixed.unwrap_or(note.duration))
+                };
+                note.duration = length.min(u64::from(total - note.tick)) as u32;
+            }
+        }
+        Ok(())
     }
 
     pub fn validate(&self) -> Result<()> {
         require(
-            self.schema == SCHEMA && (1..=256).contains(&self.bars),
+            (self.schema == 2 || (self.schema == SCHEMA && self.timing.is_empty()))
+                && (1..=256).contains(&self.bars),
             "invalid score schema or bar count",
         )?;
+        let valid_clock = |tempo, meter: [u8; 2]| {
+            (250_000..=1_500_000).contains(&tempo)
+                && (1..=12).contains(&meter[0])
+                && matches!(meter[1], 2 | 4 | 8 | 16)
+        };
         require(
-            (250_000..=1_500_000).contains(&self.tempo_us),
-            "tempo must be 40..=240 BPM",
+            valid_clock(self.tempo_us, self.meter),
+            "invalid initial tempo or meter",
         )?;
-        require(
-            (1..=12).contains(&self.meter[0]) && matches!(self.meter[1], 2 | 4 | 8 | 16),
-            "unsupported meter",
-        )?;
+        let mut previous = 0;
+        for point in &self.timing {
+            require(
+                point.bar > previous
+                    && point.bar < self.bars
+                    && valid_clock(point.tempo_us, point.meter),
+                "timing changes must be valid and strictly increasing inside the score",
+            )?;
+            previous = point.bar;
+        }
+        let total_ticks = self.total_ticks();
         self.genre.validate()?;
         require(
             unit(self.creativity) && self.root_midi < 128 && self.motif.len() <= 128,
@@ -159,7 +241,7 @@ impl Score {
         for chord in &self.harmony {
             require(
                 chord.tick == next_tick
-                    && (1..=self.total_ticks() - next_tick).contains(&chord.duration)
+                    && (1..=total_ticks - next_tick).contains(&chord.duration)
                     && chord.root < 128
                     && chord.voicing.iter().all(|&pitch| pitch < 128),
                 "invalid harmonic timeline",
@@ -167,7 +249,7 @@ impl Score {
             next_tick += chord.duration;
         }
         require(
-            self.harmony.is_empty() || next_tick == self.total_ticks(),
+            self.harmony.is_empty() || next_tick == total_ticks,
             "harmony must cover the score when present",
         )?;
         require(
@@ -201,8 +283,8 @@ impl Score {
             let mut prior_tick = 0;
             for note in &track.notes {
                 require(
-                    (prior_tick..self.total_ticks()).contains(&note.tick)
-                        && (1..=self.total_ticks() - note.tick).contains(&note.duration)
+                    (prior_tick..total_ticks).contains(&note.tick)
+                        && (1..=total_ticks - note.tick).contains(&note.duration)
                         && note.pitch.midi < 128
                         && (-1200..=1200).contains(&note.pitch.cents)
                         && (1..=127).contains(&note.velocity),
@@ -356,6 +438,44 @@ pub trait Composer {
     fn compose(&self, options: ComposeOptions) -> Result<Score>;
 }
 pub struct PhraseSearch;
+
+/// Genesis phrase search with independent gate articulation and ties for common pad tones.
+pub struct ExpressivePhrase;
+impl Composer for ExpressivePhrase {
+    fn compose(&self, options: ComposeOptions) -> Result<Score> {
+        let mut score = PhraseSearch.compose(options)?;
+        let end = score.total_ticks();
+        for (index, track) in score.tracks.iter_mut().enumerate() {
+            if track.instrument.kind.percussion() {
+                continue;
+            }
+            let mut rng = Rng::new(derive(score.seed, &[0x47415445, index as u64]));
+            let mut played: Vec<Note> = Vec::with_capacity(track.notes.len());
+            let mut latest = [None::<usize>; 128];
+            for mut note in track.notes.drain(..) {
+                let previous = &mut latest[note.pitch.midi as usize];
+                let nominal_end = note.tick + note.duration;
+                if track.instrument.kind == Kind::Additive {
+                    if let Some(idx) = *previous {
+                        let last = &mut played[idx];
+                        let gap = note.tick.saturating_sub(last.tick + last.duration);
+                        if gap <= PPQ / 2 && rng.unit() < 0.72 {
+                            last.duration = nominal_end - last.tick;
+                            continue;
+                        }
+                    }
+                }
+                let scale = 0.82 + 0.28 * rng.unit();
+                note.duration =
+                    ((note.duration as f32 * scale).round() as u32).clamp(1, end - note.tick);
+                *previous = Some(played.len());
+                played.push(note);
+            }
+            track.notes = played;
+        }
+        Ok(score)
+    }
+}
 
 const FORM: &[SectionKind] = &[
     SectionKind::Intro,
@@ -993,6 +1113,7 @@ impl Composer for PhraseSearch {
             bars: o.bars,
             tempo_us: (60_000_000.0 / g.bpm).round() as u32,
             meter: [4, 4],
+            timing: vec![],
             genre: o.genre,
             creativity: o.creativity,
             root_midi: root,

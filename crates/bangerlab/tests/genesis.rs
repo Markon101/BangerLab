@@ -452,3 +452,87 @@ fn orbit_tracks_pitch_and_replays_across_block_boundaries() {
         assert!(all.iter().any(|s| (s[0] - s[1]).abs() > 0.02));
     }
 }
+
+#[test]
+fn conductor_integrates_across_meters_and_holds() {
+    use music::TimingChange;
+    let mut s = score(8, 3);
+    s.schema = 2;
+    s.tempo_us = 500000;
+    s.timing = vec![
+        TimingChange {
+            bar: 1,
+            meter: [7, 8],
+            tempo_us: 400000,
+        },
+        TimingChange {
+            bar: 2,
+            meter: [5, 4],
+            tempo_us: 600000,
+        },
+    ];
+    s.harmony.clear();
+    for t in &mut s.tracks {
+        t.notes.clear();
+    }
+    let note = music::Note {
+        tick: 3800,
+        duration: 3500,
+        pitch: Pitch { midi: 60, cents: 0 },
+        velocity: 99,
+    };
+    s.tracks[0].notes.push(note);
+    s.validate().unwrap();
+    assert_eq!(s.total_ticks(), 12000);
+    assert_eq!(s.frame(3840, 48000), 96000);
+    assert_eq!(s.frame(7200, 48000), 163200);
+    assert_eq!(s.frame(7300, 48000) - s.frame(3800, 48000), 71200);
+    s.set_gates(None, Some(240)).unwrap();
+    assert_eq!(s.tracks[0].notes[0].duration, 3600);
+    s.set_gates(Some(1900), None).unwrap();
+    assert_eq!(s.tracks[0].notes[0].duration, 1900);
+    assert_eq!(s.tracks[0].notes[0].tick, 3800);
+    assert!(s.set_gates(Some(10), Some(5)).is_err());
+    s.timing[1].bar = 1;
+    assert!(s.validate().is_err());
+}
+
+#[test]
+fn atlas_forms_and_sustained_voices_replay() {
+    for composer in [
+        music::atlas::Atlas::Slingshot,
+        music::atlas::Atlas::Nocturne,
+    ] {
+        for bars in [1, 3, 8, 48, 256] {
+            let s = composer
+                .compose(ComposeOptions {
+                    seed: 51,
+                    bars,
+                    genre: music::blend("hyperpop", None).unwrap(),
+                    creativity: 0.7,
+                    root: None,
+                })
+                .unwrap();
+            if bars >= 48 {
+                assert!(s.tracks[2]
+                    .notes
+                    .iter()
+                    .any(|n| n.duration > 2 * music::BAR));
+                assert!(s.timing.len() > 5);
+            }
+        }
+    }
+    for kind in [Kind::CrossPm, Kind::Formant] {
+        let make = || Voice::new(Instrument::preset(kind), 8000, 220.0, 0, 80000, 116, 15);
+        let mut reference = vec![[0.0; 2]; 82000];
+        let mut split = reference.clone();
+        make().render(0, &mut reference, [0.8; 2], None);
+        let mut voice = make();
+        for (i, chunk) in split.chunks_mut(127).enumerate() {
+            voice.render(i * 127, chunk, [0.8; 2], None);
+        }
+        assert_eq!(reference, split);
+        assert!(split.iter().flatten().all(|x| x.is_finite()));
+        assert!(split[72000..79000].iter().any(|s| s[0].abs() > 0.05));
+    }
+}

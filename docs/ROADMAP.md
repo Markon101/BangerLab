@@ -6,4 +6,4 @@
 4. Extend Frontier held-out evaluation across registers and durations, with bandwidth, DC, alias and control-envelope checks. Investigate which descriptors predict useful listening distinctions and which rewards favor brittle results.
 5. Compare frozen and learned contractive modal couplings against the same nonlinear physical target. Explore 3D aperiodic lattice mode families and define what finite-boundary controls establish.
 6. Build cross-run archive snapshots with replayable provenance and blind listening labels. Add agent proposals as versioned equation or score data, compare against unaided mutation, and record proposed alternatives and failures.
-7. Add a shared musical event graph with multiple composition engines, section-relative automation and procedural self-sampling. Verify Linux portability and explore MIDI pitch expression and tempo maps.
+7. Add a shared musical event graph with multiple composition engines, section-relative automation and procedural self-sampling. Verify Linux portability and explore MIDI pitch expression. Extend the bar-aligned conductor (GEN-05) with in-bar ramps and per-track gate policies.

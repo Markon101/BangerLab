@@ -47,6 +47,8 @@ enum Command {
     Render {
         score: PathBuf,
         #[command(flatten)]
+        gates: GateArgs,
+        #[command(flatten)]
         render: RenderArgs,
         #[arg(long)]
         out: PathBuf,
@@ -209,6 +211,28 @@ struct CompositionArgs {
     creativity: f32,
     #[arg(long)]
     root: Option<String>,
+    #[command(flatten)]
+    gates: GateArgs,
+    #[arg(long, value_enum, default_value_t = Method::Phrase)]
+    composer: Method,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Method {
+    Phrase,
+    PhraseLegacy,
+    Slingshot,
+    Nocturne,
+}
+
+#[derive(Args)]
+struct GateArgs {
+    /// Set all pitched gates in ticks (960 per quarter).
+    #[arg(long, conflicts_with = "gate_quantum")]
+    fixed_gate: Option<u32>,
+    /// Round pitched gate lengths to a tick grid, leaving onsets intact.
+    #[arg(long)]
+    gate_quantum: Option<u32>,
 }
 
 #[derive(Args)]
@@ -236,13 +260,21 @@ impl CompositionArgs {
     fn score(&self) -> Result<Score> {
         let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
         let root = self.root.as_deref().map(parse_note).transpose()?;
-        PhraseSearch.compose(ComposeOptions {
+        let options = ComposeOptions {
             seed: self.seed,
             bars: self.bars,
             genre,
             creativity: self.creativity,
             root,
-        })
+        };
+        let mut score = match self.composer {
+            Method::Phrase => music::ExpressivePhrase.compose(options)?,
+            Method::PhraseLegacy => PhraseSearch.compose(options)?,
+            Method::Slingshot => music::atlas::Atlas::Slingshot.compose(options)?,
+            Method::Nocturne => music::atlas::Atlas::Nocturne.compose(options)?,
+        };
+        score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
+        Ok(score)
     }
 }
 
@@ -276,7 +308,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 12] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -287,6 +319,8 @@ const KINDS: [Kind; 10] = [
     Kind::Hat,
     Kind::Swell,
     Kind::Orbit,
+    Kind::Formant,
+    Kind::CrossPm,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -419,15 +453,15 @@ fn run(cli: Cli) -> Result<()> {
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
         Command::Render {
             score,
+            gates,
             render,
             out,
             no_stems,
-        } => print_json(&export::bundle(
-            &out,
-            &load_json(&score)?,
-            render.into(),
-            !no_stems,
-        )?),
+        } => {
+            let mut score: Score = load_json(&score)?;
+            score.set_gates(gates.fixed_gate, gates.gate_quantum)?;
+            print_json(&export::bundle(&out, &score, render.into(), !no_stems)?)
+        }
         Command::Synth {
             instrument: name,
             patch,

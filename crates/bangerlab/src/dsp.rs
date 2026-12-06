@@ -21,6 +21,8 @@ pub enum Kind {
     Hat,
     Swell,
     Orbit,
+    Formant,
+    CrossPm,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -50,6 +52,8 @@ impl Instrument {
             Kind::Kick => (0.0015, 0.28, 0.52, 0.50),
             Kind::Snare => (0.001, 0.22, 0.55, 0.55),
             Kind::Hat => (0.001, 0.11, 0.68, 0.34),
+            Kind::Formant => (0.056, 0.27, 0.52, 0.75),
+            Kind::CrossPm => (0.007, 0.38, 0.48, 0.65),
             Kind::Orbit => (0.009, 0.13, 0.61, 0.68),
             Kind::Swell => (0.18, 0.34, 0.60, 0.67),
         };
@@ -194,6 +198,36 @@ fn orbit_tables(rate: f32, hz: f32) -> &'static [PolygonTable; 3] {
     &bank[partials.ilog2() as usize]
 }
 
+/// Two-pole, unit-peak bandpass driven continuously by the exciter.
+#[derive(Clone, Copy, Default)]
+struct Bandpass {
+    b: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl Bandpass {
+    fn new(hz: f32, q: f32, rate: f32) -> Self {
+        let angle = TAU * hz.min(rate * 0.43) / rate;
+        let alpha = angle.sin() / (2.0 * q);
+        Self {
+            b: alpha / (1.0 + alpha),
+            a1: -2.0 * angle.cos() / (1.0 + alpha),
+            a2: (1.0 - alpha) / (1.0 + alpha),
+            ..Self::default()
+        }
+    }
+
+    fn next(&mut self, input: f32) -> f32 {
+        let y = self.b * input + self.z1;
+        self.z1 = self.z2 - self.a1 * y;
+        self.z2 = -self.b * input - self.a2 * y;
+        y
+    }
+}
+
 pub struct Voice {
     instrument: Instrument,
     pub end: usize,
@@ -215,6 +249,7 @@ pub struct Voice {
     rng: Rng,
     partials: [Resonator; 12],
     guide: Option<Guide>,
+    formants: [Bandpass; 4],
     orbit: Option<&'static [PolygonTable; 3]>,
 }
 
@@ -294,6 +329,12 @@ impl Voice {
             rng,
             partials,
             guide,
+            formants: if kind == Kind::Formant {
+                let scale = 0.80 + 0.4 * instrument.tone;
+                [460.0, 880.0, 750.0, 1840.0].map(|f| Bandpass::new(f * scale, 3.2, sr))
+            } else {
+                [Bandpass::default(); 4]
+            },
             orbit: (kind == Kind::Orbit).then(|| orbit_tables(sr, hz)),
         }
     }
@@ -341,6 +382,38 @@ impl Voice {
             let env = attack * release * self.amplitude;
             let t = age * self.inverse_rate;
             let sound = match self.instrument.kind {
+                Kind::Formant => {
+                    let vibrato =
+                        1.0 + 0.0027 * self.instrument.motion * smooth(t * 3.0) * wave(t * 4.8);
+                    let hz = self.hz * vibrato;
+                    let p = self.advance(0, hz);
+                    let source = 2.0 * p - 1.0 - poly_blep(p, hz * self.inverse_rate)
+                        + 0.024 * self.rng.signed();
+                    let [a, b, c, d] = self.formants.each_mut().map(|f| f.next(source));
+                    let opening = (self.instrument.tone * 0.40
+                        + self.instrument.motion
+                            * (0.5 * smooth(t * 2.5) + 0.13 * wave(t * 0.8 + self.seed_phase)))
+                    .clamp(0.0, 1.0);
+                    let dark = a + 0.72 * b;
+                    let bright = c + 0.82 * d;
+                    let mid = 0.18 * wave(p) + 1.15 * (dark + (bright - dark) * opening);
+                    [mid + 0.10 * d, mid - 0.10 * d]
+                }
+                Kind::CrossPm => {
+                    let p = self.advance(0, self.hz);
+                    let ratio = 1.0 + 1.018 * self.instrument.tone;
+                    let q = self.advance(1, self.hz * ratio);
+                    let index = self.instrument.motion
+                        * (0.07 + 0.26 / (1.0 + 5.0 * t))
+                        * (1.0 - self.hz * self.inverse_rate * ratio * 2.0).max(0.0);
+                    let modulator = wave(q + index * self.filter[0]);
+                    let carrier = wave(p + index * modulator);
+                    self.filter[0] = carrier;
+                    [
+                        0.61 * carrier + 0.15 * modulator,
+                        0.64 * carrier - 0.10 * modulator,
+                    ]
+                }
                 Kind::Orbit => {
                     let phase = f64::from(self.advance(0, self.hz));
                     let tables = self.orbit.expect("prepared orbit tables");

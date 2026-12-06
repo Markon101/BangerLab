@@ -201,19 +201,25 @@ pub fn midi(path: &Path, score: &Score) -> Result<MidiReport> {
     file.write_all(&((score.tracks.len() + 1) as u16).to_be_bytes())?;
     file.write_all(&(PPQ as u16).to_be_bytes())?;
     let total = score.total_ticks();
-    let mut conductor = vec![0, 0xff, 0x51, 3];
-    conductor.extend_from_slice(&score.tempo_us.to_be_bytes()[1..]);
-    conductor.extend_from_slice(&[
-        0,
-        0xff,
-        0x58,
-        4,
-        score.meter[0],
-        score.meter[1].trailing_zeros() as u8,
-        24,
-        8,
-    ]);
-    end_track(&mut conductor, total, 0);
+    let mut conductor = Vec::new();
+    let mut previous_tick = 0;
+    for (tick, point) in score.conductor() {
+        variable(&mut conductor, tick - previous_tick);
+        conductor.extend_from_slice(&[0xff, 0x51, 3]);
+        conductor.extend_from_slice(&point.tempo_us.to_be_bytes()[1..]);
+        conductor.extend_from_slice(&[
+            0,
+            0xff,
+            0x58,
+            4,
+            point.meter[0],
+            point.meter[1].trailing_zeros() as u8,
+            24,
+            8,
+        ]);
+        previous_tick = tick;
+    }
+    end_track(&mut conductor, total, previous_tick);
     chunk(&mut file, &conductor)?;
 
     let mut pitched = 0;
