@@ -7,6 +7,8 @@
 | GEN-03 | Oryon thread and slab sweep | A 64-bar release workload ran through 1, 2, 4, 6 and 8 workers. The larger slab sweep changed Android placement and does not isolate a slab effect. [Method and timings](../PERFORMANCE.md) |
 | FMS-01 | Finite mathematical controls and equation search | Geometry, limit cycle, fractional DFT, finite resonators, contractive coupling, a digital difference product and stateless antialiasing. Matched ancestry and independent-mutation comparisons at eight seeds. [Interpretation](../research/mathematical_synthesis/README.md), [machine-readable evidence](frontier-01.json) |
 
+See also [GEN-04, Prism Relay](prism-relay.md), the first arrangement using the Orbit voice.
+
 ## Listening files
 
 The original float audio and score bundles are kept locally under
@@ -14,7 +16,7 @@ The original float audio and score bundles are kept locally under
 `<EXPORT_DIR>` holds 24-bit FLAC listening copies, two
 matching MIDI files and scores, and a file guide. Glass Meridian has nine
 original aligned float stems under `runs/glass-meridian/stems`. The Frontier
-auditions and matched finite-chain pair have no listening judgments recorded.
+auditions prompted the listener to single out Impossible Orbit. No pairwise preference was recorded for the finite chains.
 
 ```sh
 python scripts/verify-bundle.py runs/glass-meridian
