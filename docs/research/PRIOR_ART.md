@@ -44,3 +44,27 @@ weights, samples, plug-ins, and papers can carry separate terms.
 - A fair external engine comparison needs pinned revisions, legally redistributable targets, matched numeric precision, identical sample counts and controls, and explicit initialization, IO and sustained placement accounting. No external engine was timed in Genesis.
 - Established concepts include typed synthesis graphs, typed graph evolution, descriptor-space search, explicit state, differentiable graph modules, learned patch inference, stage-wise composition, many-agent specialization and high-throughput audio batching.
 - BangerLab's current extension combines native mobile offline score replay with separate independently testable DSP, typed sound search, and editable mathematical candidates. A research novelty claim would require showing that agent-authored equations, long-horizon composition and instrument search improve a specified musical use case together under matched resource budgets. Genesis demonstrates the component interfaces and selected mechanisms.
+
+## First cross-project comparison design
+
+Kromosynth is the closest evolutionary-synthesis comparison. Its published
+engine lineage starts with a browser and a CLI backed by Web Audio, alongside
+later experiments coevolving CPPNs and signal-processing graph structure. Its
+more recent descriptor work compares a hand-designed spectral grid against
+PCA and autoencoder projections, including archive re-embedding, and varies
+quality scoring independently. The public research data include genomes and
+elite maps. [JAES engine paper](https://aes.org/publications/elibrary/elibrary-page/?id=22395),
+[co-evolution manuscript](https://arxiv.org/abs/2606.09780),
+[descriptor methods](https://research.synth.is/publications/exploring-definitions-of-quality-and-diversity/),
+[public data record](https://dataverse.no/dataset.xhtml?persistentId=doi%3A10.18710%2FGS4RT0)
+
+For a replayable first comparison, select a small published Kromosynth sample
+at a pinned revision with explicit reuse terms. Render synthetic candidates
+of comparable duration from both search spaces and evaluate both gathered
+audio sets with the same fixed spectral slope/rolloff archive and the same
+blind listening protocol. Score each phenotype by one deterministic cell to
+make coverage comparable. The Kromosynth study also uses archive settings
+where one candidate can fill several cells, so its published coverage
+figures cannot be compared directly with BangerLab's one-cell counts.
+Report unique candidates, performance by duration, score by register, and
+descriptor-only and listener-selected subsets separately.

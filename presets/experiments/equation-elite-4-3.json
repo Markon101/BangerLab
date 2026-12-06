@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "expressions": [
+    {
+      "op": "root"
+    },
+    {
+      "op": "constant",
+      "unit": "ratio",
+      "value": 2.0
+    },
+    {
+      "op": "constant",
+      "unit": "ratio",
+      "value": 6.0
+    },
+    {
+      "op": "scale_hz",
+      "hz": 0,
+      "ratio": 1
+    },
+    {
+      "op": "scale_hz",
+      "hz": 0,
+      "ratio": 2
+    },
+    {
+      "op": "phase",
+      "hz": 3
+    },
+    {
+      "op": "phase",
+      "hz": 4
+    },
+    {
+      "op": "sine",
+      "phase": 5
+    },
+    {
+      "op": "sine",
+      "phase": 6
+    },
+    {
+      "op": "ring",
+      "a": 8,
+      "b": 8
+    },
+    {
+      "op": "lag",
+      "audio": 17
+    },
+    {
+      "op": "constant",
+      "unit": "ratio",
+      "value": 0.11703452110290528
+    },
+    {
+      "op": "gain",
+      "audio": 10,
+      "ratio": 11
+    },
+    {
+      "op": "softsign",
+      "audio": 9
+    },
+    {
+      "op": "sum",
+      "a": 12,
+      "b": 13
+    },
+    {
+      "op": "ring",
+      "a": 14,
+      "b": 9
+    },
+    {
+      "op": "antialiased_cubic",
+      "audio": 7
+    },
+    {
+      "op": "hold",
+      "audio": 14,
+      "frames": 4
+    }
+  ],
+  "output": 17
+}

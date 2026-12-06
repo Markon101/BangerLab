@@ -1,0 +1,1758 @@
+{
+  "schema": 1,
+  "listening": "pending",
+  "discoveries": [
+    {
+      "search": {
+        "algorithm": "equation_map_elites_v2",
+        "seed": 1729,
+        "budget": 512
+      },
+      "cell": [
+        0,
+        0
+      ],
+      "preset": "presets/experiments/equation-elite-0-0.json",
+      "ancestors_oldest_first": [
+        {
+          "id": 69,
+          "parent": null,
+          "niche": [
+            2,
+            0
+          ],
+          "centroid_harmonic": 5.128114531194425,
+          "rms": 0.3011751783723802,
+          "fundamental_share": 0.4143711752767879,
+          "out_of_harmonic_share": 0.0,
+          "second_pitch_fundamental_share": 0.4278772490954977,
+          "peak": 0.82343316,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 33,
+            "lag_registers": 1
+          },
+          "score": -0.08916368755652118,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 3.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 4.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 7,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.17
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "sum",
+                "a": 7,
+                "b": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 9
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 90,
+          "parent": 69,
+          "niche": [
+            4,
+            0
+          ],
+          "centroid_harmonic": 9.2462133338274,
+          "rms": 0.293373798257557,
+          "fundamental_share": 0.0008390742233265493,
+          "out_of_harmonic_share": 0.19447736399787374,
+          "second_pitch_fundamental_share": 0.0011619314615333833,
+          "peak": 0.5023341,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 35,
+            "lag_registers": 1
+          },
+          "score": -0.08434598330878156,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 7,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.17
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 118,
+          "parent": 90,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2455838719141679,
+          "rms": 0.2932909012529665,
+          "fundamental_share": 0.968240915844896,
+          "out_of_harmonic_share": 0.007254449618720793,
+          "second_pitch_fundamental_share": 0.9620607116667859,
+          "peak": 0.36109754,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.08582663944688078,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.07795385360717774
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 237,
+          "parent": 118,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2301066341577431,
+          "rms": 0.34392357879392876,
+          "fundamental_share": 0.9718814587190754,
+          "out_of_harmonic_share": 0.006965001108152791,
+          "second_pitch_fundamental_share": 0.9677110614961677,
+          "peak": 0.42681345,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.06367911374128003,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 2.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.22289114952087405
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "gain",
+                "audio": 13,
+                "ratio": 11
+              },
+              {
+                "op": "hold",
+                "audio": 9,
+                "frames": 4
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 272,
+          "parent": 237,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2378488762004347,
+          "rms": 0.3174621285218255,
+          "fundamental_share": 0.9700083781716603,
+          "out_of_harmonic_share": 0.007106847863098009,
+          "second_pitch_fundamental_share": 0.9649824061391555,
+          "peak": 0.39228573,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.06185800085480327,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.15261070251464845
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "gain",
+                "audio": 13,
+                "ratio": 11
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        }
+      ],
+      "audition": {
+        "hz": 146.83,
+        "seconds": 8,
+        "rate": 48000,
+        "flac": "<EXPORT_DIR>/Frontier/equation-elite-0-0.flac",
+        "flac_sha256": "0dd574cc0a9d0dfe920273de716f3fd683af7a8740b95d8284d3d85e4493f1c1"
+      }
+    },
+    {
+      "search": {
+        "algorithm": "equation_map_elites_v2",
+        "seed": 1729,
+        "budget": 512
+      },
+      "cell": [
+        4,
+        3
+      ],
+      "preset": "presets/experiments/equation-elite-4-3.json",
+      "ancestors_oldest_first": [
+        {
+          "id": 69,
+          "parent": null,
+          "niche": [
+            2,
+            0
+          ],
+          "centroid_harmonic": 5.128114531194425,
+          "rms": 0.3011751783723802,
+          "fundamental_share": 0.4143711752767879,
+          "out_of_harmonic_share": 0.0,
+          "second_pitch_fundamental_share": 0.4278772490954977,
+          "peak": 0.82343316,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 33,
+            "lag_registers": 1
+          },
+          "score": -0.08916368755652118,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 3.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 4.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 7,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.17
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "sum",
+                "a": 7,
+                "b": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 9
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 90,
+          "parent": 69,
+          "niche": [
+            4,
+            0
+          ],
+          "centroid_harmonic": 9.2462133338274,
+          "rms": 0.293373798257557,
+          "fundamental_share": 0.0008390742233265493,
+          "out_of_harmonic_share": 0.19447736399787374,
+          "second_pitch_fundamental_share": 0.0011619314615333833,
+          "peak": 0.5023341,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 35,
+            "lag_registers": 1
+          },
+          "score": -0.08434598330878156,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 7,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.17
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 118,
+          "parent": 90,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2455838719141679,
+          "rms": 0.2932909012529665,
+          "fundamental_share": 0.968240915844896,
+          "out_of_harmonic_share": 0.007254449618720793,
+          "second_pitch_fundamental_share": 0.9620607116667859,
+          "peak": 0.36109754,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.08582663944688078,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.07795385360717774
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "softsign",
+                "audio": 14
+              },
+              {
+                "op": "sum",
+                "a": 8,
+                "b": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 237,
+          "parent": 118,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2301066341577431,
+          "rms": 0.34392357879392876,
+          "fundamental_share": 0.9718814587190754,
+          "out_of_harmonic_share": 0.006965001108152791,
+          "second_pitch_fundamental_share": 0.9677110614961677,
+          "peak": 0.42681345,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.06367911374128003,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 2.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.22289114952087405
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "gain",
+                "audio": 13,
+                "ratio": 11
+              },
+              {
+                "op": "hold",
+                "audio": 9,
+                "frames": 4
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 272,
+          "parent": 237,
+          "niche": [
+            0,
+            0
+          ],
+          "centroid_harmonic": 1.2378488762004347,
+          "rms": 0.3174621285218255,
+          "fundamental_share": 0.9700083781716603,
+          "out_of_harmonic_share": 0.007106847863098009,
+          "second_pitch_fundamental_share": 0.9649824061391555,
+          "peak": 0.39228573,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.06185800085480327,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "softsign",
+                "audio": 7
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.15261070251464845
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "gain",
+                "audio": 13,
+                "ratio": 11
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 15
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 311,
+          "parent": 272,
+          "niche": [
+            4,
+            2
+          ],
+          "centroid_harmonic": 14.0779048686448,
+          "rms": 0.3784106127523781,
+          "fundamental_share": 4.71385534294744e-17,
+          "out_of_harmonic_share": 0.48042440725785596,
+          "second_pitch_fundamental_share": 1.390163706886718e-16,
+          "peak": 0.54140514,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 37,
+            "lag_registers": 1
+          },
+          "score": -0.0989457412862183,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 5.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 8,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.15261070251464845
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 3
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 2
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 358,
+          "parent": 311,
+          "niche": [
+            4,
+            2
+          ],
+          "centroid_harmonic": 14.0779048686448,
+          "rms": 0.3784106127523781,
+          "fundamental_share": 4.71385534294744e-17,
+          "out_of_harmonic_share": 0.48042440725785596,
+          "second_pitch_fundamental_share": 1.390163706886718e-16,
+          "peak": 0.54140514,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 35,
+            "lag_registers": 1
+          },
+          "score": -0.0969457412862183,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 5.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 8,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.15261070251464845
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "gain",
+                "audio": 14,
+                "ratio": 11
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 2
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 361,
+          "parent": 358,
+          "niche": [
+            4,
+            3
+          ],
+          "centroid_harmonic": 14.290593420989609,
+          "rms": 0.3779792857677041,
+          "fundamental_share": 1.9931648128684727e-16,
+          "out_of_harmonic_share": 0.6191055511092973,
+          "second_pitch_fundamental_share": 9.854296105532479e-17,
+          "peak": 0.56569546,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 35,
+            "lag_registers": 1
+          },
+          "score": -0.0971216723829805,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 1.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 8,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.15261070251464845
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "ring",
+                "a": 7,
+                "b": 14
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 7
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        },
+        {
+          "id": 503,
+          "parent": 361,
+          "niche": [
+            4,
+            3
+          ],
+          "centroid_harmonic": 14.382806102816136,
+          "rms": 0.36711723688898806,
+          "fundamental_share": 7.52855936695591e-17,
+          "out_of_harmonic_share": 0.6165083066262057,
+          "second_pitch_fundamental_share": 2.19301293739999e-17,
+          "peak": 0.5491144,
+          "cost": {
+            "registers": 18,
+            "weighted_ops_per_frame": 35,
+            "lag_registers": 1
+          },
+          "score": -0.08584509704170948,
+          "equation": {
+            "schema": 1,
+            "expressions": [
+              {
+                "op": "root"
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 2.0
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 6.0
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 1
+              },
+              {
+                "op": "scale_hz",
+                "hz": 0,
+                "ratio": 2
+              },
+              {
+                "op": "phase",
+                "hz": 3
+              },
+              {
+                "op": "phase",
+                "hz": 4
+              },
+              {
+                "op": "sine",
+                "phase": 5
+              },
+              {
+                "op": "sine",
+                "phase": 6
+              },
+              {
+                "op": "ring",
+                "a": 8,
+                "b": 8
+              },
+              {
+                "op": "lag",
+                "audio": 17
+              },
+              {
+                "op": "constant",
+                "unit": "ratio",
+                "value": 0.11703452110290528
+              },
+              {
+                "op": "gain",
+                "audio": 10,
+                "ratio": 11
+              },
+              {
+                "op": "softsign",
+                "audio": 9
+              },
+              {
+                "op": "sum",
+                "a": 12,
+                "b": 13
+              },
+              {
+                "op": "ring",
+                "a": 14,
+                "b": 9
+              },
+              {
+                "op": "antialiased_cubic",
+                "audio": 7
+              },
+              {
+                "op": "hold",
+                "audio": 14,
+                "frames": 4
+              }
+            ],
+            "output": 17
+          }
+        }
+      ],
+      "audition": {
+        "hz": 146.83,
+        "seconds": 8,
+        "rate": 48000,
+        "flac": "<EXPORT_DIR>/Frontier/equation-elite-4-3.flac",
+        "flac_sha256": "c7c311b777327705a6384eb1a1f5a5157cdafb61bbae1f299d5acc6fae4d827f"
+      }
+    },
+    {
+      "search": {
+        "algorithm": "map_elites_harmonic_v1",
+        "seed": 1729,
+        "population": 32,
+        "generations": 24
+      },
+      "cell": [
+        2,
+        4
+      ],
+      "preset": "presets/graphs/harmonic-elite-2-4.json",
+      "ancestors_oldest_first": [
+        {
+          "schema": 1,
+          "id": 5,
+          "parent": null,
+          "generation": 0,
+          "amplitude": [
+            0.5811981,
+            0.11332937,
+            0.083614826,
+            0.7459148,
+            0.40045404,
+            1.4570412e-09,
+            0.07817606,
+            0.02241923
+          ],
+          "phase": [
+            0.36770755,
+            0.37364048,
+            0.5196827,
+            0.606003,
+            0.46770006,
+            0.13039672,
+            0.9722593,
+            0.103465974
+          ]
+        },
+        {
+          "schema": 1,
+          "id": 50,
+          "parent": 5,
+          "generation": 1,
+          "amplitude": [
+            0.5811981,
+            0.43581542,
+            0.083614826,
+            0.7459148,
+            0.40045404,
+            1.4570412e-09,
+            0.07817606,
+            0.0
+          ],
+          "phase": [
+            0.36770755,
+            0.51484954,
+            0.5196827,
+            0.606003,
+            0.46770006,
+            0.13039672,
+            0.9722593,
+            0.046560172
+          ]
+        },
+        {
+          "schema": 1,
+          "id": 150,
+          "parent": 50,
+          "generation": 4,
+          "amplitude": [
+            0.5811981,
+            0.43581542,
+            0.083614826,
+            0.3429958,
+            0.77378666,
+            1.4570412e-09,
+            0.07817606,
+            0.0
+          ],
+          "phase": [
+            0.36770755,
+            0.51484954,
+            0.5196827,
+            0.7301276,
+            0.32123008,
+            0.13039672,
+            0.9722593,
+            0.046560172
+          ]
+        },
+        {
+          "schema": 1,
+          "id": 185,
+          "parent": 150,
+          "generation": 5,
+          "amplitude": [
+            0.5811981,
+            0.43581542,
+            0.083614826,
+            0.0,
+            0.77378666,
+            0.0,
+            0.07817606,
+            0.0
+          ],
+          "phase": [
+            0.36770755,
+            0.51484954,
+            0.5196827,
+            0.73830664,
+            0.32123008,
+            0.10549411,
+            0.9722593,
+            0.046560172
+          ]
+        },
+        {
+          "schema": 1,
+          "id": 367,
+          "parent": 185,
+          "generation": 11,
+          "amplitude": [
+            0.5811981,
+            0.48723245,
+            0.083614826,
+            0.0,
+            0.77378666,
+            0.0,
+            0.07817606,
+            0.0
+          ],
+          "phase": [
+            0.36770755,
+            0.37619382,
+            0.5196827,
+            0.73830664,
+            0.32123008,
+            0.10549411,
+            0.9722593,
+            0.046560172
+          ]
+        },
+        {
+          "schema": 1,
+          "id": 466,
+          "parent": 367,
+          "generation": 14,
+          "amplitude": [
+            0.5811981,
+            0.48723245,
+            0.0,
+            0.0,
+            0.77378666,
+            0.25086898,
+            0.07817606,
+            0.0
+          ],
+          "phase": [
+            0.36770755,
+            0.37619382,
+            0.6339997,
+            0.65073407,
+            0.32123008,
+            0.07568883,
+            0.9722593,
+            0.046560172
+          ]
+        },
+        {
+          "bin": [
+            2,
+            4
+          ],
+          "centroid_harmonic": 3.382676,
+          "odd_energy": 0.75718445,
+          "fundamental_energy": 0.27310213,
+          "quality": -0.17248443,
+          "genome": {
+            "schema": 1,
+            "id": 576,
+            "parent": 466,
+            "generation": 18,
+            "amplitude": [
+              0.5811981,
+              0.48723245,
+              0.0,
+              0.0,
+              0.77378666,
+              0.25086898,
+              0.0,
+              0.0
+            ],
+            "phase": [
+              0.36770755,
+              0.37619382,
+              0.7103765,
+              0.65073407,
+              0.32123008,
+              0.07568883,
+              0.9170293,
+              0.046560172
+            ]
+          }
+        }
+      ],
+      "audition": {
+        "hz": 110,
+        "seconds": 6,
+        "rate": 48000,
+        "flac": "<EXPORT_DIR>/Frontier/harmonic-elite-2-4.flac",
+        "flac_sha256": "47f38921a77534b6cf9855c1a17738b6b4ab78aba671191a097235c6b50823a6"
+      }
+    }
+  ]
+}

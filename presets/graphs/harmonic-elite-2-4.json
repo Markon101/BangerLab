@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "nodes": [
+    {
+      "id": "partial-0",
+      "inputs": [],
+      "op": {
+        "kind": "sine",
+        "hz": 110.0,
+        "phase": 0.36770755
+      }
+    },
+    {
+      "id": "gain-0",
+      "inputs": [
+        "partial-0"
+      ],
+      "op": {
+        "kind": "gain",
+        "gain": 0.24990764
+      }
+    },
+    {
+      "id": "partial-1",
+      "inputs": [],
+      "op": {
+        "kind": "sine",
+        "hz": 220.0,
+        "phase": 0.37619382
+      }
+    },
+    {
+      "id": "gain-1",
+      "inputs": [
+        "partial-1"
+      ],
+      "op": {
+        "kind": "gain",
+        "gain": 0.20950365
+      }
+    },
+    {
+      "id": "mix-1",
+      "inputs": [
+        "gain-0",
+        "gain-1"
+      ],
+      "op": {
+        "kind": "sum"
+      }
+    },
+    {
+      "id": "partial-4",
+      "inputs": [],
+      "op": {
+        "kind": "sine",
+        "hz": 550.0,
+        "phase": 0.32123008
+      }
+    },
+    {
+      "id": "gain-4",
+      "inputs": [
+        "partial-4"
+      ],
+      "op": {
+        "kind": "gain",
+        "gain": 0.33271825
+      }
+    },
+    {
+      "id": "mix-4",
+      "inputs": [
+        "mix-1",
+        "gain-4"
+      ],
+      "op": {
+        "kind": "sum"
+      }
+    },
+    {
+      "id": "partial-5",
+      "inputs": [],
+      "op": {
+        "kind": "sine",
+        "hz": 660.0,
+        "phase": 0.07568883
+      }
+    },
+    {
+      "id": "gain-5",
+      "inputs": [
+        "partial-5"
+      ],
+      "op": {
+        "kind": "gain",
+        "gain": 0.10787041
+      }
+    },
+    {
+      "id": "mix-5",
+      "inputs": [
+        "mix-4",
+        "gain-5"
+      ],
+      "op": {
+        "kind": "sum"
+      }
+    }
+  ],
+  "output": "mix-5"
+}

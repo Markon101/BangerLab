@@ -84,3 +84,13 @@ strategies. No external model or autonomous proposer was run.
 - Explore polyhedral sections and higher-dimensional closed paths, along with
   finite 2D/3D substitution networks. Use the source-specific controls before
   attempting infinite spectral certification or claiming paper replication.
+
+## Preserved discoveries
+
+Two equation descendants are versioned alongside a harmonic graph from the
+separate additive search. Both equation auditions use 146.83 Hz to expose how
+the cells differ away from the search frequencies. Cell 0/0 is four ancestry
+steps from its initial variant and places 97% of probe energy at the
+fundamental. Cell 4/3 has eight ancestry steps and places roughly 62% of
+probe energy outside the counted harmonics. Their digests, lineage and
+listening paths are in the [discovery manifest](../../experiments/discoveries.json).
