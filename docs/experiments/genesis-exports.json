@@ -1,0 +1,146 @@
+{
+  "listening": "pending",
+  "partial_search": {
+    "evaluations": 768,
+    "niches": 35,
+    "schema": 1
+  },
+  "partial_search_seed": 1729,
+  "replay": {
+    "byte_identical": [
+      "master.wav",
+      "raw.wav",
+      "score.mid"
+    ],
+    "case": "Glass Meridian",
+    "slabs": [
+      8192,
+      517
+    ],
+    "threads": [
+      8,
+      1
+    ]
+  },
+  "schema": 1,
+  "titles": [
+    {
+      "analysis": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 16.017942183639235,
+        "dc": [
+          0.00022689925821639255,
+          0.00023072156771189358
+        ],
+        "frames": 2419739,
+        "peak": 0.4997778534889221,
+        "rms": [
+          0.08234959967268991,
+          0.07559817246274773
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 745.7126251160256,
+        "spectral_centroid_hz": 357.4012305198538,
+        "spectrum_windows": 591,
+        "stereo_correlation": 0.5690400924729582,
+        "strongest_bin_hz": 328.125
+      },
+      "bars": 24,
+      "bundle": "runs/glass-meridian",
+      "command": "bangerlab generate --bars 24 --seed 1729 --genre cinematic:0.8,hyperpop:0.6,progressive:0.25 --threads 8 --out runs/glass-meridian",
+      "genre": "cinematic:0.8,hyperpop:0.6,progressive:0.25",
+      "independent_verification": {
+        "checked_frames": 4095,
+        "frames": 2419739,
+        "midi": {
+          "musical_ticks": 92160,
+          "note_on_per_track": [
+            0,
+            78,
+            87,
+            48,
+            36,
+            12,
+            58,
+            34,
+            97,
+            1
+          ],
+          "tracks": 10,
+          "type": 1
+        },
+        "rate": 48000,
+        "schema": 1,
+        "stem_count": 9
+      },
+      "master_sha256": "9c69eb41280f3370bf4f8ab23d501ceed3fdcea013a41d894a47f6573cd8467a",
+      "no_stems": false,
+      "rate": 48000,
+      "seed": 1729,
+      "shared_flac": "<EXPORT_DIR>/Genesis/Glass-Meridian.flac",
+      "shared_flac_sha256": "0a2df9f2c1a3d40b0590aca1a8688001ea8dcc3812d96a9fee00a1cfc63506da",
+      "threads": 8,
+      "title": "Glass Meridian"
+    },
+    {
+      "analysis": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 15.871712966178961,
+        "dc": [
+          9.266805367795802e-05,
+          9.376425888092403e-05
+        ],
+        "frames": 2294480,
+        "peak": 0.4879394769668579,
+        "rms": [
+          0.08037365289194587,
+          0.07654740916656075
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 708.0741767301612,
+        "spectral_centroid_hz": 356.0963957080717,
+        "spectrum_windows": 561,
+        "stereo_correlation": 0.5149525737358611,
+        "strongest_bin_hz": 257.8125
+      },
+      "bars": 16,
+      "bundle": "runs/iron-aurora",
+      "command": "bangerlab generate --bars 16 --seed 6053 --genre ambient:0.82,industrial:0.27 --threads 6 --no-stems --out runs/iron-aurora",
+      "genre": "ambient:0.82,industrial:0.27",
+      "independent_verification": {
+        "checked_frames": 4095,
+        "frames": 2294480,
+        "midi": {
+          "musical_ticks": 61440,
+          "note_on_per_track": [
+            0,
+            53,
+            59,
+            36,
+            21,
+            8,
+            22,
+            22,
+            54,
+            1
+          ],
+          "tracks": 10,
+          "type": 1
+        },
+        "rate": 48000,
+        "schema": 1,
+        "stem_count": 0
+      },
+      "master_sha256": "3dadcfe53f349f7cf5f37673ff7e1069af5ef969f206e2cdec0ca9ebdd3da2d7",
+      "no_stems": true,
+      "rate": 48000,
+      "seed": 6053,
+      "shared_flac": "<EXPORT_DIR>/Genesis/Iron-Aurora.flac",
+      "shared_flac_sha256": "5ad516a7bc0f12a2fdeb035cbaba2108edea8e3410dc3f6b2ca3016400ada7a6",
+      "threads": 6,
+      "title": "Iron Aurora"
+    }
+  ]
+}

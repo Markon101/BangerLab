@@ -1,0 +1,274 @@
+{
+  "build": "portable Cargo release, no target-cpu override",
+  "default_slab": {
+    "bench": {
+      "bars": 64,
+      "creativity": 0.6499999761581421,
+      "frames": 5959379,
+      "genre": {
+        "bpm": 130.0,
+        "darkness": 0.5557143092155457,
+        "density": 0.7028571367263794,
+        "drive": 0.6971428394317627,
+        "motif": 0.9057142734527588,
+        "name": "cinematic:0.8,hyperpop:0.6",
+        "schema": 1,
+        "space": 0.6571428775787354,
+        "swing": 0.15285713970661163,
+        "tension": 0.5157142877578735
+      },
+      "rate": 48000,
+      "repeats_per_row": 5,
+      "root_midi": 48,
+      "rows": [
+        {
+          "active_threads": 1,
+          "estimated_engine_memory_bytes": 5518268,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 2.243872447,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 55.33011884550613,
+          "requested_threads": 1,
+          "seconds": [
+            1.894011145,
+            2.243882395,
+            2.243872447,
+            2.243400832,
+            2.288030832
+          ]
+        },
+        {
+          "active_threads": 2,
+          "estimated_engine_memory_bytes": 5518268,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 2.281528436,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 54.41691070234229,
+          "requested_threads": 2,
+          "seconds": [
+            2.269867499,
+            2.32441026,
+            2.832289531,
+            2.281091406,
+            2.281528436
+          ]
+        },
+        {
+          "active_threads": 4,
+          "estimated_engine_memory_bytes": 5518268,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 2.133660624,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 58.18813346890853,
+          "requested_threads": 4,
+          "seconds": [
+            2.10932625,
+            2.222659166,
+            2.142426562,
+            2.12343328,
+            2.133660624
+          ]
+        },
+        {
+          "active_threads": 6,
+          "estimated_engine_memory_bytes": 5518268,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 1.448945572,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 85.68557133260397,
+          "requested_threads": 6,
+          "seconds": [
+            1.52849651,
+            1.446055468,
+            1.4985053640000001,
+            1.448945572,
+            1.444086874
+          ]
+        },
+        {
+          "active_threads": 8,
+          "estimated_engine_memory_bytes": 5518268,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 1.378779583,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 90.0461035958542,
+          "requested_threads": 8,
+          "seconds": [
+            1.7693196869999999,
+            1.378779583,
+            1.2225464050000001,
+            1.223866823,
+            1.529351406
+          ]
+        }
+      ],
+      "schema": 1,
+      "seed": 1729,
+      "slab": 8192,
+      "version": "0.1.0",
+      "warmups_per_row": 1,
+      "workload": "prepared_score_render_to_null_sink_including_voice_setup"
+    },
+    "placement": "foreground at launch per operator; per-trial placement unavailable"
+  },
+  "default_slab_rss": "unavailable",
+  "host": {
+    "llvm": "21.1.8",
+    "model": "SM-S938U",
+    "rustc": "1.100.1",
+    "soc": "SM8750",
+    "target": "aarch64-linux-android"
+  },
+  "larger_slab": {
+    "bench": {
+      "bars": 64,
+      "creativity": 0.6499999761581421,
+      "frames": 5959379,
+      "genre": {
+        "bpm": 130.0,
+        "darkness": 0.5557143092155457,
+        "density": 0.7028571367263794,
+        "drive": 0.6971428394317627,
+        "motif": 0.9057142734527588,
+        "name": "cinematic:0.8,hyperpop:0.6",
+        "schema": 1,
+        "space": 0.6571428775787354,
+        "swing": 0.15285713970661163,
+        "tension": 0.5157142877578735
+      },
+      "rate": 48000,
+      "repeats_per_row": 5,
+      "root_midi": 48,
+      "rows": [
+        {
+          "active_threads": 1,
+          "estimated_engine_memory_bytes": 7680956,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 4.363728748,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 28.45129391316297,
+          "requested_threads": 1,
+          "seconds": [
+            4.363728748,
+            4.388303435,
+            4.583601404,
+            2.279040937,
+            1.297816979
+          ]
+        },
+        {
+          "active_threads": 2,
+          "estimated_engine_memory_bytes": 7680956,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 1.299061719,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 95.57184801214719,
+          "requested_threads": 2,
+          "seconds": [
+            1.255814948,
+            1.261693125,
+            1.299061719,
+            2.751145155,
+            3.356016301
+          ]
+        },
+        {
+          "active_threads": 4,
+          "estimated_engine_memory_bytes": 7680956,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 3.18769703,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 38.947782050249195,
+          "requested_threads": 4,
+          "seconds": [
+            2.958933905,
+            3.060266821,
+            3.279599061,
+            3.18769703,
+            3.286106092
+          ]
+        },
+        {
+          "active_threads": 6,
+          "estimated_engine_memory_bytes": 7680956,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 2.597275519,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 47.80152442759257,
+          "requested_threads": 6,
+          "seconds": [
+            2.597275519,
+            2.634454843,
+            2.634136041,
+            2.522432343,
+            2.494529374
+          ]
+        },
+        {
+          "active_threads": 8,
+          "estimated_engine_memory_bytes": 7680956,
+          "master_peak": 0.5065732002258301,
+          "median_seconds": 2.2605133840000002,
+          "raw_peak": 0.5065732002258301,
+          "realtime_multiple": 54.92280207028699,
+          "requested_threads": 8,
+          "seconds": [
+            2.373659999,
+            2.43251953,
+            2.223614999,
+            2.121729218,
+            2.2605133840000002
+          ]
+        }
+      ],
+      "schema": 1,
+      "seed": 1729,
+      "slab": 32768,
+      "version": "0.1.0",
+      "warmups_per_row": 1,
+      "workload": "prepared_score_render_to_null_sink_including_voice_setup"
+    },
+    "child_placement_samples": {
+      "2:cpu:": {
+        "/background": 70,
+        "/foreground-boost": 1,
+        "/top-app": 6
+      },
+      "4:cpuset:": {
+        "/foreground-boost": 1,
+        "/moderate": 70,
+        "/top-app": 6
+      },
+      "Cpus_allowed_list:": {
+        "0-1,4-5": 70,
+        "0-7": 7
+      },
+      "policy0": {
+        "1555200": 17,
+        "1785600": 1,
+        "1996800": 2,
+        "2227200": 4,
+        "2400000": 5,
+        "2745600": 11,
+        "2918400": 12,
+        "3072000": 4,
+        "3321600": 10,
+        "3532800": 11
+      },
+      "policy6": {
+        "1017600": 66,
+        "3072000": 1,
+        "3283200": 2,
+        "4089600": 2,
+        "4473600": 6
+      }
+    },
+    "observed_peak_rss_kib": 11504,
+    "placement": "mixed and mostly background"
+  },
+  "power": "unavailable",
+  "schema": 1,
+  "source_state": "pre-publication worktree; Genesis arrangement implementation, before Frontier CLI. Device script captured scaffold HEAD.",
+  "temperature": "unavailable",
+  "timing_input_binary_sha256": "6d0386588fddd9fe5576435e8055102865ea053111aa1d1d8028bbc8fb5023a2"
+}

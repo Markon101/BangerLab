@@ -1,0 +1,24 @@
+# Experiment index
+
+| ID | Study | Result and replay |
+|---|---|---|
+| GEN-01 | Arrangement and export | Glass Meridian, 24 bars, seed 1729, 50.411 s. Iron Aurora, 16 bars, seed 6053, 47.802 s. Both 48 kHz stereo with zero clipped samples. Glass Meridian's 8-worker/8,192-slab render and 1-worker/517-slab replay produced byte-identical raw WAV, master WAV and MIDI. [Commands, digests and format checks](genesis-exports.json) |
+| GEN-02 | Fitted neural waveshape | At seed 1729, validation MSE 0.00743 versus 0.05892 for the fundamental and 0.34732 for zero readout. The A2 bake-to-live probe MSE was 0.00001345 after removing live DC. These are synthetic targets and numerical results. [Neural controls](neural-1729.json) |
+| GEN-03 | Oryon thread and slab sweep | A 64-bar release workload ran through 1, 2, 4, 6 and 8 workers. The larger slab sweep changed Android placement and does not isolate a slab effect. [Method and timings](../PERFORMANCE.md) |
+| FMS-01 | Finite mathematical controls and equation search | Geometry, limit cycle, fractional DFT, finite resonators, contractive coupling, a digital difference product and stateless antialiasing. Matched ancestry and independent-mutation comparisons at eight seeds. [Interpretation](../research/mathematical_synthesis/README.md), [machine-readable evidence](frontier-01.json) |
+
+## Listening files
+
+The original float audio and score bundles are kept locally under
+`runs/glass-meridian`, `runs/iron-aurora` and `runs/frontier-genesis`.
+`<EXPORT_DIR>` holds 24-bit FLAC listening copies, two
+matching MIDI files and scores, and a file guide. Glass Meridian has nine
+original aligned float stems under `runs/glass-meridian/stems`. The Frontier
+auditions and matched finite-chain pair have no listening judgments recorded.
+
+```sh
+python scripts/verify-bundle.py runs/glass-meridian
+bangerlab render runs/glass-meridian/score.json --threads 1 --slab 517 \
+  --no-stems --out runs/glass-replay
+cmp runs/glass-meridian/master.wav runs/glass-replay/master.wav
+```

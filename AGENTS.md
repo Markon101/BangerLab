@@ -11,3 +11,9 @@ Start with [current state](docs/CURRENT_STATE.md), [architecture](docs/ARCHITECT
 - Update current state, known issues, and the experiment index when evidence changes. Keep audio, build output, local logs, and credentials out of Git. Commit coherent changes without disturbing unrelated work.
 
 Extension guides and format guarantees are linked from the architecture document.
+
+The research entry points are [prior art](docs/research/PRIOR_ART.md) and
+[Frontier Mathematical Synthesis](docs/research/mathematical_synthesis/README.md).
+Use `math evaluate` for agent-authored equation candidates. Use
+`scripts/bench-device.sh` for device placement evidence and
+`scripts/verify-bundle.py` for independent export checks.

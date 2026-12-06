@@ -1,0 +1,20 @@
+{
+  "bake_probe_hz": 110,
+  "bake_probe_rows": 2187,
+  "baked_vs_dc_removed_live_mse": 1.3448261218626112e-05,
+  "experiment": "neural_waveshape_holdout",
+  "fit": {
+    "fitted_parameters": 29,
+    "fundamental_validation_mse": 0.058915821231530066,
+    "hidden_units": 28,
+    "parameter_origin": "seeded_frozen_hidden_ridge_fitted_readout",
+    "train_mse": 0.007746531055315002,
+    "train_rows": 640,
+    "unfitted_validation_mse": 0.34731900398835336,
+    "validation_mse": 0.007430767842063777,
+    "validation_rows": 497
+  },
+  "rate": 48000,
+  "schema": 1,
+  "seed": 1729
+}

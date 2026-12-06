@@ -1,0 +1,294 @@
+{
+  "audio": [
+    {
+      "path": "impossible-orbit.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 12.484882963487703,
+        "dc": [
+          -0.008545977255891719,
+          -0.005591422615206761
+        ],
+        "frames": 576000,
+        "peak": 0.504787802696228,
+        "rms": [
+          0.12040301437301941,
+          0.1194201076924607
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 77.34181668771672,
+        "spectral_centroid_hz": 135.5404686933436,
+        "spectrum_windows": 282,
+        "stereo_correlation": 0.8512490660818894,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "fibonacci-chain.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 18.117814255150936,
+        "dc": [
+          6.141093889384107e-05,
+          2.2413943079184136e-05
+        ],
+        "frames": 336000,
+        "peak": 0.5144923329353333,
+        "rms": [
+          0.08252180048065051,
+          0.036825211549016745
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 43.62821039278046,
+        "spectral_centroid_hz": 151.63773107875176,
+        "spectrum_windows": 165,
+        "stereo_correlation": 0.9405769863934245,
+        "strongest_bin_hz": 140.625
+      }
+    },
+    {
+      "path": "periodic-chain-control.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 19.62482569736109,
+        "dc": [
+          6.542582894150568e-05,
+          1.1877580964256903e-05
+        ],
+        "frames": 336000,
+        "peak": 0.5085687041282654,
+        "rms": [
+          0.059610841628864875,
+          0.04567413505565339
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 43.342689963581456,
+        "spectral_centroid_hz": 149.95440331427002,
+        "spectrum_windows": 165,
+        "stereo_correlation": 0.4184690374802135,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "fractional-chirp-study.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 14.387599362771022,
+        "dc": [
+          -0.005010040122025441,
+          -0.004100931158991982
+        ],
+        "frames": 288000,
+        "peak": 0.27000001072883606,
+        "rms": [
+          0.0569867794142494,
+          0.045401787940949144
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 498.25926554890594,
+        "spectral_centroid_hz": 236.43907997926897,
+        "spectrum_windows": 141,
+        "stereo_correlation": 0.8564406927676416,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "difference-product.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 5.633877187832253,
+        "dc": [
+          6.029948887231925e-07,
+          6.029948887231925e-07
+        ],
+        "frames": 192000,
+        "peak": 0.4281425178050995,
+        "rms": [
+          0.22381773649010367,
+          0.22381773649010367
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 471.1948974284386,
+        "spectral_centroid_hz": 628.0001603957614,
+        "spectrum_windows": 94,
+        "stereo_correlation": 1.0,
+        "strongest_bin_hz": 1101.5625
+      }
+    }
+  ],
+  "controls": {
+    "chain": {
+      "fibonacci_eigen_residual": 9.661715871800425e-14,
+      "finite_boundary": "open",
+      "matched_population_periodic_prefix_residual": 7.731315587733434e-14,
+      "mean_sorted_eigenvalue_difference": 0.015737741759940044,
+      "sites": 48
+    },
+    "cubic_adaa": {
+      "adaa_alias_dbc": -15.91160107578192,
+      "folded_third_bin": 1789,
+      "fundamental_attenuation_db": -3.613795178926665,
+      "fundamental_bin": 769,
+      "naive_alias_dbc": -9.542425094393248
+    },
+    "difference_product": {
+      "difference_energy_share": 0.5000000008400622,
+      "root_hz": 128.90625,
+      "sum_energy_share": 0.49999999915993776
+    },
+    "fractional_dft": {
+      "inverse_max_abs_error": 7.850462293418876e-16,
+      "length": 128,
+      "order": 0.63,
+      "relative_energy_error": 2.0044160753276027e-16
+    },
+    "hopf": {
+      "end_radius": 0.999999999999954,
+      "expected_hz": 110,
+      "one_second_positive_crossings": 110,
+      "start_radius": 0.027
+    },
+    "network": {
+      "end_energy": 0.3100093655524737,
+      "expected_end_energy": 0.3100093655522069,
+      "increase_violations": 0,
+      "parameter_origin": "seeded_random",
+      "start_energy": 0.7625000000000001
+    },
+    "polygon": {
+      "analytic_bake_residual_dbc": -145.4809234337517,
+      "frames": 8192,
+      "fundamental_bin": 839,
+      "raw_residual_dbc": -28.08694541057649,
+      "retained_partials": 4
+    }
+  },
+  "demo_config": "bangerlab math demo --seed 1729 --rate 48000 --out runs/frontier-genesis",
+  "elapsed_seconds_including_io_and_analysis": 1.544356093,
+  "experiment": "frontier_mathematics_01",
+  "listening": "pending",
+  "rate": 48000,
+  "schema": 1,
+  "search": {
+    "matched_comparison": [
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 8,
+          "rejected": 74
+        },
+        "independent_mutations": {
+          "niches": 6,
+          "rejected": 86
+        },
+        "seed": 42
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 7,
+          "rejected": 77
+        },
+        "independent_mutations": {
+          "niches": 6,
+          "rejected": 78
+        },
+        "seed": 101
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 6,
+          "rejected": 59
+        },
+        "independent_mutations": {
+          "niches": 4,
+          "rejected": 71
+        },
+        "seed": 533
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 9,
+          "rejected": 76
+        },
+        "independent_mutations": {
+          "niches": 6,
+          "rejected": 68
+        },
+        "seed": 1729
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 6,
+          "rejected": 80
+        },
+        "independent_mutations": {
+          "niches": 4,
+          "rejected": 57
+        },
+        "seed": 2401
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 9,
+          "rejected": 99
+        },
+        "independent_mutations": {
+          "niches": 5,
+          "rejected": 75
+        },
+        "seed": 4093
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 7,
+          "rejected": 64
+        },
+        "independent_mutations": {
+          "niches": 5,
+          "rejected": 73
+        },
+        "seed": 6053
+      },
+      {
+        "budget_per_strategy": 256,
+        "elite_ancestry": {
+          "niches": 10,
+          "rejected": 59
+        },
+        "independent_mutations": {
+          "niches": 5,
+          "rejected": 61
+        },
+        "seed": 9001
+      }
+    ],
+    "probes": {
+      "frame_count_per_window": 1024,
+      "pitch_bins": [
+        11,
+        17
+      ],
+      "rate": 48000,
+      "windows_per_pitch": 2
+    },
+    "wide_run": {
+      "budget": 512,
+      "niches": 9,
+      "rejected": 154,
+      "schema": 1,
+      "seconds_including_export": 0.445043229
+    }
+  },
+  "seed": 1729
+}

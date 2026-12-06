@@ -1,0 +1,41 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  G[Genre profiles] --> C[Composer trait]
+  C --> S[Score and embedded instruments]
+  S --> R[Track workers and ordered mixer]
+  R --> O[Float WAV and aligned stems]
+  S --> M[MIDI]
+  P[Typed patch] --> X[Compiled block runner] --> W[Audition WAV]
+  Q[Typed equation] --> F[Frontier VM and evaluator]
+  F --> A[Lineage and niche archive]
+  F --> W
+```
+
+- `music.rs` owns the versioned score, genre blend and `Composer` trait. The bundled composer uses harmonically guided beam search and sectional motif transformations.
+- `dsp.rs` owns prepared voice state. `render.rs` maps integer ticks into frame-addressed events, dispatches independent track groups, and reduces samples in score order.
+- `graph.rs` validates and executes an independent mono signal patch with typed port signatures, explicit conversion, and causal feedback. It is used through `patch` and `synth --patch`.
+- `frontier/` contains opt-in mathematical kernels, a discrete equation representation and register VM, and evaluation, mutation, and audio controls.
+- `export.rs` handles float WAV and MIDI. `analysis.rs` streams PCM/float WAV through validity, energy and FFT measures. `evolve.rs` implements the separate additive genome archive.
+
+The offline renderer uses bounded, reusable slabs, immutable per-score neural
+tables, and one worker layer. Workers own track state. The mixer consumes all
+stems in score order even when their workers finish out of order. Fixed-width
+lanes, direct enum operations and explicit ring buffers establish measurable
+baselines for graph and instrument hot paths. Waveguide voices allocate their
+excitation ring at note onset.
+
+The signal patch and the Frontier equation VM are separate until a shared
+intermediate representation can preserve both their rate and unit semantics.
+Servoing arbitrary experimental equations through every stock voice would
+obscure baseline performance and attribution. A future patch-to-voice adapter
+will need pitch/control inputs, held gates, per-voice instance lifetimes, and
+comparable resource accounting.
+
+## Specifications and extension guides
+
+- [Numerical policy](NUMERICAL_POLICY.md), [signal graph](GRAPH_SPECIFICATION.md), and [symbolic score](MUSIC_REPRESENTATION.md)
+- [New voices, composers, graph nodes and evaluators](DEVELOPMENT.md)
+- [Neural architecture](NEURAL_ARCHITECTURE.md) and [experiment protocol](EXPERIMENT_PROTOCOL.md)
+- [Genesis decision record](decisions/0001-genesis.md) and [Frontier decision record](decisions/0002-frontier.md)
