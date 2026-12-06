@@ -422,3 +422,33 @@ fn four_minute_render_streams_under_the_engine_budget() {
     assert!(report.estimated_engine_memory_bytes < 16 * 1024 * 1024);
     assert!(report.master_peak > 0.08 && report.master_peak < 1.0);
 }
+
+#[test]
+fn orbit_tracks_pitch_and_replays_across_block_boundaries() {
+    let rate = 8192;
+    for hz in [128.0, 1024.0, 3072.0] {
+        let inst = Instrument::preset(Kind::Orbit);
+        let voice = || Voice::new(inst, rate, hz, 0, 8192, 110, 8173);
+        let mut all = vec![[0.0; 2]; 8192];
+        voice().render(0, &mut all, [1.0; 2], None);
+        let mut split = all.clone();
+        split.fill([0.0; 2]);
+        let mut other = voice();
+        for (i, chunk) in split.chunks_mut(113).enumerate() {
+            other.render(i * 113, chunk, [1.0; 2], None);
+        }
+        assert_eq!(all, split);
+        let magnitude = |frequency: f32| {
+            let mut z = [0.0f64; 2];
+            for (i, sample) in all[4096..5120].iter().enumerate() {
+                let phase =
+                    std::f64::consts::TAU * i as f64 * f64::from(frequency) / f64::from(rate);
+                z[0] += f64::from(sample[0]) * phase.cos();
+                z[1] += f64::from(sample[0]) * phase.sin();
+            }
+            z[0].hypot(z[1])
+        };
+        assert!(magnitude(hz) > 20.0 * magnitude(hz - 32.0));
+        assert!(all.iter().any(|s| (s[0] - s[1]).abs() > 0.02));
+    }
+}

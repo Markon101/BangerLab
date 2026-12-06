@@ -98,6 +98,14 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
     let mut bytes = (score.tracks.len() + 2) * opt.slab * size_of::<Stereo>();
     bytes += score.tracks.len() * MAX_VOICES_PER_TRACK * size_of::<Voice>();
     // Includes wavetable bank, FFT work arrays, and bounded per-track WAV writer buffers.
+    if score
+        .tracks
+        .iter()
+        .any(|track| track.instrument.kind == Kind::Orbit)
+    {
+        // Shared polygon tables and FFT setup scratch.
+        bytes += 1024 * 1024;
+    }
     bytes += 2 * 1024 * 1024 + score.tracks.len() * 65_536;
     for track in &score.tracks {
         bytes += track.notes.len() * (size_of::<Event>() + size_of::<usize>());

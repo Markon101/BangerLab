@@ -3,6 +3,9 @@ use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
+use crate::frontier::primitives::{Polygon, PolygonTable, POLYGON};
+use std::sync::OnceLock;
+
 pub type Stereo = [f32; 2];
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -17,6 +20,7 @@ pub enum Kind {
     Snare,
     Hat,
     Swell,
+    Orbit,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -46,6 +50,7 @@ impl Instrument {
             Kind::Kick => (0.0015, 0.28, 0.52, 0.50),
             Kind::Snare => (0.001, 0.22, 0.55, 0.55),
             Kind::Hat => (0.001, 0.11, 0.68, 0.34),
+            Kind::Orbit => (0.009, 0.13, 0.61, 0.68),
             Kind::Swell => (0.18, 0.34, 0.60, 0.67),
         };
         Self {
@@ -175,6 +180,20 @@ impl Guide {
     }
 }
 
+// These tables depend only on the fixed geometry. Each note selects a
+// harmonic ceiling from its actual frequency and the render sample rate.
+fn orbit_tables(rate: f32, hz: f32) -> &'static [PolygonTable; 3] {
+    static BANK: OnceLock<[[PolygonTable; 3]; 7]> = OnceLock::new();
+    let bank = BANK.get_or_init(|| {
+        let polygon = Polygon::new(&POLYGON).expect("valid built-in orbit");
+        std::array::from_fn(|level| {
+            std::array::from_fn(|axis| polygon.table(axis, 1 << level).expect("valid orbit band"))
+        })
+    });
+    let partials = (rate * 0.45 / hz).clamp(1.0, 64.0) as u32;
+    &bank[partials.ilog2() as usize]
+}
+
 pub struct Voice {
     instrument: Instrument,
     pub end: usize,
@@ -196,6 +215,7 @@ pub struct Voice {
     rng: Rng,
     partials: [Resonator; 12],
     guide: Option<Guide>,
+    orbit: Option<&'static [PolygonTable; 3]>,
 }
 
 impl Voice {
@@ -274,6 +294,7 @@ impl Voice {
             rng,
             partials,
             guide,
+            orbit: (kind == Kind::Orbit).then(|| orbit_tables(sr, hz)),
         }
     }
 
@@ -320,6 +341,20 @@ impl Voice {
             let env = attack * release * self.amplitude;
             let t = age * self.inverse_rate;
             let sound = match self.instrument.kind {
+                Kind::Orbit => {
+                    let phase = f64::from(self.advance(0, self.hz));
+                    let tables = self.orbit.expect("prepared orbit tables");
+                    let x = tables[0].point(phase) as f32;
+                    let y = tables[1].point(phase) as f32;
+                    let z = tables[2].point(phase) as f32;
+                    let turn = self.instrument.tone
+                        + self.instrument.motion
+                            * (0.43 * smooth(t * 7.0) + 0.22 * wave(t * 1.7 + self.seed_phase));
+                    let (s, c) = (turn * PI).sin_cos();
+                    let mid = 0.69 * (x * c + y * s);
+                    let side = self.instrument.motion * (0.25 * z + 0.15 * (y * c - x * s));
+                    [mid + side, mid - side]
+                }
                 Kind::Neural => {
                     let motion = self.instrument.motion;
                     let control = (self.instrument.tone
