@@ -24,6 +24,18 @@ impl Pitch {
     }
 }
 
+fn is_zero_f32(x: &f32) -> bool {
+    *x == 0.0
+}
+
+fn is_zero_i16(x: &i16) -> bool {
+    *x == 0
+}
+
+fn is_zero_u16(x: &u16) -> bool {
+    *x == 0
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
@@ -31,6 +43,26 @@ pub struct Note {
     pub duration: u32,
     pub pitch: Pitch,
     pub velocity: u8,
+    #[serde(default, skip_serializing_if = "is_zero_i16")]
+    pub glide_cents: i16,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub glide_ms: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlTarget {
+    Tone,
+    Motion,
+    Gain,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ControlPoint {
+    pub tick: u32,
+    pub target: ControlTarget,
+    pub value: f32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -43,6 +75,10 @@ pub struct Track {
     pub pan: f32,
     pub space: f32,
     pub duck: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub reverb: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub automation: Vec<ControlPoint>,
     pub notes: Vec<Note>,
 }
 
@@ -275,9 +311,35 @@ impl Score {
                     && unit(track.gain)
                     && track.pan.abs() <= 1.0
                     && unit(track.space)
-                    && unit(track.duck),
+                    && unit(track.duck)
+                    && unit(track.reverb),
                 "invalid track mixer settings",
             )?;
+            require(
+                self.schema == 2 || (track.reverb == 0.0 && track.automation.is_empty()),
+                "schema 1 tracks cannot use reverb or automation",
+            )?;
+            require(
+                track.automation.len() <= 4096,
+                "track exceeds 4096 automation points",
+            )?;
+            let mut auto_tick = 0;
+            let mut target_tick: [Option<u32>; 3] = [None; 3];
+            for point in &track.automation {
+                let slot = match point.target {
+                    ControlTarget::Tone => 0,
+                    ControlTarget::Motion => 1,
+                    ControlTarget::Gain => 2,
+                };
+                require(
+                    (auto_tick..=total_ticks).contains(&point.tick)
+                        && target_tick[slot].is_none_or(|prev| point.tick > prev)
+                        && unit(point.value),
+                    "invalid, unsorted or out-of-bounds automation point",
+                )?;
+                auto_tick = point.tick;
+                target_tick[slot] = Some(point.tick);
+            }
             notes += track.notes.len();
             require(notes <= 100_000, "score exceeds 100000 notes")?;
             let mut prior_tick = 0;
@@ -287,6 +349,9 @@ impl Score {
                         && (1..=total_ticks - note.tick).contains(&note.duration)
                         && note.pitch.midi < 128
                         && (-1200..=1200).contains(&note.pitch.cents)
+                        && (-2400..=2400).contains(&note.glide_cents)
+                        && note.glide_ms <= 5000
+                        && (self.schema == 2 || (note.glide_cents == 0 && note.glide_ms == 0))
                         && (1..=127).contains(&note.velocity),
                     "invalid, unsorted or out-of-bounds note",
                 )?;
@@ -761,16 +826,32 @@ fn track(name: &str, kind: Kind, program: u8, gain: f32, pan: f32, space: f32, d
         pan,
         space,
         duck,
+        reverb: 0.0,
+        automation: Vec::new(),
         notes: Vec::new(),
     }
 }
 
 fn put(track: &mut Track, tick: u32, duration: u32, midi: u8, velocity: f32) {
+    put_glide(track, tick, duration, midi, velocity, 0, 0);
+}
+
+fn put_glide(
+    track: &mut Track,
+    tick: u32,
+    duration: u32,
+    midi: u8,
+    velocity: f32,
+    glide_cents: i16,
+    glide_ms: u16,
+) {
     track.notes.push(Note {
         tick,
         duration,
         pitch: Pitch { midi, cents: 0 },
         velocity: velocity.round().clamp(1.0, 127.0) as u8,
+        glide_cents,
+        glide_ms,
     });
 }
 

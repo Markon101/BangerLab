@@ -22,6 +22,9 @@ target/release/bangerlab analyze runs/glass-meridian/master.wav
 target/release/bangerlab generate --composer slingshot --root D3 --bars 64 \
   --seed 2699 --genre hyperpop:0.75,progressive:0.25 --creativity 0.83 \
   --threads 4 --out runs/gravity-assist
+target/release/bangerlab generate --composer kinetic --root A3 --bars 64 \
+  --seed 4099 --genre hyperpop:0.85,progressive:0.15 --creativity 0.80 \
+  --threads 4 --out runs/chromashift
 target/release/bangerlab patch inspect presets/graphs/arc-echo.json
 target/release/bangerlab synth --patch presets/graphs/arc-echo.json \
   --duration 6 --out runs/arc-echo.wav

@@ -23,10 +23,12 @@ pub enum Kind {
     Orbit,
     Formant,
     CrossPm,
+    Crash,
+    Riser,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
-        matches!(self, Self::Kick | Self::Snare | Self::Hat)
+        matches!(self, Self::Kick | Self::Snare | Self::Hat | Self::Crash)
     }
 }
 
@@ -56,6 +58,8 @@ impl Instrument {
             Kind::CrossPm => (0.007, 0.38, 0.48, 0.65),
             Kind::Orbit => (0.009, 0.13, 0.61, 0.68),
             Kind::Swell => (0.18, 0.34, 0.60, 0.67),
+            Kind::Crash => (0.002, 1.85, 0.62, 0.55),
+            Kind::Riser => (0.04, 0.045, 0.65, 0.72),
         };
         Self {
             schema: SCHEMA,
@@ -234,9 +238,13 @@ pub struct Voice {
     start: usize,
     gate: usize,
     attack: f32,
+    rate: f32,
     inverse_rate: f32,
+    max_hz: f32,
     amplitude: f32,
     hz: f32,
+    glide_cents: f32,
+    glide_frames: f32,
     band: usize,
     seed_phase: f32,
     phase: [f32; 3],
@@ -266,7 +274,8 @@ impl Voice {
         let sr = rate as f32;
         let kind = instrument.kind;
         // The pitch guard is shared by kernels; near-Nyquist fundamentals are silenced by the renderer.
-        let hz = hz.min(sr * 0.45);
+        let max_hz = sr * 0.45;
+        let hz = hz.min(max_hz);
         let mut rng = Rng::new(seed);
         let seed_phase = rng.unit();
         let mut partials = [Resonator::default(); 12];
@@ -290,6 +299,20 @@ impl Voice {
                 partials[i] = Resonator::new(hz * ratio, sr, 1.9 + i as f32 * 2.6, 0.0);
             }
         }
+        if kind == Kind::Crash {
+            let base = 390.0 + instrument.tone * 190.0;
+            for (i, ratio) in [1.0, 1.342, 1.718, 2.241, 2.863, 3.619]
+                .into_iter()
+                .enumerate()
+            {
+                partials[i] = Resonator::new(
+                    base * ratio,
+                    sr,
+                    1.8 + i as f32 * 0.45,
+                    seed_phase + i as f32 * 0.19,
+                );
+            }
+        }
         let guide = (kind == Kind::Waveguide).then(|| Guide::new(sr, hz, instrument, &mut rng));
         let coefficient = match kind {
             Kind::Bass => [
@@ -300,12 +323,18 @@ impl Voice {
             Kind::Snare => [pole(950.0, sr), pole(5500.0, sr), 0.0],
             Kind::Hat => [pole(5300.0 + instrument.tone * 2100.0, sr), 0.0, 0.0],
             Kind::Swell => [pole(260.0, sr), pole(5700.0, sr), 0.0],
+            Kind::Crash => [
+                pole(2600.0 + instrument.tone * 1400.0, sr),
+                pole(10500.0, sr),
+                0.0,
+            ],
             _ => [0.0; 3],
         };
         let (decay_a, decay_b) = match kind {
             Kind::Kick => (11.0, 260.0),
             Kind::Snare => (26.0, 16.5),
             Kind::Hat => (41.0, 5.0),
+            Kind::Crash => (1.55, 7.2),
             _ => (0.0, 0.0),
         };
         Self {
@@ -314,9 +343,13 @@ impl Voice {
             start,
             gate,
             attack: (instrument.attack_s * sr).min(((gate - start) as f32 * 0.6).max(1.0)),
+            rate: sr,
             inverse_rate: 1.0 / sr,
+            max_hz,
             amplitude: (f32::from(velocity) / 127.0).powf(1.35),
             hz,
+            glide_cents: 0.0,
+            glide_frames: 0.0,
             band: WaveBank::band(hz * 1.01),
             seed_phase,
             phase: [0.0, seed_phase, 0.0],
@@ -337,6 +370,22 @@ impl Voice {
             },
             orbit: (kind == Kind::Orbit).then(|| orbit_tables(sr, hz)),
         }
+    }
+
+    pub fn with_glide(mut self, glide_cents: i16, glide_ms: u16) -> Self {
+        if glide_cents != 0 {
+            let peak_hz =
+                (self.hz * 2.0f32.powf(f32::from(glide_cents).max(0.0) / 1200.0)).min(self.max_hz);
+            if self.instrument.kind == Kind::Orbit {
+                self.orbit = Some(orbit_tables(self.rate, peak_hz));
+            }
+            if self.instrument.kind == Kind::Neural {
+                self.band = WaveBank::band(peak_hz * 1.01);
+            }
+            self.glide_cents = f32::from(glide_cents);
+            self.glide_frames = f32::from(glide_ms) * self.rate * 0.001;
+        }
+        self
     }
 
     #[inline]
@@ -367,10 +416,24 @@ impl Voice {
         gain: Stereo,
         bank: Option<&WaveBank>,
     ) {
+        self.render_controlled(start, out, gain, bank, None);
+    }
+
+    pub fn render_controlled(
+        &mut self,
+        start: usize,
+        out: &mut [Stereo],
+        gain: Stereo,
+        bank: Option<&WaveBank>,
+        controls: Option<(&[f32], &[f32])>,
+    ) {
         let lo = start.max(self.start);
         let hi = (start + out.len()).min(self.end);
         let gate_len = (self.gate - self.start) as f32;
         for sample in lo..hi {
+            let rel = sample - start;
+            let tone = controls.map_or(self.instrument.tone, |(t, _)| t[rel]);
+            let motion = controls.map_or(self.instrument.motion, |(_, m)| m[rel]);
             let age = (sample - self.start) as f32;
             let attack = smooth((age + 1.0) / self.attack);
             let release = if sample >= self.gate {
@@ -381,17 +444,28 @@ impl Voice {
             };
             let env = attack * release * self.amplitude;
             let t = age * self.inverse_rate;
+            let hz = if self.glide_cents != 0.0 {
+                let span = if self.glide_frames > 0.0 {
+                    self.glide_frames
+                } else {
+                    gate_len
+                };
+                let u = smooth(age / span);
+                let cents = self.glide_cents * (1.0 - u);
+                (self.hz * 2.0f32.powf(cents / 1200.0)).min(self.max_hz)
+            } else {
+                self.hz
+            };
             let sound = match self.instrument.kind {
                 Kind::Formant => {
-                    let vibrato =
-                        1.0 + 0.0027 * self.instrument.motion * smooth(t * 3.0) * wave(t * 4.8);
-                    let hz = self.hz * vibrato;
-                    let p = self.advance(0, hz);
-                    let source = 2.0 * p - 1.0 - poly_blep(p, hz * self.inverse_rate)
+                    let vibrato = 1.0 + 0.0027 * motion * smooth(t * 3.0) * wave(t * 4.8);
+                    let fhz = hz * vibrato;
+                    let p = self.advance(0, fhz);
+                    let source = 2.0 * p - 1.0 - poly_blep(p, fhz * self.inverse_rate)
                         + 0.024 * self.rng.signed();
                     let [a, b, c, d] = self.formants.each_mut().map(|f| f.next(source));
-                    let opening = (self.instrument.tone * 0.40
-                        + self.instrument.motion
+                    let opening = (tone * 0.40
+                        + motion
                             * (0.5 * smooth(t * 2.5) + 0.13 * wave(t * 0.8 + self.seed_phase)))
                     .clamp(0.0, 1.0);
                     let dark = a + 0.72 * b;
@@ -400,12 +474,12 @@ impl Voice {
                     [mid + 0.10 * d, mid - 0.10 * d]
                 }
                 Kind::CrossPm => {
-                    let p = self.advance(0, self.hz);
-                    let ratio = 1.0 + 1.018 * self.instrument.tone;
-                    let q = self.advance(1, self.hz * ratio);
-                    let index = self.instrument.motion
+                    let p = self.advance(0, hz);
+                    let ratio = 1.0 + 1.018 * tone;
+                    let q = self.advance(1, hz * ratio);
+                    let index = motion
                         * (0.07 + 0.26 / (1.0 + 5.0 * t))
-                        * (1.0 - self.hz * self.inverse_rate * ratio * 2.0).max(0.0);
+                        * (1.0 - hz * self.inverse_rate * ratio * 2.0).max(0.0);
                     let modulator = wave(q + index * self.filter[0]);
                     let carrier = wave(p + index * modulator);
                     self.filter[0] = carrier;
@@ -415,28 +489,27 @@ impl Voice {
                     ]
                 }
                 Kind::Orbit => {
-                    let phase = f64::from(self.advance(0, self.hz));
+                    let phase = f64::from(self.advance(0, hz));
                     let tables = self.orbit.expect("prepared orbit tables");
                     let x = tables[0].point(phase) as f32;
                     let y = tables[1].point(phase) as f32;
                     let z = tables[2].point(phase) as f32;
-                    let turn = self.instrument.tone
-                        + self.instrument.motion
+                    let turn = tone
+                        + motion
                             * (0.43 * smooth(t * 7.0) + 0.22 * wave(t * 1.7 + self.seed_phase));
                     let (s, c) = (turn * PI).sin_cos();
                     let mid = 0.69 * (x * c + y * s);
-                    let side = self.instrument.motion * (0.25 * z + 0.15 * (y * c - x * s));
+                    let side = motion * (0.25 * z + 0.15 * (y * c - x * s));
                     [mid + side, mid - side]
                 }
                 Kind::Neural => {
-                    let motion = self.instrument.motion;
-                    let control = (self.instrument.tone
+                    let control = (tone
                         + motion
                             * (0.22 * wave(t * 0.83 + self.seed_phase) + 0.15 * smooth(t * 4.0)))
                     .clamp(0.0, 1.0);
                     let vibrato = 1.0 + 0.0018 * smooth(t * 4.0) * wave(t * 5.1);
-                    let a = self.advance(0, self.hz * vibrato * 0.999);
-                    let b = self.advance(1, self.hz * vibrato * 1.001);
+                    let a = self.advance(0, hz * vibrato * 0.999);
+                    let b = self.advance(1, hz * vibrato * 1.001);
                     let bank = bank.expect("prepared neural bank");
                     [
                         0.63 * bank.sample(self.band, a, control) + 0.13 * wave(a),
@@ -446,8 +519,7 @@ impl Voice {
                 Kind::Additive => {
                     let mut stereo = [0.0; 2];
                     let drift = 0.5 + 0.5 * wave(t * 0.32 + self.seed_phase);
-                    let tilt =
-                        self.instrument.tone * (0.68 + self.instrument.motion * drift * 0.55);
+                    let tilt = tone * (0.68 + motion * drift * 0.55);
                     let weights = [0.58, 0.23, 0.16, 0.11, 0.066, 0.042];
                     for (i, resonator) in self.partials.iter_mut().enumerate() {
                         let amp = weights[i % 6] * if i % 6 > 1 { tilt } else { 1.0 };
@@ -459,13 +531,19 @@ impl Voice {
                     ]
                 }
                 Kind::Bass => {
-                    let p = self.advance(0, self.hz);
-                    let dt = self.hz * self.inverse_rate;
+                    let p = self.advance(0, hz);
+                    let dt = hz * self.inverse_rate;
                     let saw = 2.0 * p - 1.0 - poly_blep(p, dt);
-                    let body = self.lowpass(0, saw);
+                    let body = if controls.is_some() {
+                        let c0 = pole(260.0 + tone * 1_260.0, self.rate);
+                        self.filter[0] += c0 * (saw - self.filter[0]);
+                        self.filter[0]
+                    } else {
+                        self.lowpass(0, saw)
+                    };
                     let low = self.lowpass(1, body);
                     let growl = body - 0.54 * low;
-                    let x = 0.62 * wave(p) + (0.44 + 0.49 * self.instrument.tone) * growl;
+                    let x = 0.62 * wave(p) + (0.44 + 0.49 * tone) * growl;
                     [x, x]
                 }
                 Kind::Waveguide => {
@@ -529,10 +607,192 @@ impl Voice {
                         level * (dark + bright * progress - sweep * 0.74),
                     ]
                 }
+                Kind::Crash => {
+                    let noise = self.rng.signed();
+                    let high = noise - self.lowpass(0, noise);
+                    let shaped = self.lowpass(1, high);
+                    let body_env = 0.42 * self.decay(0) + 0.58 * self.decay(1);
+                    let shimmer = 0.85 + 0.15 * motion * wave(t * 3.7 + self.seed_phase);
+                    let weights = [0.16, 0.14, 0.12, 0.10, 0.08, 0.06];
+                    let mut metal = [0.0; 2];
+                    for (i, r) in self.partials[..6].iter_mut().enumerate() {
+                        let x = r.next() * weights[i];
+                        metal[0] += if i % 2 == 0 { x } else { x * 0.72 };
+                        metal[1] += if i % 2 == 1 { x } else { x * 0.72 };
+                    }
+                    [
+                        (0.56 * shaped * body_env + metal[0]) * shimmer,
+                        (0.56 * shaped * body_env + metal[1]) * shimmer,
+                    ]
+                }
+                Kind::Riser => {
+                    let u = (age / gate_len).clamp(0.0, 1.0);
+                    let curve = u * u;
+                    let sweep_hz = (hz * 2.0f32.powf((1.0 + tone) * curve)).min(self.max_hz);
+                    let p1 = self.advance(0, sweep_hz * 0.996);
+                    let p2 = self.advance(1, sweep_hz * 1.004);
+                    let saw1 = 2.0 * p1 - 1.0 - poly_blep(p1, sweep_hz * 0.996 * self.inverse_rate);
+                    let saw2 = 2.0 * p2 - 1.0 - poly_blep(p2, sweep_hz * 1.004 * self.inverse_rate);
+                    let cutoff = (260.0 * 24.0f32.powf(curve)).min(self.max_hz * 0.40);
+                    let f = (TAU * cutoff * self.inverse_rate).min(0.85);
+                    let q_inv = 0.55;
+                    let noise = self.rng.signed();
+                    let hp = noise - self.filter[0] - q_inv * self.filter[1];
+                    self.filter[1] += f * hp;
+                    self.filter[0] += f * self.filter[1];
+                    let whoosh = self.filter[1];
+                    let trem = 1.0 - motion * 0.35 * (0.5 - 0.5 * wave(t * (2.0 + 14.0 * curve)));
+                    let amp = smooth(u) * trem;
+                    [
+                        amp * (0.36 * saw1 + 0.24 * saw2 + 0.52 * whoosh),
+                        amp * (0.24 * saw1 + 0.36 * saw2 + 0.52 * whoosh),
+                    ]
+                }
             };
-            let frame = &mut out[sample - start];
+            let frame = &mut out[rel];
             frame[0] += sound[0] * gain[0] * env;
             frame[1] += sound[1] * gain[1] * env;
+        }
+    }
+}
+
+#[inline]
+fn flush(x: f32) -> f32 {
+    if x.abs() < 1e-20 {
+        0.0
+    } else {
+        x
+    }
+}
+
+struct Allpass {
+    buf: Vec<f32>,
+    cursor: usize,
+}
+
+impl Allpass {
+    fn new(len: usize) -> Self {
+        Self {
+            buf: vec![0.0; len.max(8)],
+            cursor: 0,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, input: f32) -> f32 {
+        let buf = self.buf[self.cursor];
+        let v = input - 0.52 * buf;
+        let out = buf + 0.52 * v;
+        self.buf[self.cursor] = flush(v);
+        self.cursor += 1;
+        if self.cursor == self.buf.len() {
+            self.cursor = 0;
+        }
+        out
+    }
+}
+
+/// 4-channel Hadamard FDN stereo plate/hall reverb with input highpass and per-line damping.
+pub struct Reverb {
+    hpf_coeff: f32,
+    hpf_state: [f32; 2],
+    diffusers: [[Allpass; 2]; 2],
+    lines: [Vec<f32>; 4],
+    cursors: [usize; 4],
+    decay: [f32; 4],
+    damp_coeff: f32,
+    damp_state: [f32; 4],
+}
+
+impl Reverb {
+    pub fn new(rate: u32) -> Self {
+        let sr = rate as f32;
+        let scale = sr / 48_000.0;
+        let scaled = |base: f32, min: usize| ((base * scale).round() as usize).max(min);
+        let diffusers = [
+            [
+                Allpass::new(scaled(211.0, 8)),
+                Allpass::new(scaled(337.0, 8)),
+            ],
+            [
+                Allpass::new(scaled(229.0, 8)),
+                Allpass::new(scaled(353.0, 8)),
+            ],
+        ];
+        let lengths = [
+            scaled(1499.0, 16),
+            scaled(1907.0, 16),
+            scaled(2381.0, 16),
+            scaled(2953.0, 16),
+        ];
+        let decay = lengths.map(|len| 10f32.powf(-3.0 * len as f32 / (sr * 2.1)));
+        let lines = lengths.map(|len| vec![0.0; len]);
+        Self {
+            hpf_coeff: pole(160.0, sr),
+            hpf_state: [0.0; 2],
+            diffusers,
+            lines,
+            cursors: [0; 4],
+            decay,
+            damp_coeff: pole(4200.0, sr),
+            damp_state: [0.0; 4],
+        }
+    }
+
+    pub fn memory_bytes(&self) -> usize {
+        let buf_floats: usize = self
+            .lines
+            .iter()
+            .map(Vec::len)
+            .chain(self.diffusers.iter().flatten().map(|a| a.buf.len()))
+            .sum();
+        std::mem::size_of::<Self>() + buf_floats * std::mem::size_of::<f32>()
+    }
+
+    pub fn process(&mut self, input: &[Stereo], out: &mut [Stereo]) {
+        for (x, dst) in input.iter().zip(out.iter_mut()) {
+            self.hpf_state[0] += self.hpf_coeff * (x[0] - self.hpf_state[0]);
+            self.hpf_state[1] += self.hpf_coeff * (x[1] - self.hpf_state[1]);
+            let hp_l = x[0] - self.hpf_state[0];
+            let hp_r = x[1] - self.hpf_state[1];
+            let ap_l = self.diffusers[0][0].next(hp_l);
+            let ap_l = self.diffusers[0][1].next(ap_l);
+            let ap_r = self.diffusers[1][0].next(hp_r);
+            let ap_r = self.diffusers[1][1].next(ap_r);
+
+            let mut y = [0.0; 4];
+            for i in 0..4 {
+                let d = self.lines[i][self.cursors[i]];
+                self.damp_state[i] += self.damp_coeff * (d - self.damp_state[i]);
+                y[i] = self.damp_state[i] * self.decay[i];
+            }
+
+            let s0 = y[0] + y[1];
+            let d0 = y[0] - y[1];
+            let s1 = y[2] + y[3];
+            let d1 = y[2] - y[3];
+            let m = [
+                0.5 * (s0 + s1),
+                0.5 * (d0 + d1),
+                0.5 * (s0 - s1),
+                0.5 * (d0 - d1),
+            ];
+            let inject = [
+                m[0] + ap_l * 0.5,
+                m[1] + ap_r * 0.5,
+                m[2] - ap_l * 0.5,
+                m[3] - ap_r * 0.5,
+            ];
+            for i in 0..4 {
+                self.lines[i][self.cursors[i]] = flush(inject[i]);
+                self.cursors[i] += 1;
+                if self.cursors[i] == self.lines[i].len() {
+                    self.cursors[i] = 0;
+                }
+            }
+
+            dst[0] = 0.45 * (y[0] + y[2]) + 0.18 * (y[1] - y[3]);
+            dst[1] = 0.45 * (y[1] + y[3]) + 0.18 * (y[2] - y[0]);
         }
     }
 }

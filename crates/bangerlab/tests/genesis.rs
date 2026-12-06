@@ -1,9 +1,11 @@
 use bangerlab::{
     analysis,
-    dsp::{Instrument, Kind, Stereo, Voice},
+    dsp::{Instrument, Kind, Reverb, Stereo, Voice},
     evolve, export,
     graph::{Node, Op, Patch},
-    music::{self, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    music::{
+        self, ComposeOptions, Composer, ControlPoint, ControlTarget, PhraseSearch, Pitch, Score,
+    },
     neural::Model,
     render::{self, Options, Sink},
     rng::Rng,
@@ -480,6 +482,8 @@ fn conductor_integrates_across_meters_and_holds() {
         duration: 3500,
         pitch: Pitch { midi: 60, cents: 0 },
         velocity: 99,
+        glide_cents: 0,
+        glide_ms: 0,
     };
     s.tracks[0].notes.push(note);
     s.validate().unwrap();
@@ -535,4 +539,225 @@ fn atlas_forms_and_sustained_voices_replay() {
         assert!(split.iter().flatten().all(|x| x.is_finite()));
         assert!(split[72000..79000].iter().any(|s| s[0].abs() > 0.05));
     }
+}
+
+#[test]
+fn reverb_glides_automation_and_kinetic_replay() {
+    #[derive(Default)]
+    struct Capture {
+        stems: Vec<Vec<Stereo>>,
+        raw: Vec<Stereo>,
+        master: Vec<Stereo>,
+    }
+    impl Sink for Capture {
+        fn stem(&mut self, index: usize, data: &[Stereo]) -> Result<()> {
+            if self.stems.len() <= index {
+                self.stems.resize_with(index + 1, Vec::new);
+            }
+            self.stems[index].extend_from_slice(data);
+            Ok(())
+        }
+        fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> Result<()> {
+            self.raw.extend_from_slice(raw);
+            self.master.extend_from_slice(master);
+            Ok(())
+        }
+    }
+
+    for bars in [1, 3, 8, 48, 64, 256] {
+        let s = music::atlas::Atlas::Kinetic
+            .compose(ComposeOptions {
+                seed: 4099,
+                bars,
+                genre: music::blend("hyperpop:0.85,progressive:0.15", None).unwrap(),
+                creativity: 0.8,
+                root: Some(57),
+            })
+            .unwrap();
+        if bars >= 48 {
+            assert!(s.tracks.iter().any(|t| t.reverb > 0.0));
+            assert!(s.tracks.iter().any(|t| !t.automation.is_empty()));
+            assert!(s
+                .tracks
+                .iter()
+                .flat_map(|t| &t.notes)
+                .any(|n| n.glide_cents != 0));
+            assert!(s
+                .tracks
+                .iter()
+                .any(|t| t.instrument.kind == Kind::Crash && !t.notes.is_empty()));
+            assert!(s
+                .tracks
+                .iter()
+                .any(|t| t.instrument.kind == Kind::Riser && !t.notes.is_empty()));
+            assert!(s.timing.len() > 5);
+            assert!(s.tracks[2]
+                .notes
+                .iter()
+                .any(|n| n.duration > 2 * music::BAR));
+        }
+    }
+
+    // Worker & slab invariance with reverb + automation + glides.
+    let k = music::atlas::Atlas::Kinetic
+        .compose(ComposeOptions {
+            seed: 4099,
+            bars: 16,
+            genre: music::blend("hyperpop:0.85,progressive:0.15", None).unwrap(),
+            creativity: 0.8,
+            root: Some(57),
+        })
+        .unwrap();
+    let mut single = Capture::default();
+    let mut multi = Capture::default();
+    render::process(
+        &k,
+        Options {
+            rate: 8000,
+            threads: 1,
+            memory_mib: 96,
+            slab: 517,
+        },
+        &mut single,
+    )
+    .unwrap();
+    render::process(
+        &k,
+        Options {
+            rate: 8000,
+            threads: 4,
+            memory_mib: 96,
+            slab: 4096,
+        },
+        &mut multi,
+    )
+    .unwrap();
+    assert_eq!(single.raw, multi.raw);
+    assert_eq!(single.master, multi.master);
+    assert_eq!(single.stems.len(), k.tracks.len() + 1);
+    assert_eq!(single.stems, multi.stems);
+    let reverb_stem = single.stems.last().unwrap();
+    assert!(reverb_stem.iter().flatten().all(|x| x.is_finite()));
+    assert!(reverb_stem.iter().flatten().any(|x| x.abs() > 1e-4));
+
+    // Voice block invariance for Crash, Riser, glides and control automation.
+    for kind in [Kind::Crash, Kind::Riser] {
+        let make = || Voice::new(Instrument::preset(kind), 8000, 220.0, 0, 8000, 118, 29);
+        let mut full = vec![[0.0; 2]; 12000];
+        let mut split = full.clone();
+        make().render(0, &mut full, [0.8; 2], None);
+        let mut v = make();
+        for (i, chunk) in split.chunks_mut(127).enumerate() {
+            v.render(i * 127, chunk, [0.8; 2], None);
+        }
+        assert_eq!(full, split);
+        assert!(split.iter().flatten().all(|x| x.is_finite()));
+        assert!(split.iter().flatten().any(|x| x.abs() > 0.05));
+    }
+    for kind in [Kind::Orbit, Kind::Formant] {
+        for glide in [-1200, 700] {
+            let make = || {
+                Voice::new(Instrument::preset(kind), 8000, 220.0, 0, 8000, 116, 17)
+                    .with_glide(glide, 80)
+            };
+            let mut full = vec![[0.0; 2]; 10000];
+            let mut split = full.clone();
+            make().render(0, &mut full, [0.8; 2], None);
+            let mut v = make();
+            for (i, chunk) in split.chunks_mut(127).enumerate() {
+                v.render(i * 127, chunk, [0.8; 2], None);
+            }
+            assert_eq!(full, split);
+            assert!(split.iter().flatten().all(|x| x.is_finite()));
+        }
+    }
+    for kind in [Kind::Formant, Kind::Bass] {
+        let make = || Voice::new(Instrument::preset(kind), 8000, 110.0, 0, 8000, 112, 7);
+        let tone: Vec<f32> = (0..8000).map(|i| i as f32 / 8000.0).collect();
+        let motion: Vec<f32> = (0..8000).map(|i| 1.0 - i as f32 / 8000.0).collect();
+        let mut full = vec![[0.0; 2]; 8000];
+        let mut split = full.clone();
+        make().render_controlled(0, &mut full, [0.8; 2], None, Some((&tone, &motion)));
+        let mut v = make();
+        for (i, chunk) in split.chunks_mut(127).enumerate() {
+            let lo = i * 127;
+            let hi = lo + chunk.len();
+            v.render_controlled(
+                lo,
+                chunk,
+                [0.8; 2],
+                None,
+                Some((&tone[lo..hi], &motion[lo..hi])),
+            );
+        }
+        assert_eq!(full, split);
+        assert!(split.iter().flatten().all(|x| x.is_finite()));
+    }
+
+    // Standalone Reverb impulse decay, stereo decorrelation & block invariance.
+    let mut impulse = vec![[0.0; 2]; 24000];
+    impulse[0] = [1.0, 0.5];
+    let mut rev_full = vec![[0.0; 2]; 24000];
+    let mut rev_split = vec![[0.0; 2]; 24000];
+    Reverb::new(8000).process(&impulse, &mut rev_full);
+    let mut rev = Reverb::new(8000);
+    for (in_chunk, out_chunk) in impulse.chunks(127).zip(rev_split.chunks_mut(127)) {
+        rev.process(in_chunk, out_chunk);
+    }
+    assert_eq!(rev_full, rev_split);
+    assert!(rev_full.iter().flatten().all(|x| x.is_finite()));
+    assert!(rev_full.iter().any(|s| (s[0] - s[1]).abs() > 1e-3));
+    let early_rms = (rev_full[..2000]
+        .iter()
+        .map(|s| f64::from(s[0] * s[0] + s[1] * s[1]))
+        .sum::<f64>()
+        / 4000.0)
+        .sqrt();
+    let late_rms = (rev_full[22000..24000]
+        .iter()
+        .map(|s| f64::from(s[0] * s[0] + s[1] * s[1]))
+        .sum::<f64>()
+        / 4000.0)
+        .sqrt();
+    assert!(early_rms > 0.002 && late_rms < early_rms * 0.01);
+
+    // Schema & validation negative checks.
+    let mut bad = k.clone();
+    bad.tracks[0].reverb = 1.2;
+    assert!(bad.validate().is_err());
+
+    let mut bad = k.clone();
+    bad.tracks[0].notes[0].glide_cents = 3000;
+    assert!(bad.validate().is_err());
+
+    let mut bad = k.clone();
+    bad.tracks[0].automation = vec![
+        ControlPoint {
+            tick: 0,
+            target: ControlTarget::Tone,
+            value: 0.2,
+        },
+        ControlPoint {
+            tick: 0,
+            target: ControlTarget::Tone,
+            value: 0.8,
+        },
+    ];
+    assert!(bad.validate().is_err());
+
+    let mut bad_s1 = score(7, 4);
+    bad_s1.tracks[0].reverb = 0.2;
+    assert!(bad_s1.validate().is_err());
+
+    let mut bad_s1 = score(7, 4);
+    bad_s1.tracks[0].automation.push(ControlPoint {
+        tick: 0,
+        target: ControlTarget::Gain,
+        value: 0.5,
+    });
+    assert!(bad_s1.validate().is_err());
+
+    let mut bad_s1 = score(7, 4);
+    bad_s1.tracks[0].notes[0].glide_cents = -200;
+    assert!(bad_s1.validate().is_err());
 }

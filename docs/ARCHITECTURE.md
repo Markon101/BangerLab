@@ -13,8 +13,8 @@ flowchart LR
   F --> W
 ```
 
-- `music.rs` owns the versioned score, genre blend and `Composer` trait. The phrase composer uses harmonically guided beam search and sectional motif transformations. `ExpressivePhrase` adds per-note gate variation and pad ties on top of it. `music/atlas.rs` holds the mixed-meter Atlas forms that emit schema 2 conductor points.
-- `dsp.rs` owns prepared voice state. `render.rs` maps integer ticks into frame-addressed events, dispatches independent track groups, and reduces samples in score order.
+- `music.rs` owns the versioned score, genre blend and `Composer` trait. The phrase composer uses harmonically guided beam search and sectional motif transformations. `ExpressivePhrase` adds per-note gate variation and pad ties on top of it. `music/atlas.rs` holds the mixed-meter Atlas forms (`slingshot`, `nocturne`, and `kinetic`) that emit schema 2 conductor points, pitch glides, transitions, and track automation.
+- `dsp.rs` owns prepared voice state and the shared 4-channel Hadamard FDN stereo `Reverb` bus. `render.rs` maps integer ticks into frame-addressed events, evaluates track automation lanes, dispatches independent track groups, and reduces track and reverb-return samples in canonical order.
 - `graph.rs` validates and executes an independent mono signal patch with typed port signatures, explicit conversion, and causal feedback. It is used through `patch` and `synth --patch`.
 - `frontier/` contains opt-in mathematical kernels, a discrete equation representation and register VM, and evaluation, mutation, and audio controls.
 - `export.rs` handles float WAV and MIDI. `analysis.rs` streams PCM/float WAV through validity, energy and FFT measures. `evolve.rs` implements the separate additive genome archive.

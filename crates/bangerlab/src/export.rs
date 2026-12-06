@@ -78,6 +78,9 @@ pub fn bundle(path: &Path, score: &Score, opts: render::Options, stems: bool) ->
         for (i, track) in score.tracks.iter().enumerate() {
             stem_paths.push(format!("stems/{:02}-{}.wav", i + 1, track.name));
         }
+        if score.tracks.iter().any(|t| t.reverb > 0.0) {
+            stem_paths.push(format!("stems/{:02}-reverb.wav", score.tracks.len() + 1));
+        }
     }
     let mut files = Files {
         stems: stem_paths

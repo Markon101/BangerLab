@@ -223,6 +223,7 @@ enum Method {
     PhraseLegacy,
     Slingshot,
     Nocturne,
+    Kinetic,
 }
 
 #[derive(Args)]
@@ -272,6 +273,7 @@ impl CompositionArgs {
             Method::PhraseLegacy => PhraseSearch.compose(options)?,
             Method::Slingshot => music::atlas::Atlas::Slingshot.compose(options)?,
             Method::Nocturne => music::atlas::Atlas::Nocturne.compose(options)?,
+            Method::Kinetic => music::atlas::Atlas::Kinetic.compose(options)?,
         };
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
         Ok(score)
@@ -308,7 +310,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 12] = [
+const KINDS: [Kind; 14] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -321,6 +323,8 @@ const KINDS: [Kind; 12] = [
     Kind::Orbit,
     Kind::Formant,
     Kind::CrossPm,
+    Kind::Crash,
+    Kind::Riser,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {

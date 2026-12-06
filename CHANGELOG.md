@@ -6,6 +6,8 @@
 - Added independent gate policies (`--gate-quantum`, `--fixed-gate`) and expressive default gates. `--composer phrase-legacy` keeps Genesis output.
 - Added the mixed-meter Atlas composers `slingshot` and `nocturne` with sustained common tones. Added the `formant` and `cross_pm` voices.
 - Rendered Gravity Assist and The Long Parallax (GEN-05).
+- Added shared 4-channel Hadamard FDN stereo `Reverb` bus with aligned `reverb` return stem, `crash` and `riser` voice kernels, per-note pitch glides (`glide_cents`, `glide_ms`), and per-track `tone`/`motion`/`gain` automation in schema 2.
+- Added the `kinetic` Atlas composer with pre-drop risers, accelerating snare rolls, crash impacts, 4-bar fills, pitch glides, automation curves, and a +2 semitone key lift; rendered Chromashift (GEN-06) and ran blind machine listening (ML-02).
 
 ## Genesis 0.1.0
 

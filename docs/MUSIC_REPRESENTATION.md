@@ -28,6 +28,16 @@ sets every pitched duration to `N`. Both clip at the score end, and
 percussion gates are left unchanged. The two policies are mutually exclusive.
 Without either flag, the composer's gates are used as written.
 
+Schema 2 also adds optional per-note pitch glides (`glide_cents` in
+`[-2400, 2400]`, `glide_ms` in `[0, 5000]` where `0` glides across the full
+note gate) and per-track mixing/automation fields: `reverb` (`[0, 1]` send level
+into the shared stereo FDN reverb bus) and `automation` (`ControlPoint { tick,
+target, value }` with `target` in `{tone, motion, gain}`, `value` in `[0, 1]`,
+non-decreasing ticks overall, strictly increasing ticks per target, max 4,096
+points per track). Schema 1 scores must keep `reverb == 0.0`, empty
+`automation`, and zero `glide_cents`/`glide_ms`. MIDI exports still use each
+note's target `pitch` without emitting pitch-bend or CC lanes.
+
 A genre profile contains BPM and scalar priors in `[0,1]` for darkness,
 density, swing, tension, drive, space, and motif recurrence. A blend forms a
 positive-weight arithmetic mean of each prior. Absolute weights can be

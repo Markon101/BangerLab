@@ -1,8 +1,8 @@
 //! Bounded track rendering and a canonical mix order.
 use crate::{
     check_rate,
-    dsp::{pan, smooth, Kind, Stereo, Voice},
-    music::{Score, Track, PPQ},
+    dsp::{pan, smooth, Kind, Reverb, Stereo, Voice},
+    music::{ControlTarget, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
     require,
     rng::derive,
@@ -51,6 +51,8 @@ struct Event {
     gate: usize,
     pitch_hz: f32,
     velocity: u8,
+    glide_cents: i16,
+    glide_ms: u16,
     seed: u64,
 }
 
@@ -66,6 +68,11 @@ struct TrackState<'a> {
     tap: usize,
     kicks: &'a [usize],
     kick: usize,
+    tone_lane: Vec<(usize, f32)>,
+    motion_lane: Vec<(usize, f32)>,
+    gain_lane: Vec<(usize, f32)>,
+    tone_buf: Vec<f32>,
+    motion_buf: Vec<f32>,
 }
 
 fn delays(score: &Score, rate: u32) -> (usize, usize) {
@@ -106,9 +113,20 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
         // Shared polygon tables and FFT setup scratch.
         bytes += 1024 * 1024;
     }
+    if score.tracks.iter().any(|track| track.reverb > 0.0) {
+        bytes += Reverb::new(opt.rate).memory_bytes() + 2 * opt.slab * size_of::<Stereo>() + 65_536;
+    }
     bytes += 2 * 1024 * 1024 + score.tracks.len() * 65_536;
     for track in &score.tracks {
         bytes += track.notes.len() * (size_of::<Event>() + size_of::<usize>());
+        bytes += track.automation.len() * size_of::<(usize, f32)>();
+        if track
+            .automation
+            .iter()
+            .any(|p| matches!(p.target, ControlTarget::Tone | ControlTarget::Motion))
+        {
+            bytes += 2 * opt.slab * size_of::<f32>();
+        }
         if track.space > 0.0 {
             bytes += tap * size_of::<Stereo>();
         }
@@ -155,6 +173,27 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
     Ok((frames, bytes))
 }
 
+fn eval_lane(lane: &[(usize, f32)], frame: usize, fallback: f32) -> f32 {
+    if lane.is_empty() {
+        return fallback;
+    }
+    let idx = lane.partition_point(|&(f, _)| f <= frame);
+    if idx == 0 {
+        lane[0].1
+    } else if idx == lane.len() {
+        lane[idx - 1].1
+    } else {
+        let (f0, v0) = lane[idx - 1];
+        let (f1, v1) = lane[idx];
+        if f1 <= f0 {
+            v1
+        } else {
+            let t = (frame - f0) as f32 / (f1 - f0) as f32;
+            v0 + (v1 - v0) * t
+        }
+    }
+}
+
 impl<'a> TrackState<'a> {
     fn new(score: &'a Score, index: usize, rate: u32, kicks: &'a [usize]) -> Self {
         let track = &score.tracks[index];
@@ -171,10 +210,23 @@ impl<'a> TrackState<'a> {
                     gate,
                     pitch_hz,
                     velocity: note.velocity,
+                    glide_cents: note.glide_cents,
+                    glide_ms: note.glide_ms,
                     seed: derive(score.seed, &[0x564f4943, index as u64, event as u64]),
                 })
             })
             .collect();
+        let mut tone_lane = Vec::new();
+        let mut motion_lane = Vec::new();
+        let mut gain_lane = Vec::new();
+        for point in &track.automation {
+            let entry = (score.frame(point.tick, rate), point.value);
+            match point.target {
+                ControlTarget::Tone => tone_lane.push(entry),
+                ControlTarget::Motion => motion_lane.push(entry),
+                ControlTarget::Gain => gain_lane.push(entry),
+            }
+        }
         let (tap, delay) = delays(score, rate);
         Self {
             track,
@@ -188,13 +240,36 @@ impl<'a> TrackState<'a> {
             tap,
             kicks,
             kick: 0,
+            tone_lane,
+            motion_lane,
+            gain_lane,
+            tone_buf: Vec::new(),
+            motion_buf: Vec::new(),
         }
     }
 
     fn process(&mut self, start: usize, out: &mut [Stereo], bank: Option<&WaveBank>) {
         out.fill([0.0; 2]);
+        let has_controls = !self.tone_lane.is_empty() || !self.motion_lane.is_empty();
+        if has_controls {
+            let len = out.len();
+            if self.tone_buf.len() < len {
+                self.tone_buf.resize(len, 0.0);
+                self.motion_buf.resize(len, 0.0);
+            }
+            for i in 0..len {
+                let frame = start + i;
+                self.tone_buf[i] = eval_lane(&self.tone_lane, frame, self.track.instrument.tone);
+                self.motion_buf[i] =
+                    eval_lane(&self.motion_lane, frame, self.track.instrument.motion);
+            }
+        }
+        let controls = has_controls.then(|| {
+            let len = out.len();
+            (&self.tone_buf[..len], &self.motion_buf[..len])
+        });
         for voice in &mut self.voices {
-            voice.render(start, out, self.gain, bank);
+            voice.render_controlled(start, out, self.gain, bank, controls);
         }
         let stop = start + out.len();
         self.voices.retain(|voice| voice.end > stop);
@@ -211,8 +286,9 @@ impl<'a> TrackState<'a> {
                 event.gate,
                 event.velocity,
                 event.seed,
-            );
-            voice.render(start, out, self.gain, bank);
+            )
+            .with_glide(event.glide_cents, event.glide_ms);
+            voice.render_controlled(start, out, self.gain, bank, controls);
             if voice.end > stop {
                 self.voices.push(voice);
             }
@@ -221,10 +297,16 @@ impl<'a> TrackState<'a> {
         let mut kick = self.kick;
         let duck = self.track.duck;
         let space = self.track.space;
+        let has_gain = !self.gain_lane.is_empty();
         let inv_attack = 1.0 / (self.rate as f32 * 0.005);
         let inv_recovery = 1.0 / (self.rate as f32 * 0.265);
         for (i, sample) in out.iter_mut().enumerate() {
             let frame = start + i;
+            if has_gain {
+                let g = eval_lane(&self.gain_lane, frame, 1.0);
+                sample[0] *= g;
+                sample[1] *= g;
+            }
             if duck > 0.0 {
                 while kick < self.kicks.len() && self.kicks[kick] <= frame {
                     kick += 1;
@@ -269,6 +351,10 @@ struct Mixer<'a, S> {
     sink: &'a mut S,
     raw: Vec<Stereo>,
     master: Vec<Stereo>,
+    reverb_sends: Vec<f32>,
+    reverb: Option<Reverb>,
+    reverb_send: Vec<Stereo>,
+    reverb_out: Vec<Stereo>,
     raw_peak: f32,
     master_peak: f32,
     frames: usize,
@@ -287,7 +373,12 @@ fn master_sample(x: f32) -> f32 {
 
 impl<S: Sink> Mixer<'_, S> {
     fn add(&mut self, index: usize, start: usize, data: &mut [Stereo]) -> Result<()> {
+        let send = self.reverb_sends[index];
         for (i, (raw, sample)) in self.raw.iter_mut().zip(data.iter_mut()).enumerate() {
+            if send > 0.0 {
+                self.reverb_send[i][0] += sample[0] * send;
+                self.reverb_send[i][1] += sample[1] * send;
+            }
             let left = self.frames - (start + i) - 1;
             if left < self.fade {
                 let gain = left as f32 / self.fade as f32;
@@ -298,6 +389,29 @@ impl<S: Sink> Mixer<'_, S> {
             raw[1] += sample[1];
         }
         self.sink.stem(index, data)
+    }
+
+    fn finish_reverb(&mut self, count: usize, start: usize, len: usize) -> Result<()> {
+        if let Some(reverb) = &mut self.reverb {
+            reverb.process(&self.reverb_send[..len], &mut self.reverb_out[..len]);
+            for (i, (raw, sample)) in self.raw[..len]
+                .iter_mut()
+                .zip(&mut self.reverb_out[..len])
+                .enumerate()
+            {
+                let left = self.frames - (start + i) - 1;
+                if left < self.fade {
+                    let gain = left as f32 / self.fade as f32;
+                    sample[0] *= gain;
+                    sample[1] *= gain;
+                }
+                raw[0] += sample[0];
+                raw[1] += sample[1];
+            }
+            self.sink.stem(count, &self.reverb_out[..len])?;
+            self.reverb_send[..len].fill([0.0; 2]);
+        }
+        Ok(())
     }
 
     fn write(&mut self, len: usize) -> Result<()> {
@@ -338,10 +452,23 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         (None, None)
     };
     let bank_ref = bank.as_ref();
+    let has_reverb = score.tracks.iter().any(|t| t.reverb > 0.0);
     let mut mixer = Mixer {
         sink,
         raw: vec![[0.0; 2]; opt.slab],
         master: vec![[0.0; 2]; opt.slab],
+        reverb_sends: score.tracks.iter().map(|t| t.reverb).collect(),
+        reverb: has_reverb.then(|| Reverb::new(opt.rate)),
+        reverb_send: if has_reverb {
+            vec![[0.0; 2]; opt.slab]
+        } else {
+            Vec::new()
+        },
+        reverb_out: if has_reverb {
+            vec![[0.0; 2]; opt.slab]
+        } else {
+            Vec::new()
+        },
         raw_peak: 0.0,
         master_peak: 0.0,
         frames,
@@ -358,6 +485,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
                 state.process(start, &mut stem[..len], bank_ref);
                 mixer.add(idx, start, &mut stem[..len])?;
             }
+            mixer.finish_reverb(count, start, len)?;
             mixer.write(len)?;
         }
     } else {
@@ -399,6 +527,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
                     }
                     recycle.send(rows)?;
                 }
+                mixer.finish_reverb(count, start, len)?;
                 mixer.write(len)?;
             }
             Ok(())
