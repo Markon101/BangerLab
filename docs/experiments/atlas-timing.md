@@ -4,8 +4,11 @@ The listener called Prism Relay “excellent” and asked for more advanced
 compositions and instruments with time variability. They also asked that
 sustained parts not use completely fixed lengths: gates may be quantized, or
 fixed only when explicitly requested. This study implements those requests and
-renders two arrangements with them. No listening judgment has been recorded
-for either track yet.
+renders two arrangements with them.
+
+Listener feedback on both tracks: “both are amazing.” The overall compositions
+are “still very coherent and quite good,” “the variation is nice,” and “the
+sound's pretty full.” No preference between the two tracks was given.
 
 ## What changed
 

@@ -15,7 +15,7 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 
 **Prism Relay** is a subsequent original 152 BPM arrangement. Its edited score uses the new playable Orbit instrument for the lead and chord stabs. See [GEN-04](experiments/prism-relay.md) for audio, score and replay.
 
-**Gravity Assist** and **The Long Parallax** are the first schema 2 scores. They change tempo and meter at bar boundaries and hold common tones across barlines. They also use the new `formant` and `cross_pm` voices. Gate lengths vary by default. `--gate-quantum` and `--fixed-gate` are explicit alternatives. See [GEN-05](experiments/atlas-timing.md). Neither track has a listening judgment yet.
+**Gravity Assist** and **The Long Parallax** are the first schema 2 scores. They change tempo and meter at bar boundaries and hold common tones across barlines. They also use the new `formant` and `cross_pm` voices. Gate lengths vary by default. `--gate-quantum` and `--fixed-gate` are explicit alternatives. See [GEN-05](experiments/atlas-timing.md). The listener called both “amazing,” coherent, nicely varied and full-sounding.
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
