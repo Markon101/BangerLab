@@ -1,0 +1,234 @@
+{
+  "revision_at_handoff": "fccc2c9c5787fb3e3d18453af2be9230d3ba9cbc",
+  "audition_render": {
+    "sample_rate": 48000,
+    "threads": 4,
+    "slab": 8192,
+    "memory_mib": 256,
+    "stems": false
+  },
+  "auditions": [
+    {
+      "id": "ab-01-midnight-param-control",
+      "source": "monolith",
+      "root": "F2",
+      "seed": 12001,
+      "bars": 128,
+      "genre": "cinematic:0.42,ambient:0.30,hyperpop:0.18,industrial:0.10",
+      "creativity": 0.78,
+      "master_glue": false,
+      "score_sha256": "fe319023ce4d1abd9ed78349744370e669cf7d040a640f12d74ee89838d25977",
+      "frames": 14271618,
+      "master_peak": 0.9339474439620972,
+      "clip_samples": 0,
+      "dc": [
+        0.0017962710474338384,
+        0.0033906648404999342
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -13.968634091766205,
+      "spectral_centroid_hz": 317.61319042465124,
+      "dynamic_contrast_db": 16.62371112633071,
+      "unique_meters": 3,
+      "melodic_stagnation_index": 0.06900869156683109,
+      "long_range_coherence": 0.2611298205859268
+    },
+    {
+      "id": "ab-02-afterhours-neon-confession",
+      "source": "afterhours",
+      "root": "C#2",
+      "seed": 12101,
+      "bars": 128,
+      "genre": "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+      "creativity": 0.76,
+      "master_glue": true,
+      "score_sha256": "b8340db179f3f44dd7934e3ec39a417e54c578042e479e67d971542acf482a15",
+      "frames": 13229530,
+      "master_peak": 0.9371602535247803,
+      "clip_samples": 0,
+      "dc": [
+        8.472244339296869e-06,
+        7.988189839446735e-06
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -13.294933496576203,
+      "spectral_centroid_hz": 411.8481485341291,
+      "dynamic_contrast_db": 15.00074363605644,
+      "unique_meters": 1,
+      "melodic_stagnation_index": 0.03793812104787715,
+      "long_range_coherence": 0.2754138208334157
+    },
+    {
+      "id": "ab-03-velvet-dawn-signal",
+      "source": "afterhours",
+      "root": "F2",
+      "seed": 12209,
+      "bars": 128,
+      "genre": "hyperpop:0.35,progressive:0.35,cinematic:0.20,ambient:0.10",
+      "creativity": 0.8,
+      "master_glue": true,
+      "score_sha256": "c53884d288b85db25625c985f311899c67b312096b6485cd6a188f8d0abb2e7f",
+      "frames": 11968530,
+      "master_peak": 0.9422332644462585,
+      "clip_samples": 0,
+      "dc": [
+        7.137494292724129e-06,
+        6.957639107273729e-06
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -13.172833666225648,
+      "spectral_centroid_hz": 460.77405896363996,
+      "dynamic_contrast_db": 15.54853361497721,
+      "unique_meters": 1,
+      "melodic_stagnation_index": 0.03793812104787715,
+      "long_range_coherence": 0.28933911629990905
+    },
+    {
+      "id": "ab-04-nocturne-in-crimson",
+      "source": "afterhours",
+      "root": "D2",
+      "seed": 12317,
+      "bars": 112,
+      "genre": "ambient:0.45,cinematic:0.35,industrial:0.20",
+      "creativity": 0.68,
+      "master_glue": true,
+      "score_sha256": "16e0cafc866063ca9767965c7807c03164c0393c74c87d69f84753be54900c27",
+      "frames": 13281387,
+      "master_peak": 0.9388576149940491,
+      "clip_samples": 0,
+      "dc": [
+        8.956405907624687e-06,
+        8.064175808346205e-06
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -13.428353067872088,
+      "spectral_centroid_hz": 426.65712757602654,
+      "dynamic_contrast_db": 14.955423054626896,
+      "unique_meters": 1,
+      "melodic_stagnation_index": 0.12596455938697318,
+      "long_range_coherence": 0.28133671506191327
+    },
+    {
+      "id": "ab-05-colossus-event-horizon",
+      "source": "colossus",
+      "root": "D2",
+      "seed": 13101,
+      "bars": 112,
+      "genre": "cinematic:0.55,ambient:0.30,industrial:0.15",
+      "creativity": 0.72,
+      "master_glue": true,
+      "score_sha256": "e31bb0594083d07b3e21a2cbcc1b4e109c3b43963dc0b90ad0acd71e8209561a",
+      "frames": 13054410,
+      "master_peak": 0.9386696219444275,
+      "clip_samples": 0,
+      "dc": [
+        8.96069859097266e-06,
+        8.591041187905452e-06
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -13.043970858442664,
+      "spectral_centroid_hz": 356.0475434702707,
+      "dynamic_contrast_db": 8.155513346838806,
+      "unique_meters": 3,
+      "melodic_stagnation_index": 0.02094945512103357,
+      "long_range_coherence": 0.22927312095802152
+    },
+    {
+      "id": "ab-06-colossus-starlight-cathedral",
+      "source": "colossus",
+      "root": "G2",
+      "seed": 13207,
+      "bars": 128,
+      "genre": "cinematic:0.45,progressive:0.30,ambient:0.25",
+      "creativity": 0.78,
+      "master_glue": true,
+      "score_sha256": "1c65d48a4e47327471e7889e4defb7051bd84d4fcfbec0f61059fa7c65db655b",
+      "frames": 14610273,
+      "master_peak": 0.9392969012260437,
+      "clip_samples": 0,
+      "dc": [
+        1.1406467862149283e-05,
+        1.1796266391380453e-05
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -12.934123727739124,
+      "spectral_centroid_hz": 415.20956642063976,
+      "dynamic_contrast_db": 7.9495612826726045,
+      "unique_meters": 3,
+      "melodic_stagnation_index": 0.028983472025550263,
+      "long_range_coherence": 0.23709579747410697
+    },
+    {
+      "id": "ab-07-evolved-adaptive-lineage",
+      "source": "cinematic_scale-gen04-m09.genotype.json",
+      "root": "E2",
+      "seed": 14101,
+      "bars": 128,
+      "genre": "cinematic:0.45,ambient:0.25,hyperpop:0.20,industrial:0.10",
+      "creativity": 0.76,
+      "master_glue": true,
+      "score_sha256": "f1302676cee1c68ed5d9fe9ca1ae89604d250836a6012e87e83d833f5b55561d",
+      "frames": 13372575,
+      "master_peak": 0.9302695989608765,
+      "clip_samples": 0,
+      "dc": [
+        1.8309884604950901e-06,
+        1.501489519611423e-06
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -14.913506768736646,
+      "spectral_centroid_hz": 396.58640992766743,
+      "dynamic_contrast_db": 19.210759247990683,
+      "unique_meters": 1,
+      "melodic_stagnation_index": 0.10621089324618735,
+      "long_range_coherence": 0.39995446474359436
+    },
+    {
+      "id": "ab-08-evolved-exploratory-frontier",
+      "source": "unusual_math-gen03-m07.genotype.json",
+      "root": "F#2",
+      "seed": 14209,
+      "bars": 112,
+      "genre": "ambient:0.40,cinematic:0.35,progressive:0.15,industrial:0.10",
+      "creativity": 0.8,
+      "master_glue": true,
+      "score_sha256": "86b5654cb98e73adb157f64d67bb6efbbda1d50298cb74f7f29607119e0b75ac",
+      "frames": 12953319,
+      "master_peak": 0.9114294052124023,
+      "clip_samples": 0,
+      "dc": [
+        -1.8919248158072887e-08,
+        4.1471889559062915e-07
+      ],
+      "technical_pass": true,
+      "loudness_proxy_dbfs": -16.40184565919905,
+      "spectral_centroid_hz": 387.051178040127,
+      "dynamic_contrast_db": 16.620417375620555,
+      "unique_meters": 3,
+      "melodic_stagnation_index": 0.04777553159628631,
+      "long_range_coherence": 0.3747636803581349
+    }
+  ],
+  "campaign_fitness": {
+    "bars": 16,
+    "sample_rate": 16000
+  },
+  "campaigns": [
+    {
+      "mode": "adaptive",
+      "seed": 202612,
+      "generations": 4,
+      "population_size": 12,
+      "evaluations": 48,
+      "failures": 0
+    },
+    {
+      "mode": "exploratory",
+      "seed": 202699,
+      "generations": 3,
+      "population_size": 10,
+      "evaluations": 30,
+      "failures": 0
+    }
+  ]
+}

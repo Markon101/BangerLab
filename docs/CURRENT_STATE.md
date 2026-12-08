@@ -28,6 +28,10 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 
 **Studio Architecture & Emergent Evolutionary Composition (`Afterhours`, `Colossus`, `composer_evo`)**: Added five studio/cinematic voice kernels (`analog_brass`, `pulse_bass`, `gated_snare`, `air_choir`, `sub_boom`), per-track `chorus`, `delay`, `hpf_hz`, and `air` FX, modulated 8-line FDN `HallReverb` + VCA-style `MasterGlue` (`score.master_glue`), `--composer afterhours` and `--composer colossus`, and the `ComposerGenotype` evolutionary subsystem (`bangerlab genome founders|compose|render|evolve`) with configurable grounding (`grounded`/`adaptive`/`exploratory`/`frontier`), structural mutation/crossover, and four independent objective archives (`grounded_quality`, `cinematic_scale`, `experimental_novelty`, `unusual_math`). See [Emergent Composition](research/EMERGENT_COMPOSITION.md).
 
+The eight long studio and evolved auditions and the two proxy-fitness campaigns
+are indexed in [GEN-08 & EVO-01](experiments/studio-01.md). Human listening
+feedback for the eight-track suite remains pending.
+
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
 run on `aarch64-linux-android`. Desktop Linux remains a portability target

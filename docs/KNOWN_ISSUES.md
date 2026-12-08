@@ -1,6 +1,7 @@
 # Known issues
 
-- Composition has a phrase engine and three hand-structured Atlas forms (`slingshot`, `nocturne`, `kinetic`). Harmonic palettes, fixed track roles, and the current section shapes give it a recognizable bias. Performed taste and genre fidelity require listening.
+- Composition has a phrase engine and six hand-structured Atlas forms. Their harmonic palettes, track roles, and section shapes give them recognizable biases. Production quality and genre fidelity require listening.
+- Composer evolution uses a fixed pattern operator catalog and fitness proxies measured at 16 bars and 16 kHz. Founder parity with hand-written composers, listener calibration, and cross-run reuse of learned compositional structure remain open.
 - The stable signal patch renders independently of musical voice allocation. Patch nesting, event and tensor ports, arbitrary signal adaptation, and implicit solvers remain open.
 - Frontier search (`math evolve`) still scores candidates on two brief bin-centered pitches (`11` and `17` bins), so evolved elites can exhibit DC offset or register-dependent aliasing away from those pitches (as confirmed by `oracle audit-equation` on `equation-elite-4-3.json` and `equation-elite-0-0.json`). Integrating `audit_equation` into the evolution loop remains open.
 - `WavePacketField` (`math frontier2`) uses 24 packets; `Kind::WavePacket` uses a 16-mode `SpectralCurve` burst kernel, and `SpectralCurve` standalone resonator (`math frontier2`) does not yet have its own dedicated `Kind` voice variant (partially exposed via `WavePacket`).
@@ -14,4 +15,4 @@
 - Conductor changes are bar-aligned tempo steps. Continuous ramps inside a bar, tempo-relative swing and non-power-of-two meter denominators are not representable. MIDI time signatures use fixed clocks-per-click and 32nds-per-quarter values.
 - `--gate-quantum` and `--fixed-gate` apply uniformly to every pitched track. There is no per-track or per-section duration policy. The `formant` voice uses fixed bandpass ratios initialized at note start; `tone` automation sweeps its dark-to-bright vowel blend rather than moving the filter centers themselves.
 - Changing the default composer to expressive gates changes `generate` output for Genesis-era commands unless `--composer phrase-legacy` is passed.
-- The shared `Reverb` bus uses a fixed 2.1 s RT60 and 4,200 Hz damping rather than score-configurable room parameters. Track `automation` uses piecewise-linear interpolation only, and MIDI exports do not yet write pitch-bend or CC lanes for glides and automation.
+- The shared reverb uses fixed decay and damping parameters. Enabling `master_glue` selects the hall algorithm as well as the master bus processor. Track `automation` uses piecewise-linear interpolation. MIDI exports have no pitch-bend or CC lanes for glides and automation.

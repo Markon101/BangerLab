@@ -37,8 +37,15 @@ saturation), and `automation` (`ControlPoint { tick, target, value }` with
 overall, strictly increasing ticks per target, max 4,096 points per track).
 Schema 1 scores must keep `reverb == 0.0`, `drive == 0.0`, empty `automation`,
 and zero `glide_cents`/`glide_ms`. MIDI exports still use each note's target
-`pitch` without emitting pitch-bend or CC lanes. The `Atlas` forms (`slingshot`,
-`nocturne`, `kinetic`, and `monolith`) emit Schema 2 scores.
+`pitch` without emitting pitch-bend or CC lanes. All six Atlas composers emit
+schema 2 scores.
+
+Schema 2 also supports track `chorus`, `delay`, and `air` in `[0, 1]` and
+`hpf_hz` in `[0, 2000]`. A zero value bypasses the corresponding effect.
+The delay uses the opening tempo. The score-level `master_glue` flag enables
+the master bus processor and selects the modulated hall when any track sends
+to reverb. Schema 1 requires the new track fields to be zero and
+`master_glue` to be false. Omitted fields use those defaults.
 
 A genre profile contains BPM and scalar priors in `[0,1]` for darkness,
 density, swing, tension, drive, space, and motif recurrence. A blend forms a
