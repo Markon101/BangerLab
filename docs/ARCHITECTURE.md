@@ -4,13 +4,20 @@
 flowchart LR
   G[Genre profiles] --> C[Composer trait]
   C --> S[Score and embedded instruments]
-  S --> R[Track workers and ordered mixer]
+  S --> R[Track workers, drive and ordered mixer]
   R --> O[Float WAV and aligned stems]
   S --> M[MIDI]
   P[Typed patch] --> X[Compiled block runner] --> W[Audition WAV]
   Q[Typed equation] --> F[Frontier VM and evaluator]
   F --> A[Lineage and niche archive]
   F --> W
+  O --> OR[ORACLE eval, audit and curation]
+  S --> OR
+  S --> AT[ATLAS topology]
+  O --> AT
+  C --> FD[FOUNDRY recipes and counterfactuals]
+  F --> FD
+  FD --> OR
 ```
 
 - `music.rs` owns the versioned score, genre blend and `Composer` trait. The phrase composer uses harmonically guided beam search and sectional motif transformations. `ExpressivePhrase` adds per-note gate variation and pad ties on top of it. `music/atlas.rs` holds the Atlas forms (`slingshot`, `nocturne`, `kinetic`, and `monolith`) that emit schema 2 conductor points, pitch glides, transitions, track `drive`, and track automation.
@@ -38,7 +45,8 @@ comparable resource accounting.
 
 ## Specifications and extension guides
 
-- [Numerical policy](NUMERICAL_POLICY.md), [signal graph](GRAPH_SPECIFICATION.md), and [symbolic score](MUSIC_REPRESENTATION.md)
+- [User guide](../USER_GUIDE.md), [numerical policy](NUMERICAL_POLICY.md), [signal graph](GRAPH_SPECIFICATION.md), and [symbolic score](MUSIC_REPRESENTATION.md)
 - [New voices, composers, graph nodes and evaluators](DEVELOPMENT.md)
 - [Neural architecture](NEURAL_ARCHITECTURE.md) and [experiment protocol](EXPERIMENT_PROTOCOL.md)
+- [Frontier math ledger](research/frontier_math/LEDGER.md), [research backlog](research/frontier_math/BACKLOG.md), and [hybrid conditioning](research/HYBRID_CONDITIONING.md)
 - [Genesis decision record](decisions/0001-genesis.md) and [Frontier decision record](decisions/0002-frontier.md)

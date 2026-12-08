@@ -28,5 +28,6 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
 run on `aarch64-linux-android`. Desktop Linux remains a portability target
-awaiting live verification. See [known issues](KNOWN_ISSUES.md), [performance
-evidence](PERFORMANCE.md), and [roadmap](ROADMAP.md).
+awaiting live verification. See the [User Guide](../USER_GUIDE.md) for full CLI
+usage, [known issues](KNOWN_ISSUES.md), [performance evidence](PERFORMANCE.md),
+and [roadmap](ROADMAP.md).

@@ -19,11 +19,16 @@ extend the Frontier typed compiler and budget its instructions. Add one
 analytic control, plus a candidate stability probe before allowing an operation
 in mutation.
 
-## Composers and evaluators
+## Composers, Evaluators, Datasets, and Analysis
 
 Implement the `Composer` trait, return a validated score, and keep seeds keyed
 to independent musical responsibilities. Preserve explicit motifs and structure
 so recurrence can be audited. Produce a contrasting seed and an ablation for a
-claimed improvement. Evaluators can use the symbolic `Score`, streaming
-`Sink`, or finalized WAV. State what a metric measures and keep it separate
-from the candidate's intended aesthetic.
+claimed improvement. Evaluators in `oracle.rs` can use the symbolic `Score`,
+streaming `Sink`, or finalized WAV; keep stagnation, development, coherence,
+and technical validity as separate metrics rather than a single opaque score.
+For `foundry.rs` curricula, assign `family_id` cleanly so counterfactual siblings
+and evolutionary lineages never leak across splits, and verify `render_recipe`
+replay. For `atlas.rs` inverse models, pair every fit with a matched baseline
+control and document negative controls. See the [User Guide](../USER_GUIDE.md)
+for CLI entry points.

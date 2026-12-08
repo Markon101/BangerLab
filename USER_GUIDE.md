@@ -1,0 +1,349 @@
+# BangerLab User Guide
+
+**Evolution has a sound.**
+
+BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates five research and production subsystems in a single binary (`bangerlab`):
+
+- **GENESIS**: Deterministic multi-track procedural composition (`phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`), 20 differentiable/DSP voice kernels, shared FDN reverb, per-track saturation (`drive`), float32 WAV/stems, and Type-1 MIDI export.
+- **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`) and a typed register VM with MAP-Elites equation evolution.
+- **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
+- **ORACLE**: Automated technical/spectral audio evaluation, symbolic anti-stagnation and coherence scoring, held-out multi-register + $2\times$-oversampled equation audits, conditioning-survival telemetry, minimal-friction human rating ledgers, and Bayesian active audition curation.
+- **ATLAS**: Inverse `SpectralCurve` parameter recovery from audio spectra and normalized pitch-class graph-Laplacian topology on symbolic scores.
+
+---
+
+## Table of Contents
+
+1. [Build & Verification](#1-build--verification)
+2. [Quick Reference: Top-Level Commands](#2-quick-reference-top-level-commands)
+3. [GENESIS: Composing & Rendering Songs](#3-genesis-composing--rendering-songs)
+4. [Voices, Patches & Sound Design](#4-voices-patches--sound-design)
+5. [FRONTIER: Mathematical Synthesis (`bangerlab math`)](#5-frontier-mathematical-synthesis-bangerlab-math)
+6. [ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)](#6-oracle-evaluation-audits--active-curation-bangerlab-oracle)
+7. [FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)](#7-foundry-synthetic--counterfactual-datasets-bangerlab-foundry)
+8. [ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)](#8-atlas-inverse-synthesis--topology)
+9. [Analysis, Benchmarking & Search Utilities](#9-analysis-benchmarking--search-utilities)
+10. [Practical Recipes](#10-practical-recipes)
+11. [Guardrails, Formats & Troubleshooting](#11-guardrails-formats--troubleshooting)
+
+---
+
+## 1. Build & Verification
+
+Run from the repository root:
+
+```sh
+cargo build --release --locked --offline
+cargo test --release --locked --offline
+cargo fmt --check
+target/release/bangerlab --help
+```
+
+Omit `--offline` if the Cargo cache is not yet populated. See [docs/BUILD_TERMUX.md](docs/BUILD_TERMUX.md) for Oryon native-CPU benchmarking instructions.
+
+Independent bundle verification (checks sample counts, stem-sum reconstruction of `raw.wav`, and MIDI tracks/conductor events):
+
+```sh
+python scripts/verify-bundle.py runs/<bundle-dir>
+```
+
+---
+
+## 2. Quick Reference: Top-Level Commands
+
+| Command | Purpose |
+|---|---|
+| `generate` | Compose a score and render WAV/stems/MIDI bundle in one step |
+| `compose` | Write a versioned symbolic `score.json` without rendering audio |
+| `render` | Render a saved (or edited) `score.json` into audio and MIDI |
+| `synth` | Audition a single voice kernel or typed signal `Patch` to stereo float WAV |
+| `patch` | `validate` or `inspect` a typed signal graph JSON |
+| `evolve` | Evolve 16-partial additive signal patches via MAP-Elites |
+| `analyze` | Summarize a `score.json` or compute acoustic statistics on a WAV |
+| `bench` | Time in-memory multithreaded rendering across worker counts |
+| `experiment` | Run bounded reproducible baseline experiments (`experiment neural`) |
+| `math` | Frontier mathematical synthesis studies, equation VM, and evolution |
+| `oracle` | Acoustic/score evaluation, equation audits, conditioning survival, rating & curation |
+| `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
+| `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
+| `genres` | Print bundled genre IDs |
+| `instruments` | Print versioned factory presets for all 20 voice kernels |
+
+---
+
+## 3. GENESIS: Composing & Rendering Songs
+
+### `generate`
+
+```sh
+bangerlab generate [OPTIONS] --out <OUT>
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith` |
+| `--seed <SEED>` | `1729` | Deterministic SplitMix64 master seed |
+| `--bars <BARS>` | `16` | Score length (`1..=256` bars) |
+| `--genre <BLEND>` | `cinematic:0.8,hyperpop:0.6` | Weighted genre blend (`id:weight,...`) |
+| `--genre-dir <DIR>` | *(none)* | Directory of custom `<id>.json` genre profiles |
+| `--creativity <0..1>` | `0.65` | Exploration / motif variation weight (`0.0..=1.0`) |
+| `--root <NOTE>` | *(auto)* | Tonic as MIDI number (`36..=69` for Atlas, `0..=127` general) or pitch name (e.g., `D2`, `F#3`, `A3`, `Bb2`) |
+| `--fixed-gate <TICKS>` | *(none)* | Force all pitched note durations to `N` ticks (`960` ticks = 1 quarter). Mutually exclusive with `--gate-quantum` |
+| `--gate-quantum <TICKS>` | *(none)* | Round all pitched note durations to nearest multiple of `N` ticks (`240` = 16th note) |
+| `--rate <HZ>` | `48000` | Sample rate (`8000..=192000`) |
+| `--threads <N>` | `2` | Track render worker threads (`1..=64`) |
+| `--memory-mib <MIB>` | `96` | Preflight engine RAM budget (`4..=1024`) |
+| `--slab <FRAMES>` | `8192` | Processing block size (`128..=65536` frames) |
+| `--no-stems` | `false` | Skip writing per-track `stems/*.wav` (still writes `raw.wav` and `master.wav`) |
+| `--out <DIR>` | *(required)* | Fresh output directory (must not exist yet) |
+
+### Composers (`--composer`)
+
+| Value | Schema | Character & Structure |
+|---|---|---|
+| `phrase` | 1 | Default expressive beam-search composer in `4/4` with varied note gates and pad ties |
+| `phrase-legacy` | 1 | Exact Genesis 0.1.0 replay (reproduces *Glass Meridian* and *Iron Aurora* byte-for-byte) |
+| `slingshot` | 2 | Mixed-meter (`7/8`, `4/4`, `5/4`, `3/4`) accelerating build and peak energy |
+| `nocturne` | 2 | Slower `6/8`, `5/4`, `4/4` harmonic drift with common tones sustained across barlines |
+| `kinetic` | 2 | High-energy mixed-meter form (`7/8` intro, `4/4` drops, `5/4` break, `6/8` coda), risers, crashes, pitch glides, `tone`/`motion` automation, and `+2` semitone key lift |
+| `monolith` | 2 | Lower-register (`D2..C3`) modern electronic arrangement: rest-driven `Cascade` hooks, sidechained 48-partial `SpectralPad`, `WavePacket` impacts, `Reese` sub/unison bass, `PunchKick`, `CrispSnare`, swung microtimed hats, track `drive`, 2-beat pre-drop silence breath, and a 1-bar false drop + key lift |
+
+### `compose` & `render`
+
+Separate symbolic generation from audio rendering to inspect or hand-edit `score.json`:
+
+```sh
+bangerlab compose --composer monolith --root D2 --bars 64 --seed 9001 \
+  --genre industrial:0.45,cinematic:0.35,hyperpop:0.20 --out runs/my-score.json
+
+bangerlab render runs/my-score.json --threads 4 --no-stems --out runs/my-render
+```
+
+`render` accepts `[--fixed-gate <N> | --gate-quantum <N>]`, `--rate`, `--threads`, `--memory-mib`, `--slab`, `--no-stems`, and `--out <DIR>`.
+
+### Bundle Output Layout
+
+Every `generate` or `render` directory contains:
+- `master.wav`: Stereo 32-bit float audio after per-channel soft-knee headroom stage above `0.80` (with 6 s release tail).
+- `raw.wav`: Exact canonical float32 sum of all tracks (plus `reverb` return when any track has `reverb > 0`).
+- `stems/*.wav`: Sample-aligned float32 track stems + `stems/{N+1}-reverb.wav` (unless `--no-stems`).
+- `score.json`: Full versioned score, embedded track instruments, automation, and mixer settings.
+- `score.mid`: Type-1 Standard MIDI File following the conductor tempo/meter changes.
+- `manifest.json`: Final completion marker with SHA/digest metadata, note rounding stats, and render telemetry.
+
+---
+
+## 4. Voices, Patches & Sound Design
+
+### `genres` & `instruments`
+
+```sh
+bangerlab genres       # Lists: ambient, cinematic, hyperpop, industrial, progressive
+bangerlab instruments  # Prints JSON presets for all 20 built-in voice kinds
+```
+
+### Built-In Voice Kernels (`Kind`)
+
+| Category | `kind` | Attack / Release (s) | Default `tone` / `motion` | Synthesis Design |
+|---|---|---|---|---|
+| **Melodic / Pad** | `neural` | 0.018 / 0.39 | 0.57 / 0.60 | FFT-pruned baked tables from a fitted neural waveshape |
+| | `additive` | 0.28 / 0.71 | 0.46 / 0.53 | 12 detuned stereo harmonic resonators |
+| | `waveguide` | 0.003 / 0.58 | 0.50 / 0.27 | Plucked filtered delay-line waveguide with allpass fractional tuning |
+| | `modal` | 0.004 / 0.93 | 0.55 / 0.35 | 6 inharmonic struck modal resonators |
+| | `swell` | 0.18 / 0.34 | 0.60 / 0.67 | Dual-lowpass filtered noise + rising sine sweep + tremolo |
+| | `orbit` | 0.009 / 0.13 | 0.61 / 0.68 | Bandlimited Fourier projection of a 3D closed polygon path |
+| | `formant` | 0.056 / 0.27 | 0.52 / 0.75 | PolyBLEP saw + breath noise into 4 resonant vowel bandpass filters |
+| | `cross_pm` | 0.007 / 0.38 | 0.48 / 0.65 | Feedback cross-phase-modulation FM operator pair |
+| | `cascade` | 0.045 / 0.65 | 0.62 / 0.68 | 16-shell skew-symmetric nonlinear triad energy cascade |
+| | `spectral_pad` | 0.32 / 1.10 | 0.50 / 0.66 | 48-partial additive bank with continuous stretch $\beta$ and 2 moving spectral formants |
+| | `wave_packet` | 0.018 / 0.85 | 0.54 / 0.65 | 16-mode `SpectralCurve` binaural Gaussian wave-packet bursts |
+| **Bass** | `bass` | 0.008 / 0.11 | 0.66 / 0.43 | PolyBLEP saw + resonant body lowpass + fundamental sine |
+| | `reese` | 0.012 / 0.24 | 0.48 / 0.58 | 5-voice stereo detuned polyBLEP unison + mono sub-sine + stereo SVF envelope + saturation |
+| **Percussion** | `kick` | 0.0015 / 0.28 | 0.52 / 0.50 | Clean exponential pitch-sweep sine + transient click |
+| | `punch_kick` | 0.001 / 0.34 | 0.58 / 0.55 | Two-stage pitch-drop saturated sub body + highpassed beater transient |
+| | `snare` | 0.001 / 0.22 | 0.55 / 0.55 | Dual-tone body + bandpassed noise |
+| | `crisp_snare` | 0.001 / 0.28 | 0.60 / 0.55 | Pitch-dropped shell + 3 micro-flammed bursts + soft-clipped stereo wire tail |
+| | `hat` | 0.001 / 0.11 | 0.68 / 0.34 | Highpassed noise + metallic XOR pulse pair |
+| | `crash` | 0.002 / 1.85 | 0.62 / 0.55 | Bandpassed noise + 6 stereo inharmonic partials + shimmer |
+| **Transition** | `riser` | 0.04 / 0.045 | 0.65 / 0.72 | Dual detuned sweeping polyBLEP saws + SVF bandpass whoosh + accelerating tremolo |
+
+### `synth` (Isolated Voice or Patch Audition)
+
+```sh
+bangerlab synth --instrument cascade --note A2 --duration 6 --seed 1729 --out runs/cascade-A2.wav
+bangerlab synth --instrument reese --note D2 --cents -15 --duration 4 --out runs/reese-D2.wav
+bangerlab synth --patch presets/graphs/arc-echo.json --duration 6 --out runs/arc-echo.wav
+```
+
+Options: `--instrument <KIND_OR_JSON>` (conflicts with `--patch`), `--patch <PATH>`, `--note <NOTE>` (default `A3`), `--cents <-1200..=1200>` (default `0`), `--duration <0.02..=600>` (default `3`), `--rate` (default `48000`), `--seed` (default `1729`), `--out <WAV>`.
+
+### `patch validate` & `patch inspect`
+
+```sh
+bangerlab patch validate presets/graphs/arc-echo.json --rate 48000
+bangerlab patch inspect presets/graphs/arc-echo.json --rate 48000
+```
+
+See [docs/GRAPH_SPECIFICATION.md](docs/GRAPH_SPECIFICATION.md) for node domains (`Audio`, `Control`, `Gate`) and explicit causal feedback delay requirements.
+
+---
+
+## 5. FRONTIER: Mathematical Synthesis (`bangerlab math`)
+
+```sh
+bangerlab math demo --seed 1729 --rate 48000 --out runs/frontier-01
+bangerlab math frontier2 --seed 1729 --rate 48000 --out runs/frontier-02
+```
+
+- **`math demo` (`FMS-01`)**: Renders and checks the supercritical Hopf limit cycle, 3D polygon oscillator, unitary fractional DFT, Fibonacci vs. periodic finite chain, 4D contractive rotating network, quadratic difference product, and cubic ADAA control.
+- **`math frontier2` (`FMS-02`)**: Renders and checks `SpectralCascade` (16-shell inviscid RK4 energy conservation + driven vs. `g=0` control), `WavePacketField` (focused vs. dispersed $L^2$ invariance and peak/$L^4$ concentration), and `SpectralCurve` (20-mode quantile spacing at $\Lambda = 12\pi^2 / (\pi^2 + 4\operatorname{arcsinh}^2 1) \approx 9.1266$ vs. linear spacing control).
+- **Equation Register VM**:
+  - `bangerlab math validate <EQ_JSON> [--hz 110] [--rate 48000]`
+  - `bangerlab math evaluate <EQ_JSON>` — runs the fast 2-pitch search scorer.
+  - `bangerlab math render <EQ_JSON> [--hz 110] [--rate 48000] [--duration 6] --out <WAV>`
+  - `bangerlab math evolve [--seed 1729] [--budget 256] [--independent] --out <DIR>` — MAP-Elites equation archive (`--independent` runs the non-ancestry control).
+
+---
+
+## 6. ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)
+
+### `oracle evaluate <PATH>`
+
+Dispatches automatically by file extension:
+- On `.wav`: reports `TechnicalCheck` (`finite`, `zero_clip`, `low_dc`, `non_silent`, `passed`), `AudioStats`, `loudness_proxy_dbfs`, 4-band shares (`sub_share` 20–80 Hz, `low_mid_share` 80–400 Hz, `mid_share` 400–2500 Hz, `high_share` 2500+ Hz), `spectral_flatness`, `spectral_flux_mean`/`std`, and `dynamic_contrast_db` (`p90 - p20` over 100 ms blocks).
+- On `.json` (a `Score`): reports `melodic_stagnation_index`, `motif_recurrence`, `motif_development_score`, `harmonic_diversity_bits`, `pitch_class_entropy_bits`, `interval_entropy_bits`, `rhythmic_density_mean`/`cv`, `ioi_entropy_bits`, `long_range_coherence`, `section_contrast`, `voice_independence`, and `compression_ratio_proxy`.
+
+### `oracle audit-equation <EQ_JSON>`
+
+Evaluates a Frontier `Equation` across 4 held-out registers (`55`, `146.83`, `440`, `1318.5 Hz`) for `0.5 s` at both `48 kHz` and `96 kHz` ($2\times$ oversampled reference), measuring `late_to_early_rms_ratio`, `dc`, `inharmonic_share`, and `alias_excess_db` to catch register-dependent aliasing or DC drift missed by the 2-bin evolution probe.
+
+### `oracle compare-conditioning <SOURCE_WAV> <DOWNSTREAM_WAV>`
+
+Compares an input conditioning WAV against a downstream render (e.g., Treblo output or a counterfactual sibling) over aligned 100 ms frames, reporting:
+- `macro_energy_correlation` (RMS envelope Pearson $r$)
+- `rhythmic_activity_correlation` (spectral flux Pearson $r$)
+- `spectral_arc_correlation` (centroid trajectory Pearson $r$)
+- `band_balance_l1_shift`, `dynamic_contrast_delta_db`, `loudness_delta_db`, `flatness_delta`.
+
+### `oracle rate` & `oracle curate`
+
+Minimal-friction rating vocabulary: `this-rocks`, `ehhh`, `nahhh`, `weird-but-interesting`.
+
+```sh
+# 1. Pick a small diverse batch (works on a Foundry dataset.json or a folder of .wav files)
+bangerlab oracle curate --pool runs/foundry-01/dataset.json --count 4 --out runs/audition.json
+
+# 2. Record a listener rating (atomic update; creates ledger if missing)
+bangerlab oracle rate --ledger runs/preferences.json \
+  --artifact cf-kinetic-timbre-cascade --label this-rocks \
+  --wav runs/foundry-01/audio/cf-kinetic-timbre-cascade.wav \
+  --notes "Rich harmonic evolution on lead"
+
+# 3. Curate next batch using Bayesian Ridge preference + uncertainty + novelty + weird-interest
+bangerlab oracle curate --pool runs/foundry-01/dataset.json \
+  --ledger runs/preferences.json --count 4 --out runs/audition-round2.json
+```
+
+Note that `weird-but-interesting` boosts exploration interest without penalizing aesthetic preference.
+
+---
+
+## 7. FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)
+
+### `foundry generate`
+
+```sh
+bangerlab foundry generate --stage <STAGE> --seed 1729 --rate 48000 --count 12 --render-audio --out runs/foundry-out
+```
+
+Stages (`--stage`):
+- `primitives`: `--count` (`1..=256`) diverse solo instrument notes, `CascadeStudy`, and `WavePacketStudy` examples.
+- `counterfactual`: 3 matched causal families (`cf-kinetic-arrangement` with 5 single-factor interventions `timbre-cascade`, `timbre-formant`, `gate-fixed-240`, `space-dry`, `motif-ablation`; `cf-cascade-physics` across coupling `0, 12, 24`; `cf-wavepacket-focus` focused vs. dispersed at matched $L^2$ energy).
+- `conditioning`: 6 matched 16-bar procedural conditioning curricula (`cond-kinetic-evolving`, `cond-stagnant-loop-control`, `cond-kinetic-cascade-lead`, `cond-phrase-motif`, `cond-nocturne-harmonic`, `cond-slingshot-metric`) with full symbolic stagnation/coherence metrics.
+- `equations`: Runs `frontier::equation::discover` (budget `count.clamp(16, 256)`), runs `oracle::audit_equation` on every elite, and groups splits by evolutionary root ancestor.
+
+All splits (`train` 70%, `val` 15%, `test` 15%) are assigned deterministically by `family_id` so counterfactual siblings and evolutionary lineages never leak across splits.
+
+### `foundry replay`
+
+Recreate exact WAV audio on demand from any compact recipe JSON:
+
+```sh
+bangerlab foundry replay runs/foundry-01/recipes/cf-kinetic-timbre-cascade.json --out runs/replayed.wav
+```
+
+---
+
+## 8. ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)
+
+### `atlas invert-spectrum`
+
+Recovers a compact 4-parameter `(root_hz, cutoff, curvature, tilt)` `SpectralCurve` model from any WAV spectrum by minimizing Log-Spectral Distance (LSD, dB) against a matched 20-mode harmonic-series control:
+
+```sh
+bangerlab atlas invert-spectrum runs/frontier-02/spectral-curve-resonator.wav \
+  --out-wav runs/recon-spectral-curve.wav
+```
+
+### `atlas topology`
+
+Builds the 12-node pitch-class transition graph across pitched tracks of a `score.json`, symmetrizes it into a normalized graph Laplacian $L_{\text{sym}} = I - D^{-1/2} S D^{-1/2}$, and reports sorted eigenvalues, `fiedler_connectivity` ($\lambda_2$), `spectral_gap`, `directed_asymmetry`, `transition_entropy_bits`, and `self_loop_ratio`:
+
+```sh
+bangerlab atlas topology runs/nocturnal-monolith/score.json
+```
+
+---
+
+## 9. Analysis, Benchmarking & Search Utilities
+
+- **`analyze <SOURCE>`**: On `.json` prints score summary (bars, seed, motif, phrases, sections, tracks, harmonic functions); on `.wav` prints peak, RMS, DC, stereo correlation, clip count, spectral centroid/bandwidth, strongest bin, and crest factor.
+- **`bench`**: Times in-memory rendering across comma-separated worker counts (`--threads 1,2,4,6,8 --repeats 5`) into a null sink. Use `scripts/bench-device.sh` on Android/Termux to record CPU placement alongside timings.
+- **`experiment neural`**: Compares the fitted neural waveshape (`Model::fit`) against unfitted/fundamental controls and baked `WaveBank` tables.
+- **`evolve`**: Evolves 16-partial additive signal patches (`--population 32 --generations 24 --hz 110 --out <DIR>`) and exports `bin-a-b.json` + `archive.json`.
+
+---
+
+## 10. Practical Recipes
+
+### A. Modern Non-VGM Electronic Track + FLAC Listening Export
+
+```sh
+target/release/bangerlab generate --composer monolith --root D2 --bars 64 \
+  --seed 9001 --genre industrial:0.45,cinematic:0.35,hyperpop:0.20 \
+  --creativity 0.82 --threads 4 --no-stems --out runs/nocturnal-monolith
+
+# Convert float32 WAV to 24-bit / 48 kHz FLAC on Android shared storage
+ffmpeg -y -i runs/nocturnal-monolith/master.wav -c:a flac -sample_fmt s32 \
+  -bits_per_raw_sample 24 <EXPORT_DIR>/Genesis/Nocturnal-Monolith.flac
+```
+
+### B. Customizing a Genre Profile (`--genre-dir`)
+
+Copy `presets/genres` to a working folder (e.g. `runs/my-genres`), edit values (`bpm` in `40..=240`, scalar priors in `0.0..=1.0` for `darkness`, `density`, `swing`, `tension`, `drive`, `space`, `motif`), and pass `--genre-dir runs/my-genres`.
+
+### C. Editing a `score.json` (`drive`, `reverb`, `glide`, `automation`)
+
+Schema 2 scores support per-track `reverb` (`0..=1`), `drive` (`0..=1`), `automation` (`ControlPoint { tick, target: "tone" | "motion" | "gain", value }`, strictly increasing ticks per target, max 4096 points/track), and per-note `glide_cents` (`-2400..=2400`) + `glide_ms` (`0..=5000`, `0` = full note gate). After editing a score JSON, re-render with `bangerlab render`.
+
+### D. Running a Hybrid Conditioning Comparison (e.g., for Treblo)
+
+```sh
+# 1. Generate matched evolving + stagnant-loop + Cascade-lead conditioning WAVs
+bangerlab foundry generate --stage conditioning --seed 1729 --rate 48000 --render-audio --out runs/cond-batch
+
+# 2. After generating downstream neural outputs conditioned on each WAV, measure survival:
+bangerlab oracle compare-conditioning \
+  runs/cond-batch/audio/cond-kinetic-evolving.wav \
+  path/to/treblo_from_kinetic.wav
+```
+
+---
+
+## 11. Guardrails, Formats & Troubleshooting
+
+- **Target directory/file must not exist**: `generate`, `compose`, `render`, `synth`, `evolve`, `math demo/frontier2/render/evolve`, `foundry generate/replay`, and `oracle curate` intentionally refuse to overwrite existing outputs (`create_new`). Pick a fresh path for each run. (Only `oracle rate --ledger` updates an existing ledger atomically.)
+- **Nyquist guard (`0.45 * rate`)**: Pitched fundamentals at or above `0.45 * sample_rate` are rejected in `synth` and silenced by the renderer; all additive/modal/cascade/spectral-pad/wave-packet partials above `0.45 * rate` are pruned automatically.
+- **Schema 1 vs. Schema 2**: Schema 1 scores forbid non-empty `timing`, non-zero `reverb`, non-zero `drive`, non-empty `automation`, and non-zero `glide_cents`/`glide_ms`.
+- **Memory budget (`--memory-mib`)**: `render` preflights worst-case concurrent voice polyphony (max `128` voices/track including release tails) and delay/reverb buffers before spawning workers. Raise `--memory-mib` if rendering dense scores with many long-release `spectral_pad` or `waveguide` tracks.
+- **Reproducibility**: Same binary, `score.json`, `seed`, and `rate` produce byte-identical `master.wav`, `raw.wav`, stems, and MIDI across `--threads` and `--slab` settings.
