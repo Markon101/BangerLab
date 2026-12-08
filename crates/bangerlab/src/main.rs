@@ -1,5 +1,5 @@
 use bangerlab::{
-    analysis, check_rate,
+    analysis, atlas, check_rate,
     dsp::{Instrument, Kind, Stereo, Voice},
     evolve, export,
     foundry::{self, CurriculumStage, DatasetManifest, GenerativeRecipe},
@@ -131,6 +131,11 @@ enum Command {
     Foundry {
         #[command(subcommand)]
         action: FoundryAction,
+    },
+    /// Comparative musicology, pitch-graph Laplacian topology, and inverse spectral synthesis.
+    Atlas {
+        #[command(subcommand)]
+        action: AtlasAction,
     },
     /// List bundled genre IDs.
     Genres,
@@ -283,6 +288,18 @@ enum FoundryAction {
     },
 }
 
+#[derive(Subcommand)]
+enum AtlasAction {
+    /// Recover compact SpectralCurve parameters from a WAV recording.
+    InvertSpectrum {
+        wav: PathBuf,
+        #[arg(long)]
+        out_wav: Option<PathBuf>,
+    },
+    /// Compute pitch-class graph Laplacian eigenvalues and transition topology on a Score JSON.
+    Topology { score: PathBuf },
+}
+
 #[derive(Args)]
 struct CompositionArgs {
     #[arg(long, default_value_t = 1729)]
@@ -310,6 +327,7 @@ enum Method {
     Slingshot,
     Nocturne,
     Kinetic,
+    Monolith,
 }
 
 #[derive(Args)]
@@ -360,6 +378,7 @@ impl CompositionArgs {
             Method::Slingshot => music::atlas::Atlas::Slingshot.compose(options)?,
             Method::Nocturne => music::atlas::Atlas::Nocturne.compose(options)?,
             Method::Kinetic => music::atlas::Atlas::Kinetic.compose(options)?,
+            Method::Monolith => music::atlas::Atlas::Monolith.compose(options)?,
         };
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
         Ok(score)
@@ -396,7 +415,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 15] = [
+const KINDS: [Kind; 20] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -412,6 +431,11 @@ const KINDS: [Kind; 15] = [
     Kind::Crash,
     Kind::Riser,
     Kind::Cascade,
+    Kind::Reese,
+    Kind::PunchKick,
+    Kind::CrispSnare,
+    Kind::SpectralPad,
+    Kind::WavePacket,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -913,6 +937,15 @@ fn run(cli: Cli) -> Result<()> {
                 let rec: GenerativeRecipe = load_json(&recipe)?;
                 foundry::render_recipe(&rec, &out)?;
                 print_json(&oracle::evaluate_wav(&out)?)
+            }
+        },
+        Command::Atlas { action } => match action {
+            AtlasAction::InvertSpectrum { wav, out_wav } => {
+                print_json(&atlas::invert_spectrum(&wav, out_wav.as_deref())?)
+            }
+            AtlasAction::Topology { score } => {
+                let s: Score = load_json(&score)?;
+                print_json(&atlas::analyze_topology(&s)?)
             }
         },
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),

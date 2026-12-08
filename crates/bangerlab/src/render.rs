@@ -1,7 +1,10 @@
 //! Bounded track rendering and a canonical mix order.
 use crate::{
     check_rate,
-    dsp::{cascade_voice_bytes, pan, smooth, Kind, Reverb, Stereo, Voice},
+    dsp::{
+        cascade_voice_bytes, pan, reese_voice_bytes, smooth, spectral_pad_voice_bytes,
+        wave_packet_voice_bytes, Kind, Reverb, Stereo, Voice,
+    },
     music::{ControlTarget, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
     require,
@@ -142,12 +145,13 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
             let gate = score
                 .frame(note.tick + note.duration, opt.rate)
                 .max(start + 1);
-            let guide = if track.instrument.kind == Kind::Waveguide {
-                (opt.rate as f32 / hz + 2.0) as isize * 4
-            } else if track.instrument.kind == Kind::Cascade {
-                cascade_voice_bytes() as isize
-            } else {
-                0
+            let guide = match track.instrument.kind {
+                Kind::Waveguide => (opt.rate as f32 / hz + 2.0) as isize * 4,
+                Kind::Cascade => cascade_voice_bytes() as isize,
+                Kind::Reese => reese_voice_bytes() as isize,
+                Kind::SpectralPad => spectral_pad_voice_bytes() as isize,
+                Kind::WavePacket => wave_packet_voice_bytes() as isize,
+                _ => 0,
             };
             endpoints.extend([(start, 1, guide), (gate + tail, -1, -guide)]);
         }
@@ -298,10 +302,14 @@ impl<'a> TrackState<'a> {
         let len = self.ring.len();
         let mut kick = self.kick;
         let duck = self.track.duck;
+        let drive = self.track.drive;
         let space = self.track.space;
         let has_gain = !self.gain_lane.is_empty();
         let inv_attack = 1.0 / (self.rate as f32 * 0.005);
         let inv_recovery = 1.0 / (self.rate as f32 * 0.265);
+        let drive_pre = 1.0 + 4.5 * drive;
+        let drive_norm = 1.0 / drive_pre.tanh();
+        let drive_trim = 1.0 - 0.18 * drive;
         for (i, sample) in out.iter_mut().enumerate() {
             let frame = start + i;
             if has_gain {
@@ -319,6 +327,13 @@ impl<'a> TrackState<'a> {
                     let gain = 1.0 - duck * envelope;
                     sample[0] *= gain;
                     sample[1] *= gain;
+                }
+            }
+            if drive > 0.0 {
+                for ch in sample.iter_mut() {
+                    let x = *ch;
+                    let sat = (x * drive_pre + 0.12 * drive * x * x).tanh() * drive_norm;
+                    *ch = (x + drive * (sat - x)) * drive_trim;
                 }
             }
             if len > 0 {
@@ -438,7 +453,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
     let mut kicks: Vec<_> = score
         .tracks
         .iter()
-        .filter(|t| t.instrument.kind == Kind::Kick)
+        .filter(|t| matches!(t.instrument.kind, Kind::Kick | Kind::PunchKick))
         .flat_map(|t| t.notes.iter().map(|n| score.frame(n.tick, opt.rate)))
         .collect();
     kicks.sort_unstable();

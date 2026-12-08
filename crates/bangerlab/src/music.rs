@@ -77,6 +77,8 @@ pub struct Track {
     pub duck: f32,
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub reverb: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub drive: f32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<ControlPoint>,
     pub notes: Vec<Note>,
@@ -312,12 +314,14 @@ impl Score {
                     && track.pan.abs() <= 1.0
                     && unit(track.space)
                     && unit(track.duck)
-                    && unit(track.reverb),
+                    && unit(track.reverb)
+                    && unit(track.drive),
                 "invalid track mixer settings",
             )?;
             require(
-                self.schema == 2 || (track.reverb == 0.0 && track.automation.is_empty()),
-                "schema 1 tracks cannot use reverb or automation",
+                self.schema == 2
+                    || (track.reverb == 0.0 && track.drive == 0.0 && track.automation.is_empty()),
+                "schema 1 tracks cannot use reverb, drive, or automation",
             )?;
             require(
                 track.automation.len() <= 4096,
@@ -827,6 +831,7 @@ fn track(name: &str, kind: Kind, program: u8, gain: f32, pan: f32, space: f32, d
         space,
         duck,
         reverb: 0.0,
+        drive: 0.0,
         automation: Vec::new(),
         notes: Vec::new(),
     }

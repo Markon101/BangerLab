@@ -1,8 +1,13 @@
 use bangerlab::{
+    atlas,
     dsp::{Instrument, Kind, Stereo, Voice},
     export,
     foundry::{self, CurriculumStage, GenerativeRecipe},
-    frontier::equation::{Equation, Expression, Unit},
+    frontier::{
+        self,
+        equation::{Equation, Expression, Unit},
+        primitives::{modular_bootstrap_lambda, SpectralCurve},
+    },
     load_json,
     music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Score},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
@@ -380,4 +385,150 @@ fn foundry_counterfactual_conditioning_zero_leakage_and_replay() {
     } else {
         panic!("expected ScoreArrangement");
     }
+}
+
+#[test]
+fn modern_voices_drive_and_monolith_replay_and_validate() {
+    let rate = 48_000;
+    for kind in [
+        Kind::Reese,
+        Kind::PunchKick,
+        Kind::CrispSnare,
+        Kind::SpectralPad,
+        Kind::WavePacket,
+    ] {
+        let inst = Instrument::preset(kind);
+        let make = || Voice::new(inst, rate, 110.0, 0, 12_000, 112, 5101).with_glide(-300, 90);
+        let tone: Vec<f32> = (0..18_000)
+            .map(|i| 0.3 + 0.5 * (i as f32 / 18_000.0))
+            .collect();
+        let motion: Vec<f32> = (0..18_000)
+            .map(|i| 0.8 - 0.4 * (i as f32 / 18_000.0))
+            .collect();
+
+        let mut full = vec![[0.0; 2]; 18_000];
+        let mut split = vec![[0.0; 2]; 18_000];
+        make().render_controlled(0, &mut full, [0.8; 2], None, Some((&tone, &motion)));
+        let mut v = make();
+        for (i, chunk) in split.chunks_mut(127).enumerate() {
+            let lo = i * 127;
+            let hi = lo + chunk.len();
+            v.render_controlled(
+                lo,
+                chunk,
+                [0.8; 2],
+                None,
+                Some((&tone[lo..hi], &motion[lo..hi])),
+            );
+        }
+        assert_eq!(full, split, "block invariance failed for {kind:?}");
+        assert!(full.iter().flatten().all(|x| x.is_finite()));
+        let rms = (full
+            .iter()
+            .map(|s| f64::from(s[0] * s[0] + s[1] * s[1]))
+            .sum::<f64>()
+            / (2.0 * full.len() as f64))
+            .sqrt();
+        assert!(rms > 0.01, "voice {kind:?} too quiet: {rms}");
+    }
+
+    // Schema 1 rejects drive > 0; Schema 2 accepts drive and alters output vs drive == 0.
+    let mut bad_s1 = PhraseSearch
+        .compose(ComposeOptions {
+            seed: 7,
+            bars: 4,
+            genre: bangerlab::music::blend("cinematic:0.8,hyperpop:0.6", None).unwrap(),
+            creativity: 0.6,
+            root: Some(53),
+        })
+        .unwrap();
+    bad_s1.tracks[0].drive = 0.25;
+    assert!(bad_s1.validate().is_err());
+
+    let mono_a = Atlas::Monolith
+        .compose(ComposeOptions {
+            seed: 9001,
+            bars: 16,
+            genre: bangerlab::music::blend("industrial:0.45,cinematic:0.35,hyperpop:0.20", None)
+                .unwrap(),
+            creativity: 0.82,
+            root: Some(38),
+        })
+        .unwrap();
+    let mono_b = Atlas::Monolith
+        .compose(ComposeOptions {
+            seed: 9001,
+            bars: 16,
+            genre: bangerlab::music::blend("industrial:0.45,cinematic:0.35,hyperpop:0.20", None)
+                .unwrap(),
+            creativity: 0.82,
+            root: Some(38),
+        })
+        .unwrap();
+    assert_eq!(
+        serde_json::to_vec(&mono_a).unwrap(),
+        serde_json::to_vec(&mono_b).unwrap()
+    );
+    let rep = render::process(&mono_a, Options::default(), &mut NullSink).unwrap();
+    assert!(rep.raw_peak.is_finite() && rep.raw_peak > 0.05);
+    let eval = oracle::evaluate_score(&mono_a).unwrap();
+    assert!(eval.melodic_stagnation_index < 0.2);
+}
+
+#[test]
+fn atlas_inverse_spectrum_and_score_topology() {
+    let dir = Scratch::new();
+    let rate = 48_000;
+    let curve = SpectralCurve::new(1.0, modular_bootstrap_lambda(), 0.25, 20).unwrap();
+    let wav_path = dir.0.join("curve.wav");
+    let period = f64::from(rate);
+    frontier::write_sound(&wav_path, rate, 2.0, |start, buf| {
+        for (i, frame) in buf.iter_mut().enumerate() {
+            let t = (start + i) as f64 / period;
+            let hit = t % 1.0;
+            let mut s = 0.0f64;
+            for (m, &r) in curve.ratios.iter().enumerate() {
+                let hz = 146.83 * r;
+                if hz < period * 0.45 {
+                    s += (std::f64::consts::TAU * hz * hit).sin()
+                        * r.powf(-0.9)
+                        * (-hit * (1.8 + 0.1 * m as f64)).exp();
+                }
+            }
+            let v = (s * 0.10) as f32;
+            *frame = [v, v];
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    let recon_wav = dir.0.join("recon.wav");
+    let inv = atlas::invert_spectrum(&wav_path, Some(&recon_wav)).unwrap();
+    assert!(recon_wav.exists());
+    assert!(
+        inv.spectral_curve_lsd_db < inv.harmonic_control_lsd_db,
+        "expected SpectralCurve LSD ({}) < harmonic control ({})",
+        inv.spectral_curve_lsd_db,
+        inv.harmonic_control_lsd_db
+    );
+    assert!((inv.recovered_root_hz - 146.83).abs() < 25.0);
+
+    let score = Atlas::Monolith
+        .compose(ComposeOptions {
+            seed: 9001,
+            bars: 16,
+            genre: bangerlab::music::blend("industrial:0.45,cinematic:0.35,hyperpop:0.20", None)
+                .unwrap(),
+            creativity: 0.82,
+            root: Some(38),
+        })
+        .unwrap();
+    let topo = atlas::analyze_topology(&score).unwrap();
+    assert!(topo.active_pitch_classes >= 4);
+    assert!(topo.eigenvalues[0].abs() < 1e-9);
+    assert!(topo
+        .eigenvalues
+        .iter()
+        .all(|&ev| (0.0..=2.000001).contains(&ev)));
+    assert!(topo.fiedler_connectivity > 0.0);
 }

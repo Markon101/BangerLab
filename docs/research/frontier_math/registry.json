@@ -86,6 +86,11 @@
       "id": "FDY-02",
       "manifest": "docs/experiments/foundry-conditioning-02.json",
       "status": "completed"
+    },
+    {
+      "id": "GEN-07_ATL-01",
+      "manifest": "docs/experiments/atlas-01.json",
+      "status": "completed"
     }
   ]
 }

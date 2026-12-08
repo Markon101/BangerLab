@@ -3,7 +3,9 @@ use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
-use crate::frontier::primitives::{triad_rhs, Polygon, PolygonTable, POLYGON};
+use crate::frontier::primitives::{
+    modular_bootstrap_lambda, triad_rhs, Polygon, PolygonTable, SpectralCurve, POLYGON,
+};
 use rustfft::num_complex::Complex64;
 use std::sync::OnceLock;
 
@@ -27,10 +29,18 @@ pub enum Kind {
     Crash,
     Riser,
     Cascade,
+    Reese,
+    PunchKick,
+    CrispSnare,
+    SpectralPad,
+    WavePacket,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
-        matches!(self, Self::Kick | Self::Snare | Self::Hat | Self::Crash)
+        matches!(
+            self,
+            Self::Kick | Self::Snare | Self::Hat | Self::Crash | Self::PunchKick | Self::CrispSnare
+        )
     }
 }
 
@@ -63,6 +73,11 @@ impl Instrument {
             Kind::Crash => (0.002, 1.85, 0.62, 0.55),
             Kind::Riser => (0.04, 0.045, 0.65, 0.72),
             Kind::Cascade => (0.045, 0.65, 0.62, 0.68),
+            Kind::Reese => (0.012, 0.24, 0.48, 0.58),
+            Kind::PunchKick => (0.001, 0.34, 0.58, 0.55),
+            Kind::CrispSnare => (0.001, 0.28, 0.60, 0.55),
+            Kind::SpectralPad => (0.32, 1.10, 0.50, 0.66),
+            Kind::WavePacket => (0.018, 0.85, 0.54, 0.65),
         };
         Self {
             schema: SCHEMA,
@@ -263,6 +278,212 @@ pub struct Voice {
     formants: [Bandpass; 4],
     orbit: Option<&'static [PolygonTable; 3]>,
     cascade: Option<Box<CascadeState>>,
+    reese: Option<Box<ReeseState>>,
+    spectral_pad: Option<Box<SpectralPadState>>,
+    wave_packet: Option<Box<WavePacketVoiceState>>,
+}
+
+struct ReeseState {
+    phases: [f32; 5],
+    sub_phase: f32,
+    svf_l: [f32; 2],
+    svf_r: [f32; 2],
+}
+
+pub fn reese_voice_bytes() -> usize {
+    std::mem::size_of::<ReeseState>()
+}
+
+impl ReeseState {
+    fn new(seed_phase: f32) -> Self {
+        let mut phases = [0.0; 5];
+        for (i, p) in phases.iter_mut().enumerate() {
+            *p = (seed_phase + i as f32 * 0.213).fract();
+        }
+        Self {
+            phases,
+            sub_phase: seed_phase,
+            svf_l: [0.0; 2],
+            svf_r: [0.0; 2],
+        }
+    }
+
+    fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
+        let [tone, motion] = controls;
+        const DETUNE_CENTS: [f32; 5] = [-18.0, -7.0, 0.0, 7.0, 18.0];
+        const PAN: [f32; 5] = [-0.65, -0.32, 0.0, 0.32, 0.65];
+        let mut sum_l = 0.0f32;
+        let mut sum_r = 0.0f32;
+        for i in 0..5 {
+            let f = hz * 2.0f32.powf(DETUNE_CENTS[i] / 1200.0);
+            let dt = f * inv_rate;
+            let p = self.phases[i];
+            let next = p + dt;
+            self.phases[i] = next - next.floor();
+            let saw = if f < max_hz {
+                2.0 * p - 1.0 - poly_blep(p, dt)
+            } else {
+                0.0
+            };
+            let pan_l = (1.0 - PAN[i]) * 0.5;
+            let pan_r = (1.0 + PAN[i]) * 0.5;
+            sum_l += saw * pan_l * 0.36;
+            sum_r += saw * pan_r * 0.36;
+        }
+        let sub_dt = hz * inv_rate;
+        let sp = self.sub_phase;
+        let sn = sp + sub_dt;
+        self.sub_phase = sn - sn.floor();
+        let sub = wave(sp) * 0.52;
+
+        let cut = (120.0 + 1850.0 * tone + 2800.0 * tone * (-t * 9.0).exp()).min(max_hz * 0.42);
+        let f = (TAU * cut * inv_rate).min(0.85);
+        let q_inv = 0.62 - 0.30 * motion;
+
+        let hp_l = sum_l - self.svf_l[0] - q_inv * self.svf_l[1];
+        self.svf_l[1] += f * hp_l;
+        self.svf_l[0] += f * self.svf_l[1];
+
+        let hp_r = sum_r - self.svf_r[0] - q_inv * self.svf_r[1];
+        self.svf_r[1] += f * hp_r;
+        self.svf_r[0] += f * self.svf_r[1];
+
+        let drive = 1.15 + 1.1 * motion;
+        let l = ((self.svf_l[0] + sub) * drive).tanh() * 0.85;
+        let r = ((self.svf_r[0] + sub) * drive).tanh() * 0.85;
+        [l, r]
+    }
+}
+
+const PAD_PARTIALS: usize = 48;
+
+struct SpectralPadState {
+    phases: [f32; PAD_PARTIALS],
+    detune: [f32; PAD_PARTIALS],
+    amps: [f32; PAD_PARTIALS],
+}
+
+pub fn spectral_pad_voice_bytes() -> usize {
+    std::mem::size_of::<SpectralPadState>()
+}
+
+impl SpectralPadState {
+    fn new(seed_phase: f32) -> Self {
+        let mut phases = [0.0; PAD_PARTIALS];
+        let mut detune = [1.0; PAD_PARTIALS];
+        for i in 0..PAD_PARTIALS {
+            phases[i] = (seed_phase + i as f32 * 0.173).fract();
+            let signed = ((i as f32 * 0.381 + seed_phase * 7.0).fract()) * 2.0 - 1.0;
+            detune[i] = 2.0f32.powf((signed * 4.0) / 1200.0);
+        }
+        Self {
+            phases,
+            detune,
+            amps: [0.0; PAD_PARTIALS],
+        }
+    }
+
+    fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
+        let [tone, motion] = controls;
+        let beta = 1.0 + 0.045 * (motion - 0.5) * wave(t * 0.22);
+        let f1 = 260.0 + 520.0 * tone + 160.0 * motion * wave(t * 0.17);
+        let f2 = 950.0 + 1800.0 * tone + 420.0 * motion * wave(t * 0.11 + 0.25);
+        let mut mix = [0.0f32; 2];
+        for i in 0..PAD_PARTIALS {
+            let n = (i + 1) as f32;
+            let partial_hz = hz * n.powf(beta) * self.detune[i];
+            let p = self.phases[i];
+            let next = p + partial_hz * inv_rate;
+            self.phases[i] = next - next.floor();
+            if partial_hz < max_hz {
+                let d1 = (partial_hz / f1).ln() / 0.55;
+                let d2 = (partial_hz / f2).ln() / 0.65;
+                let w = 0.35 + 0.95 * (-0.5 * d1 * d1).exp() + 0.65 * (-0.5 * d2 * d2).exp();
+                let target = w / n.powf(0.88);
+                self.amps[i] += 0.004 * (target - self.amps[i]);
+                let s = wave(p) * self.amps[i] * 0.22;
+                let side = 0.80 - 0.35 * motion;
+                if i % 2 == 0 {
+                    mix[0] += s;
+                    mix[1] += s * side;
+                } else {
+                    mix[0] += s * side;
+                    mix[1] += s;
+                }
+            }
+        }
+        [mix[0].tanh(), mix[1].tanh()]
+    }
+}
+
+const WP_MODES: usize = 16;
+
+struct WavePacketVoiceState {
+    ratios: [f64; WP_MODES],
+    weights: [f64; WP_MODES],
+    dirs_x: [f64; WP_MODES],
+}
+
+pub fn wave_packet_voice_bytes() -> usize {
+    std::mem::size_of::<WavePacketVoiceState>()
+}
+
+impl WavePacketVoiceState {
+    fn new(tone: f32) -> Self {
+        let cutoff = 2.2 + (modular_bootstrap_lambda() - 2.2) * f64::from(tone);
+        let curve = SpectralCurve::new(1.0, cutoff, 0.25, WP_MODES)
+            .expect("valid spectral curve for wave packet voice");
+        let mut ratios = [1.0; WP_MODES];
+        let mut weights = [0.0; WP_MODES];
+        let mut dirs_x = [0.0; WP_MODES];
+        for i in 0..WP_MODES {
+            ratios[i] = curve.ratios[i];
+            weights[i] = curve.weights[i];
+            dirs_x[i] = (std::f64::consts::TAU * i as f64 / WP_MODES as f64).cos();
+        }
+        Self {
+            ratios,
+            weights,
+            dirs_x,
+        }
+    }
+
+    fn sample(&self, hz: f32, max_hz: f32, motion: f32, t: f32, gated: bool) -> Stereo {
+        let hz_f = f64::from(hz);
+        let max_f = f64::from(max_hz);
+        let t_f = f64::from(t);
+        let step = 0.26 - 0.10 * f64::from(motion);
+        let idx = (t_f / step).floor().max(0.0);
+        if !gated && idx >= 1.0 {
+            return [0.0, 0.0];
+        }
+        let local_t = t_f - idx * step;
+        let focus = 0.035;
+        let spread = (idx * 0.018).min(0.08);
+        let burst_amp = (-0.32 * idx).exp();
+        let sigma = 0.042 + 0.028 * f64::from(motion);
+        let half_sep_over_c = 0.09 / 343.0;
+        let mut l = 0.0f64;
+        let mut r = 0.0f64;
+        for m in 0..WP_MODES {
+            let f_m = hz_f * self.ratios[m];
+            if f_m >= max_f {
+                continue;
+            }
+            let frac = (m as f64 / (WP_MODES - 1) as f64 - 0.5) * 2.0;
+            let center = focus + spread * frac;
+            let tau = self.dirs_x[m] * half_sep_over_c;
+            let dt_l = (local_t - center) + tau;
+            let dt_r = (local_t - center) - tau;
+            let env_l = (-0.5 * (dt_l / sigma).powi(2)).exp();
+            let env_r = (-0.5 * (dt_r / sigma).powi(2)).exp();
+            let phase_off = idx * 0.85 * (m as f64).powi(2);
+            let w = self.weights[m] * 3.4 * burst_amp;
+            l += w * env_l * (std::f64::consts::TAU * f_m * dt_l + phase_off).cos();
+            r += w * env_r * (std::f64::consts::TAU * f_m * dt_r + phase_off).cos();
+        }
+        [l.tanh() as f32, r.tanh() as f32]
+    }
 }
 
 const CASCADE_SHELLS: usize = 16;
@@ -468,6 +689,8 @@ impl Voice {
                 pole(10500.0, sr),
                 0.0,
             ],
+            Kind::PunchKick => [pole(1800.0, sr), 0.0, 0.0],
+            Kind::CrispSnare => [pole(700.0, sr), pole(7500.0, sr), 0.0],
             _ => [0.0; 3],
         };
         let (decay_a, decay_b) = match kind {
@@ -510,6 +733,11 @@ impl Voice {
             },
             orbit: (kind == Kind::Orbit).then(|| orbit_tables(sr, hz)),
             cascade: (kind == Kind::Cascade).then(|| Box::new(CascadeState::new(seed_phase))),
+            reese: (kind == Kind::Reese).then(|| Box::new(ReeseState::new(seed_phase))),
+            spectral_pad: (kind == Kind::SpectralPad)
+                .then(|| Box::new(SpectralPadState::new(seed_phase))),
+            wave_packet: (kind == Kind::WavePacket)
+                .then(|| Box::new(WavePacketVoiceState::new(instrument.tone))),
         }
     }
 
@@ -797,6 +1025,60 @@ impl Voice {
                     t,
                     sample < self.gate,
                 ),
+                Kind::Reese => self.reese.as_mut().expect("prepared reese state").next(
+                    hz,
+                    self.inverse_rate,
+                    self.max_hz,
+                    [tone, motion],
+                    t,
+                ),
+                Kind::PunchKick => {
+                    let f_inst =
+                        45.0 + 260.0 * (-t * 65.0).exp() + (42.0 + 40.0 * tone) * (-t * 14.0).exp();
+                    let p = self.advance(0, f_inst);
+                    let body_env = (-t * (10.5 - 4.0 * motion)).exp();
+                    let body = (wave(p) * body_env * (1.25 + 1.3 * tone)).tanh() * 0.82;
+                    let n = self.rng.signed();
+                    let click_hp = n - self.lowpass(0, n);
+                    let click = click_hp * (-t * 260.0).exp() * (0.30 + 0.25 * tone);
+                    let out = body + click;
+                    [out, out]
+                }
+                Kind::CrispSnare => {
+                    let p0 = self.advance(0, 185.0 + 110.0 * (-t * 48.0).exp());
+                    let p1 = self.advance(1, 318.0);
+                    let shell =
+                        0.48 * wave(p0) * (-t * 32.0).exp() + 0.16 * wave(p1) * (-t * 24.0).exp();
+                    let n = self.rng.signed();
+                    let hp = n - self.lowpass(0, n);
+                    let band = self.lowpass(1, hp);
+                    let flam = (-t * 240.0).exp()
+                        + if t >= 0.009 {
+                            0.72 * (-(t - 0.009) * 240.0).exp()
+                        } else {
+                            0.0
+                        }
+                        + if t >= 0.018 {
+                            0.52 * (-(t - 0.018) * 220.0).exp()
+                        } else {
+                            0.0
+                        };
+                    let tail = (-t * (13.0 - 4.5 * motion)).exp();
+                    let wire = band * (0.45 * flam + 0.58 * tail) * (0.75 + 0.45 * tone);
+                    let l = ((shell + wire + 0.10 * hp * flam) * 1.25).tanh() * 0.84;
+                    let r = ((shell + wire - 0.10 * hp * flam) * 1.25).tanh() * 0.84;
+                    [l, r]
+                }
+                Kind::SpectralPad => self
+                    .spectral_pad
+                    .as_mut()
+                    .expect("prepared spectral pad state")
+                    .next(hz, self.inverse_rate, self.max_hz, [tone, motion], t),
+                Kind::WavePacket => self
+                    .wave_packet
+                    .as_ref()
+                    .expect("prepared wave packet state")
+                    .sample(hz, self.max_hz, motion, t, sample < self.gate),
             };
             let frame = &mut out[rel];
             frame[0] += sound[0] * gain[0] * env;

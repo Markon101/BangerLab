@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod atlas;
 pub mod dsp;
 pub mod evolve;
 pub mod export;

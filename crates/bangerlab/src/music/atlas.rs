@@ -7,6 +7,7 @@ pub enum Atlas {
     Slingshot,
     Nocturne,
     Kinetic,
+    Monolith,
 }
 
 impl Atlas {
@@ -38,6 +39,12 @@ impl Atlas {
                 }
             }
             (Self::Kinetic, Coda) => ([6, 8], 0.94 - 0.26 * u),
+            (Self::Monolith, Intro | Theme) => ([4, 4], 0.96),
+            (Self::Monolith, Build) => ([4, 4], 0.98 + 0.04 * u),
+            (Self::Monolith, Peak) => ([4, 4], 1.04),
+            (Self::Monolith, Break) => ([5, 4], 0.90 - 0.05 * u),
+            (Self::Monolith, Return) => ([4, 4], 1.04),
+            (Self::Monolith, Coda) => ([6, 8], 0.90 - 0.18 * u),
         };
         TimingChange {
             bar,
@@ -68,6 +75,475 @@ fn push_auto(track: &mut Track, tick: u32, target: ControlTarget, value: f32) {
         target,
         value,
     });
+}
+
+fn compose_monolith(o: ComposeOptions) -> Result<Score> {
+    require(
+        (1..=256).contains(&o.bars) && unit(o.creativity),
+        "invalid composition length or creativity",
+    )?;
+    o.genre.validate()?;
+    let mut rng = Rng::new(derive(o.seed, &[0x4d4f_4e4f]));
+    let root = o.root.unwrap_or([38, 41, 43, 45, 48][rng.index(5)]);
+    require(
+        (36..=69).contains(&root),
+        "composer tonic must be MIDI 36..=69",
+    )?;
+    let sections = sections(o.bars);
+    let bpm = o.genre.bpm.clamp(85.0, 145.0);
+
+    let mut tracks = vec![
+        track("lead", Kind::Cascade, 81, 0.56, -0.08, 0.18, 0.48),
+        track("atmosphere", Kind::SpectralPad, 89, 0.40, 0.06, 0.36, 0.72),
+        track("focus", Kind::WavePacket, 99, 0.38, 0.14, 0.28, 0.45),
+        track("vocal", Kind::Formant, 85, 0.42, -0.18, 0.32, 0.50),
+        track("sub", Kind::Reese, 38, 0.66, 0.0, 0.0, 0.62),
+        track("kick", Kind::PunchKick, 0, 0.78, 0.0, 0.0, 0.0),
+        track("snare", Kind::CrispSnare, 0, 0.58, 0.03, 0.10, 0.0),
+        track("hat", Kind::Hat, 0, 0.22, -0.26, 0.12, 0.0),
+        track("crash", Kind::Crash, 0, 0.38, 0.10, 0.24, 0.25),
+        track("riser", Kind::Riser, 95, 0.40, 0.0, 0.24, 0.22),
+    ];
+    let sends = [0.42, 0.56, 0.52, 0.58, 0.0, 0.0, 0.26, 0.14, 0.52, 0.36];
+    let drives = [0.22, 0.08, 0.0, 0.14, 0.34, 0.42, 0.34, 0.12, 0.0, 0.0];
+    for ((t, send), drv) in tracks.iter_mut().zip(sends).zip(drives) {
+        t.reverb = send;
+        t.drive = drv;
+    }
+    tracks[0].instrument.attack_s = 0.065;
+    tracks[0].instrument.release_s = 0.72;
+    tracks[0].instrument.tone = 0.44;
+    tracks[0].instrument.motion = 0.65;
+    tracks[1].instrument.attack_s = 0.36;
+    tracks[1].instrument.release_s = 1.25;
+    tracks[1].instrument.tone = 0.42;
+    tracks[1].instrument.motion = 0.68;
+    tracks[2].instrument.attack_s = 0.02;
+    tracks[2].instrument.release_s = 0.90;
+    tracks[2].instrument.tone = 0.48;
+    tracks[2].instrument.motion = 0.72;
+    tracks[3].instrument.attack_s = 0.09;
+    tracks[3].instrument.release_s = 0.55;
+    tracks[3].instrument.tone = 0.40;
+    tracks[3].instrument.motion = 0.70;
+    tracks[4].instrument.tone = 0.46;
+    tracks[4].instrument.motion = 0.55;
+
+    struct BarInfo {
+        section_idx: usize,
+        bar: u32,
+        tick: u32,
+        length: u32,
+    }
+    let mut bars = Vec::with_capacity(o.bars as usize);
+    let mut timing = Vec::new();
+    let mut phrases = Vec::new();
+    let mut tick = 0u32;
+    for (section_idx, section) in sections.iter().enumerate() {
+        phrases.push(Phrase {
+            start_bar: section.start_bar,
+            bars: section.bars,
+            motif: "monolith".into(),
+            transform: match section.kind {
+                Intro => "ambient_prelude",
+                Theme => "pocket_statement",
+                Build => "filter_swell",
+                Peak => "saturated_drop",
+                Break => "spectral_detour",
+                Return => "false_drop_lift",
+                Coda => "dissolve",
+            }
+            .into(),
+        });
+        for offset in 0..section.bars {
+            let bar = section.start_bar + offset;
+            let clock = Atlas::Monolith.clock(section, bar, bpm);
+            let length = clock.bar_ticks();
+            if timing.last().is_none_or(|prev: &TimingChange| {
+                prev.tempo_us != clock.tempo_us || prev.meter != clock.meter
+            }) {
+                timing.push(clock);
+            }
+            bars.push(BarInfo {
+                section_idx,
+                bar,
+                tick,
+                length,
+            });
+            tick += length;
+        }
+    }
+
+    let motif: [i16; 6] = [
+        0,
+        [2, 3, 5][rng.index(3)],
+        [7, 8, 10][rng.index(3)],
+        [5, 3, 2][rng.index(3)],
+        [10, 7, 12][rng.index(3)],
+        [3, 0, -2][rng.index(3)],
+    ];
+    let chord_choices: [(&str, i16, [i16; 4]); 5] = [
+        ("i", 0, [0, 7, 15, 19]),
+        ("VI", 8, [8, 15, 19, 24]),
+        ("iv", 5, [5, 12, 19, 22]),
+        ("VII", 10, [10, 17, 22, 26]),
+        ("v", 7, [7, 14, 19, 22]),
+    ];
+
+    let mut harmony = Vec::with_capacity(bars.len());
+    let mut last_vocal: Option<u8> = None;
+    let total_ticks = tick;
+
+    let micro_at = |rng: &mut Rng, base: u32, jitter: i32| -> u32 {
+        let j = (rng.index((jitter * 2 + 1) as usize) as i32) - jitter;
+        (i64::from(base) + i64::from(j)).clamp(0, i64::from(total_ticks - 1)) as u32
+    };
+
+    for info in &bars {
+        let section = &sections[info.section_idx];
+        let local = info.bar - section.start_bar;
+        let u = local as f32 / section.bars.saturating_sub(1).max(1) as f32;
+        let false_drop_tease = section.kind == Return && section.bars >= 4 && local == 0;
+        let lifted = section.kind == Return && local >= 2;
+        let transpose = if lifted { 2i16 } else { 0i16 };
+        let pre_drop_breath = section.kind == Build && local + 1 == section.bars;
+        let is_drop = (section.kind == Peak && local == 0)
+            || (section.kind == Return
+                && ((section.bars >= 4 && local == 1) || (section.bars < 4 && local == 0)))
+            || (section.kind == Return && local == 2);
+
+        let degree = match section.kind {
+            Intro | Coda => [0, 1, 0, 2][local as usize % 4],
+            Theme => [0, 2, 1, 3][local as usize % 4],
+            Build => [2, 4, 1, 3][local as usize % 4],
+            Peak => [0, 1, 3, 2][local as usize % 4],
+            Break => [1, 2, 4, 0][local as usize % 4],
+            Return => [0, 3, 1, 2][local as usize % 4],
+        };
+        let (fn_name, bass_off, vo_off) = chord_choices[degree];
+        let bass_root = (i16::from(root) + transpose + bass_off).clamp(28, 72) as u8;
+        let voicing: [u8; 4] =
+            vo_off.map(|off| (i16::from(root) + transpose + 12 + off).clamp(36, 96) as u8);
+
+        harmony.push(Harmony {
+            tick: info.tick,
+            duration: info.length,
+            root: bass_root,
+            function: fn_name.into(),
+            voicing,
+        });
+
+        let bar_start = info.tick;
+        let length = info.length;
+        let sixteenth = PPQ / 4;
+        let eighth = PPQ / 2;
+
+        // Track automation (in strictly monotonic bar-start tick order).
+        let (lead_tone, lead_motion) = match section.kind {
+            Intro | Coda => (0.30, 0.55),
+            Theme => (0.42 + 0.12 * u, 0.62),
+            Build => (0.36 + 0.42 * u, 0.55 + 0.30 * u),
+            Peak | Return => (0.62, 0.78),
+            Break => (0.34, 0.74),
+        };
+        push_auto(&mut tracks[0], bar_start, ControlTarget::Tone, lead_tone);
+        push_auto(
+            &mut tracks[0],
+            bar_start,
+            ControlTarget::Motion,
+            lead_motion,
+        );
+
+        let sub_tone = match section.kind {
+            Intro | Coda => 0.24,
+            Theme => 0.44 + 0.14 * u,
+            Build => 0.32 + 0.54 * u,
+            Peak | Return => 0.68,
+            Break => 0.28,
+        };
+        push_auto(&mut tracks[4], bar_start, ControlTarget::Tone, sub_tone);
+
+        let pad_tone = match section.kind {
+            Intro | Break => 0.36 + 0.20 * u,
+            Build => 0.40 + 0.40 * u,
+            Peak | Return => 0.64,
+            _ => 0.46,
+        };
+        push_auto(&mut tracks[1], bar_start, ControlTarget::Tone, pad_tone);
+
+        // 1. Atmosphere SpectralPad: long held chords across barlines.
+        if local.is_multiple_of(2) || is_drop {
+            let span = if local + 1 < section.bars {
+                length * 2
+            } else {
+                length
+            };
+            let pad_vel = match section.kind {
+                Peak | Return => 86.0,
+                Build => 68.0 + 18.0 * u,
+                _ => 66.0,
+            };
+            for &p in &voicing {
+                put(&mut tracks[1], bar_start, span, p, pad_vel);
+            }
+        }
+
+        // 2. Focus WavePacket: binaural impact on drops, section openings, and sparse break calls.
+        if is_drop || (local == 0 && matches!(section.kind, Intro | Break | Coda)) {
+            put_glide(
+                &mut tracks[2],
+                bar_start,
+                length.min(PPQ * 3),
+                voicing[0],
+                if is_drop { 104.0 } else { 78.0 },
+                0,
+                0,
+            );
+        } else if section.kind == Break && local % 2 == 1 {
+            put(
+                &mut tracks[2],
+                bar_start + PPQ * 2,
+                PPQ * 2,
+                voicing[2],
+                74.0,
+            );
+        }
+
+        // 3. Lead Cascade: breathing hooks with rests & glides (no VGM 8th-note runs).
+        let active_lead = matches!(section.kind, Theme | Peak | Return) && !false_drop_tease;
+        if active_lead && !pre_drop_breath {
+            if local.is_multiple_of(2) {
+                // Call motif: 3 expressive notes, leaving beats 3.5-4+ open to breathe.
+                let slots = [0u32, sixteenth * 6, sixteenth * 10];
+                let durs = [sixteenth * 5, sixteenth * 3, PPQ + eighth];
+                for k in 0..3 {
+                    let step = motif[(k + local as usize / 2) % motif.len()];
+                    let p = (i16::from(root) + transpose + 12 + step).clamp(42, 84) as u8;
+                    let glide = if k == 0 && is_drop {
+                        (-500, 95)
+                    } else if k == 2 {
+                        (-200, 110)
+                    } else {
+                        (0, 0)
+                    };
+                    let t = micro_at(&mut rng, bar_start + slots[k], 10);
+                    put_glide(
+                        &mut tracks[0],
+                        t,
+                        durs[k],
+                        p,
+                        if k == 0 { 108.0 } else { 88.0 - 8.0 * k as f32 },
+                        glide.0,
+                        glide.1,
+                    );
+                }
+            } else if local % 4 == 1 {
+                // Answer phrase in bar 2, leaving bar 4 resting for space.
+                let p1 = (i16::from(root) + transpose + 12 + motif[3]).clamp(42, 84) as u8;
+                let p2 = (i16::from(root) + transpose + 12 + motif[5]).clamp(42, 84) as u8;
+                put_glide(
+                    &mut tracks[0],
+                    micro_at(&mut rng, bar_start + eighth * 3, 12),
+                    PPQ,
+                    p1,
+                    92.0,
+                    200,
+                    90,
+                );
+                put_glide(
+                    &mut tracks[0],
+                    micro_at(&mut rng, bar_start + PPQ * 3, 12),
+                    PPQ,
+                    p2,
+                    78.0,
+                    -200,
+                    110,
+                );
+            }
+        }
+
+        // 4. Vocal Formant: sparse low-mid legato phrases in breaks & second bars.
+        if (section.kind == Break && local.is_multiple_of(2))
+            || (matches!(section.kind, Theme | Peak | Return) && local % 4 == 3 && !pre_drop_breath)
+        {
+            let vp = voicing[1];
+            let glide = last_vocal.map_or(-400, |prev| {
+                ((i16::from(prev) - i16::from(vp)) * 100).clamp(-1200, 1200)
+            });
+            last_vocal = Some(vp);
+            put_glide(
+                &mut tracks[3],
+                bar_start + PPQ,
+                PPQ * 2,
+                vp,
+                92.0,
+                glide,
+                130,
+            );
+        }
+
+        // 5. Sub Reese bass: driving pocket with 808 glides (mute in pre-drop breath & false drop).
+        let bass_active =
+            !matches!(section.kind, Break | Coda) && !pre_drop_breath && !false_drop_tease;
+        if bass_active {
+            if section.kind == Intro {
+                if local.is_multiple_of(2) {
+                    put(
+                        &mut tracks[4],
+                        bar_start,
+                        length * 2.min(section.bars - local),
+                        bass_root,
+                        72.0,
+                    );
+                }
+            } else {
+                let glide = if is_drop { (-700, 85) } else { (0, 0) };
+                put_glide(
+                    &mut tracks[4],
+                    bar_start,
+                    PPQ + eighth,
+                    bass_root,
+                    108.0,
+                    glide.0,
+                    glide.1,
+                );
+                if length >= PPQ * 3 {
+                    put(&mut tracks[4], bar_start + PPQ * 2, PPQ, bass_root, 96.0);
+                }
+                if matches!(section.kind, Peak | Return) && length >= PPQ * 4 {
+                    put_glide(
+                        &mut tracks[4],
+                        bar_start + PPQ * 3 + eighth,
+                        eighth,
+                        bass_root + 12,
+                        88.0,
+                        -500,
+                        60,
+                    );
+                }
+            }
+        }
+
+        // 6. Drums: PunchKick, CrispSnare, swung microtimed Hat, Crash, Riser.
+        let full_drums =
+            matches!(section.kind, Theme | Peak | Return) && !false_drop_tease && !pre_drop_breath;
+        if is_drop {
+            put(&mut tracks[8], bar_start, length, 49, 106.0);
+        }
+        if section.kind == Build && local + 1 == section.bars {
+            // Riser spans build climax into the drop; mute drums on last half bar for breath.
+            let r_start = bar_start.saturating_sub(length);
+            if local == 0 {
+                put(&mut tracks[9], bar_start, length / 2, root + 24, 96.0);
+            } else {
+                put(
+                    &mut tracks[9],
+                    r_start,
+                    length + length / 2,
+                    root + 24,
+                    104.0,
+                );
+            }
+        }
+        if false_drop_tease {
+            // 1-bar delayed impact tease: sparse kick + snare fill at the end of bar 0.
+            put(&mut tracks[5], bar_start, eighth, 36, 98.0);
+            put(&mut tracks[6], bar_start + PPQ * 3, eighth, 38, 94.0);
+        }
+        if full_drums {
+            // Four-on-the-floor / syncopated electronic kick pocket.
+            let kicks = [0u32, PPQ, PPQ * 2 + eighth, PPQ * 3];
+            for (ki, &ko) in kicks.iter().enumerate() {
+                if ko < length
+                    && (matches!(section.kind, Peak | Return) || ki != 2 || local % 2 == 1)
+                {
+                    put(
+                        &mut tracks[5],
+                        bar_start + ko,
+                        eighth,
+                        36,
+                        if ki == 0 { 120.0 } else { 104.0 },
+                    );
+                }
+            }
+            // Backbeat CrispSnare on beats 2 & 4 + quiet ghost snare.
+            for &so in &[PPQ, PPQ * 3] {
+                if so < length {
+                    put(
+                        &mut tracks[6],
+                        micro_at(&mut rng, bar_start + so, 8),
+                        eighth,
+                        38,
+                        110.0,
+                    );
+                }
+            }
+            if local % 2 == 1 && length >= PPQ * 4 {
+                put(
+                    &mut tracks[6],
+                    micro_at(&mut rng, bar_start + PPQ * 2 + sixteenth * 3, 10),
+                    sixteenth,
+                    38,
+                    54.0,
+                );
+            }
+            // Swung 16th-note Hat pocket with velocity contour and ±12 tick microtiming.
+            let steps = length / sixteenth;
+            for step in 0..steps {
+                if step % 2 == 0 && rng.unit() < 0.22 {
+                    continue;
+                }
+                let swing = if step % 2 == 1 { sixteenth / 5 } else { 0 };
+                let t = micro_at(&mut rng, bar_start + step * sixteenth + swing, 12);
+                let vel = match step % 4 {
+                    2 => 88.0,
+                    0 => 46.0,
+                    _ => 62.0,
+                };
+                put(&mut tracks[7], t, sixteenth / 2, 42, vel);
+            }
+        } else if section.kind == Build && !pre_drop_breath {
+            let count = if local + 2 >= section.bars { 8 } else { 4 };
+            let step = length / count;
+            for i in 0..count {
+                put(
+                    &mut tracks[6],
+                    bar_start + i * step,
+                    step / 2,
+                    38,
+                    70.0 + 38.0 * (i as f32 / count as f32),
+                );
+            }
+        }
+    }
+
+    for t in &mut tracks {
+        t.notes.sort_by_key(|n| n.tick);
+        for n in &mut t.notes {
+            n.duration = n.duration.min(total_ticks - n.tick).max(1);
+        }
+        t.automation.sort_by_key(|p| p.tick);
+    }
+
+    let opening = timing.remove(0);
+    let score = Score {
+        schema: 2,
+        seed: o.seed,
+        bars: o.bars,
+        tempo_us: opening.tempo_us,
+        meter: opening.meter,
+        timing,
+        genre: o.genre,
+        creativity: o.creativity,
+        root_midi: root,
+        motif: motif.to_vec(),
+        sections,
+        phrases,
+        harmony,
+        tracks,
+    };
+    score.validate()?;
+    Ok(score)
 }
 
 fn compose_kinetic(o: ComposeOptions) -> Result<Score> {
@@ -637,6 +1113,9 @@ impl Composer for Atlas {
         if *self == Self::Kinetic {
             return compose_kinetic(o);
         }
+        if *self == Self::Monolith {
+            return compose_monolith(o);
+        }
         require(
             (1..=256).contains(&o.bars) && unit(o.creativity),
             "invalid composition length or creativity",
@@ -782,7 +1261,7 @@ impl Composer for Atlas {
                     phrase_note(0, 0, length * 3 / 4, root + 12, 91.0);
                     phrase_note(3, eighth, length / 2, root + 24, 68.0);
                 } else if sparse || !fast {
-                    if local % 2 == 0 || crest {
+                    if local.is_multiple_of(2) || crest {
                         let n = motif[(local / 2) as usize % 5];
                         let span = if sparse && local + 1 < section.bars {
                             length + length / 3
@@ -793,7 +1272,7 @@ impl Composer for Atlas {
                     } else {
                         phrase_note(1, length / 2, length / 2, voicing[3] + 12, 78.0);
                     }
-                    if !sparse && local % 2 == 0 {
+                    if !sparse && local.is_multiple_of(2) {
                         for (j, &pitch) in voicing.iter().enumerate() {
                             phrase_note(8, j as u32 * length / 5, length / 4, pitch + 12, 73.0);
                         }
