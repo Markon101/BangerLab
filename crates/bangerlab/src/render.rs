@@ -2,8 +2,9 @@
 use crate::{
     check_rate,
     dsp::{
-        cascade_voice_bytes, pan, reese_voice_bytes, smooth, spectral_pad_voice_bytes,
-        wave_packet_voice_bytes, Kind, Reverb, Stereo, Voice,
+        analog_brass_voice_bytes, cascade_voice_bytes, pan, pulse_bass_voice_bytes,
+        reese_voice_bytes, smooth, spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf,
+        Chorus, HallReverb, Kind, MasterGlue, PingPongDelay, Reverb, Stereo, TrackHpf, Voice,
     },
     music::{ControlTarget, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
@@ -76,6 +77,10 @@ struct TrackState<'a> {
     gain_lane: Vec<(usize, f32)>,
     tone_buf: Vec<f32>,
     motion_buf: Vec<f32>,
+    hpf: Option<TrackHpf>,
+    chorus: Option<Chorus>,
+    delay_fx: Option<PingPongDelay>,
+    air_shelf: Option<AirShelf>,
 }
 
 fn delays(score: &Score, rate: u32) -> (usize, usize) {
@@ -117,7 +122,12 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
         bytes += 1024 * 1024;
     }
     if score.tracks.iter().any(|track| track.reverb > 0.0) {
-        bytes += Reverb::new(opt.rate).memory_bytes() + 2 * opt.slab * size_of::<Stereo>() + 65_536;
+        let rev_bytes = if score.master_glue {
+            HallReverb::new(opt.rate).memory_bytes()
+        } else {
+            Reverb::new(opt.rate).memory_bytes()
+        };
+        bytes += rev_bytes + 2 * opt.slab * size_of::<Stereo>() + 65_536;
     }
     bytes += 2 * 1024 * 1024 + score.tracks.len() * 65_536;
     for track in &score.tracks {
@@ -132,6 +142,12 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
         }
         if track.space > 0.0 {
             bytes += tap * size_of::<Stereo>();
+        }
+        if track.chorus > 0.0 {
+            bytes += Chorus::new(opt.rate, track.chorus).memory_bytes();
+        }
+        if track.delay > 0.0 {
+            bytes += PingPongDelay::new(opt.rate, score.tempo_us, track.delay).memory_bytes();
         }
         // Half-open voice intervals. Ends sort before starts at equal frame positions.
         let mut endpoints = Vec::with_capacity(track.notes.len() * 2);
@@ -151,6 +167,8 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
                 Kind::Reese => reese_voice_bytes() as isize,
                 Kind::SpectralPad => spectral_pad_voice_bytes() as isize,
                 Kind::WavePacket => wave_packet_voice_bytes() as isize,
+                Kind::AnalogBrass => analog_brass_voice_bytes() as isize,
+                Kind::PulseBass => pulse_bass_voice_bytes() as isize,
                 _ => 0,
             };
             endpoints.extend([(start, 1, guide), (gate + tail, -1, -guide)]);
@@ -251,6 +269,11 @@ impl<'a> TrackState<'a> {
             gain_lane,
             tone_buf: Vec::new(),
             motion_buf: Vec::new(),
+            hpf: (track.hpf_hz > 0.0).then(|| TrackHpf::new(track.hpf_hz, rate)),
+            chorus: (track.chorus > 0.0).then(|| Chorus::new(rate, track.chorus)),
+            delay_fx: (track.delay > 0.0)
+                .then(|| PingPongDelay::new(rate, score.tempo_us, track.delay)),
+            air_shelf: (track.air > 0.0).then(|| AirShelf::new(rate, track.air)),
         }
     }
 
@@ -329,12 +352,24 @@ impl<'a> TrackState<'a> {
                     sample[1] *= gain;
                 }
             }
+            if let Some(hpf) = &mut self.hpf {
+                hpf.process(sample);
+            }
             if drive > 0.0 {
                 for ch in sample.iter_mut() {
                     let x = *ch;
                     let sat = (x * drive_pre + 0.12 * drive * x * x).tanh() * drive_norm;
                     *ch = (x + drive * (sat - x)) * drive_trim;
                 }
+            }
+            if let Some(chorus) = &mut self.chorus {
+                chorus.process(sample);
+            }
+            if let Some(delay_fx) = &mut self.delay_fx {
+                delay_fx.process(sample);
+            }
+            if let Some(air_shelf) = &mut self.air_shelf {
+                air_shelf.process(sample);
             }
             if len > 0 {
                 let first = if self.cursor >= self.tap {
@@ -364,14 +399,29 @@ pub trait Sink {
     fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> Result<()>;
 }
 
+enum BusReverb {
+    Standard(Reverb),
+    Hall(HallReverb),
+}
+
+impl BusReverb {
+    fn process(&mut self, input: &[Stereo], out: &mut [Stereo]) {
+        match self {
+            Self::Standard(r) => r.process(input, out),
+            Self::Hall(r) => r.process(input, out),
+        }
+    }
+}
+
 struct Mixer<'a, S> {
     sink: &'a mut S,
     raw: Vec<Stereo>,
     master: Vec<Stereo>,
     reverb_sends: Vec<f32>,
-    reverb: Option<Reverb>,
+    reverb: Option<BusReverb>,
     reverb_send: Vec<Stereo>,
     reverb_out: Vec<Stereo>,
+    master_glue: Option<MasterGlue>,
     raw_peak: f32,
     master_peak: f32,
     frames: usize,
@@ -431,12 +481,28 @@ impl<S: Sink> Mixer<'_, S> {
         Ok(())
     }
 
-    fn write(&mut self, len: usize) -> Result<()> {
-        for (raw, master) in self.raw[..len].iter().zip(&mut self.master) {
+    fn write(&mut self, start: usize, len: usize) -> Result<()> {
+        for (i, (raw, master)) in self.raw[..len].iter().zip(&mut self.master).enumerate() {
+            let glued = match &mut self.master_glue {
+                Some(glue) => {
+                    let mut glued = glue.process(*raw);
+                    let left = self.frames - (start + i) - 1;
+                    if left < self.fade {
+                        let gain = left as f32 / self.fade as f32;
+                        glued[0] *= gain;
+                        glued[1] *= gain;
+                    }
+                    glued
+                }
+                None => *raw,
+            };
             for ch in 0..2 {
-                require(raw[ch].is_finite(), "nonfinite mix sample")?;
+                require(
+                    raw[ch].is_finite() && glued[ch].is_finite(),
+                    "nonfinite mix sample",
+                )?;
                 self.raw_peak = self.raw_peak.max(raw[ch].abs());
-                master[ch] = master_sample(raw[ch]);
+                master[ch] = master_sample(glued[ch]);
                 self.master_peak = self.master_peak.max(master[ch].abs());
             }
         }
@@ -453,7 +519,12 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
     let mut kicks: Vec<_> = score
         .tracks
         .iter()
-        .filter(|t| matches!(t.instrument.kind, Kind::Kick | Kind::PunchKick))
+        .filter(|t| {
+            matches!(
+                t.instrument.kind,
+                Kind::Kick | Kind::PunchKick | Kind::SubBoom
+            )
+        })
         .flat_map(|t| t.notes.iter().map(|n| score.frame(n.tick, opt.rate)))
         .collect();
     kicks.sort_unstable();
@@ -475,7 +546,13 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         raw: vec![[0.0; 2]; opt.slab],
         master: vec![[0.0; 2]; opt.slab],
         reverb_sends: score.tracks.iter().map(|t| t.reverb).collect(),
-        reverb: has_reverb.then(|| Reverb::new(opt.rate)),
+        reverb: has_reverb.then(|| {
+            if score.master_glue {
+                BusReverb::Hall(HallReverb::new(opt.rate))
+            } else {
+                BusReverb::Standard(Reverb::new(opt.rate))
+            }
+        }),
         reverb_send: if has_reverb {
             vec![[0.0; 2]; opt.slab]
         } else {
@@ -486,6 +563,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         } else {
             Vec::new()
         },
+        master_glue: score.master_glue.then(|| MasterGlue::new(opt.rate)),
         raw_peak: 0.0,
         master_peak: 0.0,
         frames,
@@ -503,7 +581,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
                 mixer.add(idx, start, &mut stem[..len])?;
             }
             mixer.finish_reverb(count, start, len)?;
-            mixer.write(len)?;
+            mixer.write(start, len)?;
         }
     } else {
         thread::scope(|scope| -> Result<()> {
@@ -545,7 +623,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
                     recycle.send(rows)?;
                 }
                 mixer.finish_reverb(count, start, len)?;
-                mixer.write(len)?;
+                mixer.write(start, len)?;
             }
             Ok(())
         })?;

@@ -1,5 +1,6 @@
 use bangerlab::{
     analysis, atlas, check_rate,
+    composer_evo::{self, ComposerGenotype, GroundingMode},
     dsp::{Instrument, Kind, Stereo, Voice},
     evolve, export,
     foundry::{self, CurriculumStage, DatasetManifest, GenerativeRecipe},
@@ -136,6 +137,11 @@ enum Command {
     Atlas {
         #[command(subcommand)]
         action: AtlasAction,
+    },
+    /// Emergent evolutionary composition genotypes, structural search, and rendering.
+    Genome {
+        #[command(subcommand)]
+        action: GenomeAction,
     },
     /// List bundled genre IDs.
     Genres,
@@ -300,6 +306,72 @@ enum AtlasAction {
     Topology { score: PathBuf },
 }
 
+#[derive(Subcommand)]
+enum GenomeAction {
+    /// Export the founding compositional genotypes extracted from established composers.
+    Founders {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Execute a serialized ComposerGenotype JSON into a symbolic Score JSON.
+    Compose {
+        genotype: PathBuf,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 16)]
+        bars: u32,
+        #[arg(long, default_value = "cinematic:0.8,hyperpop:0.6")]
+        genre: String,
+        #[arg(long)]
+        genre_dir: Option<PathBuf>,
+        #[arg(long, default_value_t = 0.65)]
+        creativity: f32,
+        #[arg(long)]
+        root: Option<String>,
+        #[command(flatten)]
+        gates: GateArgs,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Compose and render a full audio/MIDI bundle from a serialized ComposerGenotype JSON.
+    Render {
+        genotype: PathBuf,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 16)]
+        bars: u32,
+        #[arg(long, default_value = "cinematic:0.8,hyperpop:0.6")]
+        genre: String,
+        #[arg(long)]
+        genre_dir: Option<PathBuf>,
+        #[arg(long, default_value_t = 0.65)]
+        creativity: f32,
+        #[arg(long)]
+        root: Option<String>,
+        #[command(flatten)]
+        gates: GateArgs,
+        #[command(flatten)]
+        render: RenderArgs,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        no_stems: bool,
+    },
+    /// Run bounded multi-objective structural evolution over compositional genotypes.
+    Evolve {
+        #[arg(long, value_enum, default_value_t = GroundingMode::Adaptive)]
+        mode: GroundingMode,
+        #[arg(long, default_value_t = 4)]
+        generations: usize,
+        #[arg(long, default_value_t = 12)]
+        population: usize,
+        #[arg(long, default_value_t = 202612)]
+        seed: u64,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
 #[derive(Args)]
 struct CompositionArgs {
     #[arg(long, default_value_t = 1729)]
@@ -328,6 +400,8 @@ enum Method {
     Nocturne,
     Kinetic,
     Monolith,
+    Afterhours,
+    Colossus,
 }
 
 #[derive(Args)]
@@ -379,6 +453,8 @@ impl CompositionArgs {
             Method::Nocturne => music::atlas::Atlas::Nocturne.compose(options)?,
             Method::Kinetic => music::atlas::Atlas::Kinetic.compose(options)?,
             Method::Monolith => music::atlas::Atlas::Monolith.compose(options)?,
+            Method::Afterhours => music::atlas::Atlas::Afterhours.compose(options)?,
+            Method::Colossus => music::atlas::Atlas::Colossus.compose(options)?,
         };
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
         Ok(score)
@@ -415,7 +491,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 20] = [
+const KINDS: [Kind; 25] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -436,6 +512,11 @@ const KINDS: [Kind; 20] = [
     Kind::CrispSnare,
     Kind::SpectralPad,
     Kind::WavePacket,
+    Kind::AnalogBrass,
+    Kind::PulseBass,
+    Kind::GatedSnare,
+    Kind::AirChoir,
+    Kind::SubBoom,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -947,6 +1028,84 @@ fn run(cli: Cli) -> Result<()> {
                 let s: Score = load_json(&score)?;
                 print_json(&atlas::analyze_topology(&s)?)
             }
+        },
+        Command::Genome { action } => match action {
+            GenomeAction::Founders { out } => {
+                std::fs::create_dir_all(&out)?;
+                let founders = composer_evo::founding_population();
+                let mut files = Vec::new();
+                for f in &founders {
+                    let p = out.join(format!("{}.genotype.json", f.id));
+                    save_json(&p, f)?;
+                    files.push(p.display().to_string());
+                }
+                print_json(&serde_json::json!({
+                    "schema": SCHEMA,
+                    "count": founders.len(),
+                    "files": files,
+                }))
+            }
+            GenomeAction::Compose {
+                genotype,
+                seed,
+                bars,
+                genre,
+                genre_dir,
+                creativity,
+                root,
+                gates,
+                out,
+            } => {
+                let g: ComposerGenotype = load_json(&genotype)?;
+                let mut score = g.compose(ComposeOptions {
+                    seed,
+                    bars,
+                    genre: music::blend(&genre, genre_dir.as_deref())?,
+                    creativity,
+                    root: root.as_deref().map(parse_note).transpose()?,
+                })?;
+                score.set_gates(gates.fixed_gate, gates.gate_quantum)?;
+                save_json(&out, &score)?;
+                print_json(&oracle::evaluate_score(&score)?)
+            }
+            GenomeAction::Render {
+                genotype,
+                seed,
+                bars,
+                genre,
+                genre_dir,
+                creativity,
+                root,
+                gates,
+                render,
+                out,
+                no_stems,
+            } => {
+                let g: ComposerGenotype = load_json(&genotype)?;
+                let mut score = g.compose(ComposeOptions {
+                    seed,
+                    bars,
+                    genre: music::blend(&genre, genre_dir.as_deref())?,
+                    creativity,
+                    root: root.as_deref().map(parse_note).transpose()?,
+                })?;
+                score.set_gates(gates.fixed_gate, gates.gate_quantum)?;
+                let report = export::bundle(&out, &score, render.into(), !no_stems)?;
+                print_json(&report)
+            }
+            GenomeAction::Evolve {
+                mode,
+                generations,
+                population,
+                seed,
+                out,
+            } => print_json(&composer_evo::evolve_composers(
+                &out,
+                mode,
+                generations,
+                population,
+                seed,
+            )?),
         },
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
         Command::Instruments => print_json(&KINDS.map(Instrument::preset)),

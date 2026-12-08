@@ -34,12 +34,24 @@ pub enum Kind {
     CrispSnare,
     SpectralPad,
     WavePacket,
+    AnalogBrass,
+    PulseBass,
+    GatedSnare,
+    AirChoir,
+    SubBoom,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
         matches!(
             self,
-            Self::Kick | Self::Snare | Self::Hat | Self::Crash | Self::PunchKick | Self::CrispSnare
+            Self::Kick
+                | Self::Snare
+                | Self::Hat
+                | Self::Crash
+                | Self::PunchKick
+                | Self::CrispSnare
+                | Self::GatedSnare
+                | Self::SubBoom
         )
     }
 }
@@ -78,6 +90,11 @@ impl Instrument {
             Kind::CrispSnare => (0.001, 0.28, 0.60, 0.55),
             Kind::SpectralPad => (0.32, 1.10, 0.50, 0.66),
             Kind::WavePacket => (0.018, 0.85, 0.54, 0.65),
+            Kind::AnalogBrass => (0.038, 0.48, 0.56, 0.62),
+            Kind::PulseBass => (0.002, 0.12, 0.54, 0.52),
+            Kind::GatedSnare => (0.001, 0.34, 0.62, 0.58),
+            Kind::AirChoir => (0.11, 0.72, 0.54, 0.68),
+            Kind::SubBoom => (0.002, 1.85, 0.46, 0.58),
         };
         Self {
             schema: SCHEMA,
@@ -281,6 +298,8 @@ pub struct Voice {
     reese: Option<Box<ReeseState>>,
     spectral_pad: Option<Box<SpectralPadState>>,
     wave_packet: Option<Box<WavePacketVoiceState>>,
+    analog_brass: Option<Box<AnalogBrassState>>,
+    pulse_bass: Option<Box<PulseBassState>>,
 }
 
 struct ReeseState {
@@ -426,6 +445,182 @@ struct WavePacketVoiceState {
 
 pub fn wave_packet_voice_bytes() -> usize {
     std::mem::size_of::<WavePacketVoiceState>()
+}
+
+struct AnalogBrassState {
+    phases: [f32; 6],
+    sub_phase: f32,
+    svf_l: [f32; 2],
+    svf_r: [f32; 2],
+    seed_phase: f32,
+}
+
+pub fn analog_brass_voice_bytes() -> usize {
+    std::mem::size_of::<AnalogBrassState>()
+}
+
+impl AnalogBrassState {
+    fn new(seed_phase: f32) -> Self {
+        let mut phases = [0.0; 6];
+        for (i, p) in phases.iter_mut().enumerate() {
+            *p = (seed_phase + i as f32 * 0.1618).fract();
+        }
+        Self {
+            phases,
+            sub_phase: (seed_phase + 0.5).fract(),
+            svf_l: [0.0; 2],
+            svf_r: [0.0; 2],
+            seed_phase,
+        }
+    }
+
+    fn next(
+        &mut self,
+        hz: f32,
+        inv_rate: f32,
+        max_hz: f32,
+        controls: [f32; 2],
+        t: f32,
+        amp: f32,
+    ) -> Stereo {
+        let [tone, motion] = controls;
+        const DETUNE_CENTS: [f32; 6] = [-19.0, -9.0, -3.0, 3.0, 9.0, 19.0];
+        const PAN: [f32; 6] = [-0.68, -0.35, -0.10, 0.10, 0.35, 0.68];
+        let drift = 1.0 + 0.0014 * wave(t * 0.37 + self.seed_phase);
+        let mut sum_l = 0.0f32;
+        let mut sum_r = 0.0f32;
+        for i in 0..6 {
+            let f = hz * drift * 2.0f32.powf(DETUNE_CENTS[i] / 1200.0);
+            let dt = f * inv_rate;
+            let p = self.phases[i];
+            let next = p + dt;
+            self.phases[i] = next - next.floor();
+            let saw = if f < max_hz {
+                2.0 * p - 1.0 - poly_blep(p, dt)
+            } else {
+                0.0
+            };
+            let pan_l = (1.0 - PAN[i]) * 0.5;
+            let pan_r = (1.0 + PAN[i]) * 0.5;
+            sum_l += saw * pan_l * 0.28;
+            sum_r += saw * pan_r * 0.28;
+        }
+        // Subtle PWM square sub one octave below for brass weight.
+        let sub_f = hz * 0.5 * drift;
+        let sub_dt = sub_f * inv_rate;
+        let sp = self.sub_phase;
+        let sn = sp + sub_dt;
+        self.sub_phase = sn - sn.floor();
+        let pw = 0.5 + 0.16 * wave(t * 0.45 + self.seed_phase);
+        let sub = if sub_f < max_hz {
+            let sq = if sp < pw { 1.0 } else { -1.0 };
+            (sq + poly_blep(sp, sub_dt) - poly_blep((sp - pw).rem_euclid(1.0), sub_dt)) * 0.22
+        } else {
+            0.0
+        };
+        sum_l += sub;
+        sum_r += sub;
+
+        let env_sweep = (-t * (4.2 - 1.6 * motion)).exp();
+        let cut = (180.0 + 1650.0 * tone + (1800.0 + 2200.0 * tone) * amp.max(0.25) * env_sweep)
+            .min(max_hz * 0.42);
+        let f = (TAU * cut * inv_rate).min(0.85);
+        let q_inv = 0.72 - 0.32 * motion;
+
+        let hp_l = sum_l - self.svf_l[0] - q_inv * self.svf_l[1];
+        self.svf_l[1] += f * hp_l;
+        self.svf_l[0] += f * self.svf_l[1];
+
+        let hp_r = sum_r - self.svf_r[0] - q_inv * self.svf_r[1];
+        self.svf_r[1] += f * hp_r;
+        self.svf_r[0] += f * self.svf_r[1];
+
+        let warmth = 1.25 + 0.35 * motion;
+        [
+            (self.svf_l[0] * warmth).tanh() * 0.80,
+            (self.svf_r[0] * warmth).tanh() * 0.80,
+        ]
+    }
+}
+
+struct PulseBassState {
+    phases: [f32; 3],
+    svf_l: [f32; 2],
+    svf_r: [f32; 2],
+    dc_l: f32,
+    dc_r: f32,
+}
+
+pub fn pulse_bass_voice_bytes() -> usize {
+    std::mem::size_of::<PulseBassState>()
+}
+
+impl PulseBassState {
+    fn new(seed_phase: f32) -> Self {
+        Self {
+            phases: [
+                seed_phase,
+                (seed_phase + 0.13).fract(),
+                (seed_phase + 0.29).fract(),
+            ],
+            svf_l: [0.0; 2],
+            svf_r: [0.0; 2],
+            dc_l: 0.0,
+            dc_r: 0.0,
+        }
+    }
+
+    fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
+        let [tone, motion] = controls;
+        let sub_dt = hz * inv_rate;
+        let p0 = self.phases[0];
+        let n0 = p0 + sub_dt;
+        self.phases[0] = n0 - n0.floor();
+        let sub = wave(p0) * 0.56;
+
+        let mut osc_l = 0.0f32;
+        let mut osc_r = 0.0f32;
+        for (idx, cents) in [-3.5f32, 3.5].into_iter().enumerate() {
+            let f = hz * 2.0f32.powf(cents / 1200.0);
+            let dt = f * inv_rate;
+            let p = self.phases[idx + 1];
+            let next = p + dt;
+            self.phases[idx + 1] = next - next.floor();
+            let saw = if f < max_hz {
+                2.0 * p - 1.0 - poly_blep(p, dt)
+            } else {
+                0.0
+            };
+            if idx == 0 {
+                osc_l += saw * 0.54;
+                osc_r += saw * 0.42;
+            } else {
+                osc_l += saw * 0.42;
+                osc_r += saw * 0.54;
+            }
+        }
+        let cut =
+            (95.0 + 950.0 * tone + (2600.0 + 1800.0 * tone) * (-t * (16.0 - 6.0 * motion)).exp())
+                .min(max_hz * 0.42);
+        let f = (TAU * cut * inv_rate).min(0.85);
+        let q_inv = 0.66 - 0.24 * motion;
+
+        let hp_l = osc_l - self.svf_l[0] - q_inv * self.svf_l[1];
+        self.svf_l[1] += f * hp_l;
+        self.svf_l[0] += f * self.svf_l[1];
+
+        let hp_r = osc_r - self.svf_r[0] - q_inv * self.svf_r[1];
+        self.svf_r[1] += f * hp_r;
+        self.svf_r[0] += f * self.svf_r[1];
+
+        let sat = 1.25 + 0.75 * tone;
+        let out_l = ((self.svf_l[0] + sub) * sat).tanh() * 0.84;
+        let out_r = ((self.svf_r[0] + sub) * sat).tanh() * 0.84;
+        let dc_c = (TAU * 12.0 * inv_rate).min(0.25);
+        self.dc_l = flush(self.dc_l + dc_c * (out_l - self.dc_l));
+        self.dc_r = flush(self.dc_r + dc_c * (out_r - self.dc_r));
+        [out_l - self.dc_l, out_r - self.dc_r]
+    }
 }
 
 impl WavePacketVoiceState {
@@ -691,6 +886,8 @@ impl Voice {
             ],
             Kind::PunchKick => [pole(1800.0, sr), 0.0, 0.0],
             Kind::CrispSnare => [pole(700.0, sr), pole(7500.0, sr), 0.0],
+            Kind::GatedSnare => [pole(520.0, sr), pole(6800.0, sr), 0.0],
+            Kind::SubBoom => [pole(1400.0, sr), 0.0, 0.0],
             _ => [0.0; 3],
         };
         let (decay_a, decay_b) = match kind {
@@ -728,6 +925,9 @@ impl Voice {
             formants: if kind == Kind::Formant {
                 let scale = 0.80 + 0.4 * instrument.tone;
                 [460.0, 880.0, 750.0, 1840.0].map(|f| Bandpass::new(f * scale, 3.2, sr))
+            } else if kind == Kind::AirChoir {
+                let scale = 0.78 + 0.44 * instrument.tone;
+                [560.0, 1020.0, 2320.0, 3100.0].map(|f| Bandpass::new(f * scale, 3.6, sr))
             } else {
                 [Bandpass::default(); 4]
             },
@@ -738,6 +938,10 @@ impl Voice {
                 .then(|| Box::new(SpectralPadState::new(seed_phase))),
             wave_packet: (kind == Kind::WavePacket)
                 .then(|| Box::new(WavePacketVoiceState::new(instrument.tone))),
+            analog_brass: (kind == Kind::AnalogBrass)
+                .then(|| Box::new(AnalogBrassState::new(seed_phase))),
+            pulse_bass: (kind == Kind::PulseBass)
+                .then(|| Box::new(PulseBassState::new(seed_phase))),
         }
     }
 
@@ -1079,6 +1283,112 @@ impl Voice {
                     .as_ref()
                     .expect("prepared wave packet state")
                     .sample(hz, self.max_hz, motion, t, sample < self.gate),
+                Kind::AnalogBrass => self
+                    .analog_brass
+                    .as_mut()
+                    .expect("prepared analog brass state")
+                    .next(
+                        hz,
+                        self.inverse_rate,
+                        self.max_hz,
+                        [tone, motion],
+                        t,
+                        self.amplitude,
+                    ),
+                Kind::PulseBass => self
+                    .pulse_bass
+                    .as_mut()
+                    .expect("prepared pulse bass state")
+                    .next(hz, self.inverse_rate, self.max_hz, [tone, motion], t),
+                Kind::GatedSnare => {
+                    let p0 = self.advance(0, 178.0 + 130.0 * (-t * 52.0).exp());
+                    let p1 = self.advance(1, 312.0);
+                    let shell =
+                        0.46 * wave(p0) * (-t * 30.0).exp() + 0.16 * wave(p1) * (-t * 24.0).exp();
+                    let n = self.rng.signed();
+                    let hp = n - self.lowpass(0, n);
+                    let band = self.lowpass(1, hp);
+                    let clap_l = (-t * 210.0).exp()
+                        + if t >= 0.008 {
+                            0.74 * (-(t - 0.008) * 210.0).exp()
+                        } else {
+                            0.0
+                        }
+                        + if t >= 0.017 {
+                            0.58 * (-(t - 0.017) * 200.0).exp()
+                        } else {
+                            0.0
+                        };
+                    let clap_r = (-t * 210.0).exp()
+                        + if t >= 0.011 {
+                            0.74 * (-(t - 0.011) * 210.0).exp()
+                        } else {
+                            0.0
+                        }
+                        + if t >= 0.022 {
+                            0.58 * (-(t - 0.022) * 200.0).exp()
+                        } else {
+                            0.0
+                        };
+                    // Nonlinear 80s gated plateau: holds body energy then shuts off cleanly.
+                    let gate_hold = 0.17 + 0.09 * motion;
+                    let gate_env = if t < gate_hold {
+                        0.88 + 0.12 * (1.0 - t / gate_hold)
+                    } else {
+                        (-(t - gate_hold) * 48.0).exp()
+                    };
+                    let noise_weight = 0.62 + 0.35 * tone;
+                    let l = ((shell + band * noise_weight * (0.42 * clap_l + 0.56 * gate_env))
+                        * 1.28)
+                        .tanh()
+                        * 0.85;
+                    let r = ((shell + band * noise_weight * (0.42 * clap_r + 0.56 * gate_env))
+                        * 1.28)
+                        .tanh()
+                        * 0.85;
+                    [l, r]
+                }
+                Kind::AirChoir => {
+                    let vib_onset = smooth(((t - 0.16).max(0.0)) * 2.5);
+                    let vib = 1.0 + 0.0032 * motion * vib_onset * wave(t * 5.2);
+                    let f0 = hz * vib * 0.995;
+                    let f1 = hz * vib;
+                    let f2 = hz * vib * 1.005;
+                    let p0 = self.advance(0, f0);
+                    let p1 = self.advance(1, f1);
+                    let p2 = self.advance(2, f2);
+                    let saw = |p: f32, f: f32| 2.0 * p - 1.0 - poly_blep(p, f * self.inverse_rate);
+                    let breath = 0.045 * self.rng.signed();
+                    let src_l =
+                        0.45 * saw(p0, f0) + 0.35 * saw(p1, f1) + 0.20 * saw(p2, f2) + breath;
+                    let src_r =
+                        0.20 * saw(p0, f0) + 0.35 * saw(p1, f1) + 0.45 * saw(p2, f2) - breath;
+                    let [a, b, c, d] = self
+                        .formants
+                        .each_mut()
+                        .map(|flt| flt.next(0.5 * (src_l + src_r)));
+                    let morph = (tone * 0.45
+                        + motion
+                            * (0.40 * smooth(t * 2.0) + 0.15 * wave(t * 0.38 + self.seed_phase)))
+                    .clamp(0.0, 1.0);
+                    let oo = a + 0.55 * b;
+                    let ah = 0.75 * b + 0.90 * c + 0.45 * d;
+                    let body = 0.22 * wave(p1) + 1.05 * (oo + (ah - oo) * morph);
+                    let stereo = 0.16 * (src_l - src_r) + 0.10 * c;
+                    [body + stereo, body - stereo]
+                }
+                Kind::SubBoom => {
+                    let f_sub = 33.0 + 68.0 * (-t * 28.0).exp() + 18.0 * (-t * 6.5).exp();
+                    let p0 = self.advance(0, f_sub);
+                    let p1 = self.advance(1, 105.0 + 40.0 * (-t * 22.0).exp());
+                    let p2 = self.advance(2, 156.0);
+                    let sub_env = (-t * (1.7 - 0.6 * motion)).exp();
+                    let sub = (wave(p0) * (1.2 + 0.8 * tone)).tanh() * sub_env * 0.84;
+                    let shell = (0.34 * wave(p1) + 0.16 * wave(p2)) * (-t * 14.0).exp();
+                    let n = self.rng.signed();
+                    let low_air = self.lowpass(0, n) * (-t * 8.5).exp() * (0.28 + 0.22 * tone);
+                    [sub + shell + low_air, sub + shell - low_air * 0.65]
+                }
             };
             let frame = &mut out[rel];
             frame[0] += sound[0] * gain[0] * env;
@@ -1244,4 +1554,422 @@ fn poly_blep(t: f32, dt: f32) -> f32 {
 pub fn pan(gain: f32, pan: f32) -> Stereo {
     let angle = (pan + 1.0) * PI * 0.25;
     [angle.cos() * gain, angle.sin() * gain]
+}
+
+/// 2nd-order Butterworth stereo highpass filter (`12 dB/oct`) for track low-cut carving.
+pub struct TrackHpf {
+    f: f32,
+    lp: [f32; 2],
+    bp: [f32; 2],
+}
+
+impl TrackHpf {
+    pub fn new(hz: f32, rate: u32) -> Self {
+        let sr = rate as f32;
+        let cut = hz.clamp(20.0, (sr * 0.42).min(2000.0));
+        Self {
+            f: (TAU * cut / sr).min(0.85),
+            lp: [0.0; 2],
+            bp: [0.0; 2],
+        }
+    }
+
+    #[inline]
+    pub fn process(&mut self, sample: &mut Stereo) {
+        const Q_INV: f32 = std::f32::consts::SQRT_2;
+        for ch in 0..2 {
+            let hp = sample[ch] - self.lp[ch] - Q_INV * self.bp[ch];
+            self.bp[ch] = flush(self.bp[ch] + self.f * hp);
+            self.lp[ch] = flush(self.lp[ch] + self.f * self.bp[ch]);
+            sample[ch] = hp;
+        }
+    }
+}
+
+/// Analog BBD-style dual-LFO quadrature modulated stereo ensemble chorus.
+pub struct Chorus {
+    buf: Vec<Stereo>,
+    cursor: usize,
+    rate: f32,
+    amount: f32,
+    phase: [f32; 2],
+}
+
+impl Chorus {
+    pub fn new(rate: u32, amount: f32) -> Self {
+        let sr = rate as f32;
+        let len = (sr * 0.032).ceil() as usize + 8;
+        Self {
+            buf: vec![[0.0; 2]; len],
+            cursor: 0,
+            rate: sr,
+            amount: amount.clamp(0.0, 1.0),
+            phase: [0.0, 0.25],
+        }
+    }
+
+    pub fn memory_bytes(&self) -> usize {
+        std::mem::size_of::<Self>() + self.buf.len() * std::mem::size_of::<Stereo>()
+    }
+
+    #[inline]
+    fn read_frac(&self, ch: usize, delay_samples: f32) -> f32 {
+        let len = self.buf.len();
+        let d = delay_samples.clamp(1.0, (len - 3) as f32);
+        let i0 = d.floor() as usize;
+        let frac = d - i0 as f32;
+        let idx0 = (self.cursor + len - i0) % len;
+        let idx1 = (self.cursor + len - i0 - 1) % len;
+        let a = self.buf[idx0][ch];
+        let b = self.buf[idx1][ch];
+        a + (b - a) * frac
+    }
+
+    pub fn process(&mut self, sample: &mut Stereo) {
+        let len = self.buf.len();
+        self.buf[self.cursor] = *sample;
+        let inv = 1.0 / self.rate;
+        self.phase[0] = (self.phase[0] + 0.34 * inv).fract();
+        self.phase[1] = (self.phase[1] + 0.51 * inv).fract();
+
+        let lfo_l1 = wave(self.phase[0]);
+        let lfo_l2 = wave((self.phase[1] + 0.37).fract());
+        let lfo_r1 = wave((self.phase[0] + 0.25).fract());
+        let lfo_r2 = wave((self.phase[1] + 0.62).fract());
+
+        let d_l1 = (0.0095 + 0.0028 * lfo_l1) * self.rate;
+        let d_l2 = (0.0145 + 0.0032 * lfo_l2) * self.rate;
+        let d_r1 = (0.0102 + 0.0028 * lfo_r1) * self.rate;
+        let d_r2 = (0.0152 + 0.0032 * lfo_r2) * self.rate;
+
+        let wet_l = 0.5 * (self.read_frac(0, d_l1) + self.read_frac(1, d_l2));
+        let wet_r = 0.5 * (self.read_frac(1, d_r1) + self.read_frac(0, d_r2));
+
+        let dry_mix = 1.0 - 0.16 * self.amount;
+        let wet_mix = 0.52 * self.amount;
+        sample[0] = sample[0] * dry_mix + wet_l * wet_mix;
+        sample[1] = sample[1] * dry_mix + wet_r * wet_mix;
+
+        self.cursor += 1;
+        if self.cursor == len {
+            self.cursor = 0;
+        }
+    }
+}
+
+/// Tempo-synced stereo ping-pong tape delay with warm feedback filtering.
+pub struct PingPongDelay {
+    buf_l: Vec<f32>,
+    buf_r: Vec<f32>,
+    cur_l: usize,
+    cur_r: usize,
+    hpf_coeff: f32,
+    lpf_coeff: f32,
+    hpf_state: [f32; 2],
+    lpf_state: [f32; 2],
+    feedback: f32,
+    wet: f32,
+}
+
+impl PingPongDelay {
+    pub fn new(rate: u32, tempo_us: u32, amount: f32) -> Self {
+        let sr = rate as f32;
+        let amount = amount.clamp(0.0, 1.0);
+        let beat_s = (tempo_us as f32 / 1_000_000.0).clamp(0.25, 1.5);
+        let len_l = ((0.75 * beat_s).min(1.25) * sr).round().max(16.0) as usize;
+        let len_r = ((1.00 * beat_s).min(1.50) * sr).round().max(16.0) as usize;
+        Self {
+            buf_l: vec![0.0; len_l],
+            buf_r: vec![0.0; len_r],
+            cur_l: 0,
+            cur_r: 0,
+            hpf_coeff: pole(220.0, sr),
+            lpf_coeff: pole(2800.0, sr),
+            hpf_state: [0.0; 2],
+            lpf_state: [0.0; 2],
+            feedback: 0.28 + 0.22 * amount,
+            wet: 0.44 * amount,
+        }
+    }
+
+    pub fn memory_bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + (self.buf_l.len() + self.buf_r.len()) * std::mem::size_of::<f32>()
+    }
+
+    #[inline]
+    pub fn process(&mut self, sample: &mut Stereo) {
+        let tap_l = self.buf_l[self.cur_l];
+        let tap_r = self.buf_r[self.cur_r];
+
+        self.hpf_state[0] += self.hpf_coeff * (tap_l - self.hpf_state[0]);
+        self.hpf_state[1] += self.hpf_coeff * (tap_r - self.hpf_state[1]);
+        let hp_l = tap_l - self.hpf_state[0];
+        let hp_r = tap_r - self.hpf_state[1];
+
+        self.lpf_state[0] += self.lpf_coeff * (hp_l - self.lpf_state[0]);
+        self.lpf_state[1] += self.lpf_coeff * (hp_r - self.lpf_state[1]);
+
+        let in_l = sample[0] + self.feedback * self.lpf_state[1];
+        let in_r = sample[1] + self.feedback * self.lpf_state[0];
+        self.buf_l[self.cur_l] = flush(in_l);
+        self.buf_r[self.cur_r] = flush(in_r);
+
+        self.cur_l += 1;
+        if self.cur_l == self.buf_l.len() {
+            self.cur_l = 0;
+        }
+        self.cur_r += 1;
+        if self.cur_r == self.buf_r.len() {
+            self.cur_r = 0;
+        }
+
+        sample[0] += self.wet * tap_l;
+        sample[1] += self.wet * tap_r;
+    }
+}
+
+/// Smooth 6 kHz high-shelf air shimmer extractor with gentle soft saturation.
+pub struct AirShelf {
+    coeff: f32,
+    lp: [f32; 2],
+    amount: f32,
+}
+
+impl AirShelf {
+    pub fn new(rate: u32, amount: f32) -> Self {
+        Self {
+            coeff: pole(6000.0, rate as f32),
+            lp: [0.0; 2],
+            amount: amount.clamp(0.0, 1.0),
+        }
+    }
+
+    #[inline]
+    pub fn process(&mut self, sample: &mut Stereo) {
+        for ch in 0..2 {
+            self.lp[ch] = flush(self.lp[ch] + self.coeff * (sample[ch] - self.lp[ch]));
+            let hi = sample[ch] - self.lp[ch];
+            let soft = hi / (1.0 + 0.35 * hi.abs());
+            sample[ch] += self.amount * 0.42 * soft;
+        }
+    }
+}
+
+/// 8-channel Walsh-Hadamard FDN modulated cathedral hall reverb for lush wide tails.
+pub struct HallReverb {
+    hpf_coeff: f32,
+    hpf_state: [f32; 2],
+    diffusers: [[Allpass; 2]; 2],
+    lines: [Vec<f32>; 8],
+    base_delays: [f32; 8],
+    cursors: [usize; 8],
+    decay: [f32; 8],
+    damp_coeff: f32,
+    damp_state: [f32; 8],
+    lfo_phase: [f32; 8],
+    lfo_inc: [f32; 8],
+    mod_depth: f32,
+}
+
+impl HallReverb {
+    pub fn new(rate: u32) -> Self {
+        let sr = rate as f32;
+        let scale = sr / 48_000.0;
+        let scaled = |base: f32, min: usize| ((base * scale).round() as usize).max(min);
+        let diffusers = [
+            [
+                Allpass::new(scaled(241.0, 8)),
+                Allpass::new(scaled(389.0, 8)),
+            ],
+            [
+                Allpass::new(scaled(263.0, 8)),
+                Allpass::new(scaled(419.0, 8)),
+            ],
+        ];
+        const BASE: [f32; 8] = [
+            1399.0, 1733.0, 2111.0, 2549.0, 3037.0, 3557.0, 4129.0, 4723.0,
+        ];
+        const LFO_HZ: [f32; 8] = [0.29, 0.37, 0.43, 0.49, 0.53, 0.59, 0.61, 0.67];
+        let pad = scaled(16.0, 4);
+        let lengths = BASE.map(|b| scaled(b, 24) + pad);
+        let base_delays = BASE.map(|b| (b * scale).max(16.0));
+        let decay = base_delays.map(|len| 10f32.powf(-3.0 * len / (sr * 3.4)));
+        let lines = lengths.map(|len| vec![0.0; len]);
+        Self {
+            hpf_coeff: pole(140.0, sr),
+            hpf_state: [0.0; 2],
+            diffusers,
+            lines,
+            base_delays,
+            cursors: [0; 8],
+            decay,
+            damp_coeff: pole(5200.0, sr),
+            damp_state: [0.0; 8],
+            lfo_phase: [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875],
+            lfo_inc: LFO_HZ.map(|hz| hz / sr),
+            mod_depth: (4.5 * scale).max(0.5),
+        }
+    }
+
+    pub fn memory_bytes(&self) -> usize {
+        let buf_floats: usize = self
+            .lines
+            .iter()
+            .map(Vec::len)
+            .chain(self.diffusers.iter().flatten().map(|a| a.buf.len()))
+            .sum();
+        std::mem::size_of::<Self>() + buf_floats * std::mem::size_of::<f32>()
+    }
+
+    pub fn process(&mut self, input: &[Stereo], out: &mut [Stereo]) {
+        const HADAMARD_8: f32 = std::f32::consts::FRAC_1_SQRT_2 * 0.5;
+        for (x, dst) in input.iter().zip(out.iter_mut()) {
+            self.hpf_state[0] += self.hpf_coeff * (x[0] - self.hpf_state[0]);
+            self.hpf_state[1] += self.hpf_coeff * (x[1] - self.hpf_state[1]);
+            let hp_l = x[0] - self.hpf_state[0];
+            let hp_r = x[1] - self.hpf_state[1];
+            let ap_l = self.diffusers[0][0].next(hp_l);
+            let ap_l = self.diffusers[0][1].next(ap_l);
+            let ap_r = self.diffusers[1][0].next(hp_r);
+            let ap_r = self.diffusers[1][1].next(ap_r);
+
+            let mut y = [0.0f32; 8];
+            for i in 0..8 {
+                self.lfo_phase[i] = (self.lfo_phase[i] + self.lfo_inc[i]).fract();
+                let len = self.lines[i].len();
+                let d = (self.base_delays[i] + self.mod_depth * wave(self.lfo_phase[i]))
+                    .clamp(1.0, (len - 3) as f32);
+                let i0 = d.floor() as usize;
+                let frac = d - i0 as f32;
+                let idx0 = (self.cursors[i] + len - i0) % len;
+                let idx1 = (self.cursors[i] + len - i0 - 1) % len;
+                let tap = self.lines[i][idx0] + (self.lines[i][idx1] - self.lines[i][idx0]) * frac;
+                self.damp_state[i] += self.damp_coeff * (tap - self.damp_state[i]);
+                y[i] = self.damp_state[i] * self.decay[i];
+            }
+
+            // 8x8 fast Walsh-Hadamard transform (3 stages).
+            let a = [
+                y[0] + y[1],
+                y[0] - y[1],
+                y[2] + y[3],
+                y[2] - y[3],
+                y[4] + y[5],
+                y[4] - y[5],
+                y[6] + y[7],
+                y[6] - y[7],
+            ];
+            let b = [
+                a[0] + a[2],
+                a[1] + a[3],
+                a[0] - a[2],
+                a[1] - a[3],
+                a[4] + a[6],
+                a[5] + a[7],
+                a[4] - a[6],
+                a[5] - a[7],
+            ];
+            let mut m = [
+                (b[0] + b[4]) * HADAMARD_8,
+                (b[1] + b[5]) * HADAMARD_8,
+                (b[2] + b[6]) * HADAMARD_8,
+                (b[3] + b[7]) * HADAMARD_8,
+                (b[0] - b[4]) * HADAMARD_8,
+                (b[1] - b[5]) * HADAMARD_8,
+                (b[2] - b[6]) * HADAMARD_8,
+                (b[3] - b[7]) * HADAMARD_8,
+            ];
+            for i in 0..8 {
+                let inj = if i % 2 == 0 { ap_l } else { ap_r } * if i < 4 { 0.35 } else { -0.35 };
+                m[i] += inj;
+                self.lines[i][self.cursors[i]] = flush(m[i]);
+                self.cursors[i] += 1;
+                if self.cursors[i] == self.lines[i].len() {
+                    self.cursors[i] = 0;
+                }
+            }
+
+            dst[0] = 0.28 * (y[0] + y[2] + y[4] + y[6]) + 0.11 * (y[1] - y[5]);
+            dst[1] = 0.28 * (y[1] + y[3] + y[5] + y[7]) + 0.11 * (y[2] - y[6]);
+        }
+    }
+}
+
+/// Opt-in master bus polish: sub-mono alignment (<120 Hz), VCA RMS glue, and subtle 8 kHz air.
+pub struct MasterGlue {
+    low_coeff: f32,
+    mid_lp: f32,
+    side_lp: f32,
+    rms_coeff: f32,
+    rms_sq: f32,
+    atk_coeff: f32,
+    rel_coeff: f32,
+    gain_env: f32,
+    air_coeff: f32,
+    air_lp: [f32; 2],
+    dc_coeff: f32,
+    dc_lp: [f32; 2],
+}
+
+impl MasterGlue {
+    pub fn new(rate: u32) -> Self {
+        let sr = rate as f32;
+        Self {
+            low_coeff: pole(120.0, sr),
+            mid_lp: 0.0,
+            side_lp: 0.0,
+            rms_coeff: 1.0 - (-1.0 / (0.020 * sr)).exp(),
+            rms_sq: 0.0,
+            atk_coeff: 1.0 - (-1.0 / (0.015 * sr)).exp(),
+            rel_coeff: 1.0 - (-1.0 / (0.140 * sr)).exp(),
+            gain_env: 1.0,
+            air_coeff: pole(8000.0, sr),
+            air_lp: [0.0; 2],
+            dc_coeff: pole(10.0, sr),
+            dc_lp: [0.0; 2],
+        }
+    }
+
+    #[inline]
+    pub fn process(&mut self, sample: Stereo) -> Stereo {
+        // 1. Sub-mono alignment below 120 Hz.
+        let mid = 0.5 * (sample[0] + sample[1]);
+        let side = 0.5 * (sample[0] - sample[1]);
+        self.mid_lp = flush(self.mid_lp + self.low_coeff * (mid - self.mid_lp));
+        self.side_lp = flush(self.side_lp + self.low_coeff * (side - self.side_lp));
+        let side_tight = (side - self.side_lp) + 0.15 * self.side_lp;
+        let mut x = [mid + side_tight, mid - side_tight];
+
+        // 2. VCA stereo-linked RMS glue compressor (-10 dBFS threshold, 2.4:1, +1.3 dB makeup).
+        let level_sq = 0.5 * (x[0] * x[0] + x[1] * x[1]);
+        self.rms_sq = flush(self.rms_sq + self.rms_coeff * (level_sq - self.rms_sq));
+        let rms = self.rms_sq.sqrt();
+        const THRESH: f32 = 0.316;
+        let target_gain = if rms > THRESH {
+            let ratio_exp = 1.0 / 2.4 - 1.0;
+            (rms / THRESH).powf(ratio_exp)
+        } else {
+            1.0
+        };
+        let coeff = if target_gain < self.gain_env {
+            self.atk_coeff
+        } else {
+            self.rel_coeff
+        };
+        self.gain_env += coeff * (target_gain - self.gain_env);
+        let g = self.gain_env * 1.16;
+        x[0] *= g;
+        x[1] *= g;
+
+        // 3. Subtle 8 kHz air shelf tilt.
+        for ch in 0..2 {
+            self.air_lp[ch] = flush(self.air_lp[ch] + self.air_coeff * (x[ch] - self.air_lp[ch]));
+            let hi = x[ch] - self.air_lp[ch];
+            x[ch] += 0.12 * (hi / (1.0 + 0.25 * hi.abs()));
+            self.dc_lp[ch] = flush(self.dc_lp[ch] + self.dc_coeff * (x[ch] - self.dc_lp[ch]));
+            x[ch] -= self.dc_lp[ch];
+        }
+        x
+    }
 }

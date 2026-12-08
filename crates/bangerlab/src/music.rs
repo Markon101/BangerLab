@@ -36,6 +36,10 @@ fn is_zero_u16(x: &u16) -> bool {
     *x == 0
 }
 
+fn is_false(x: &bool) -> bool {
+    !*x
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
@@ -79,6 +83,14 @@ pub struct Track {
     pub reverb: f32,
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub drive: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub chorus: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub delay: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub hpf_hz: f32,
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub air: f32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<ControlPoint>,
     pub notes: Vec<Note>,
@@ -155,6 +167,8 @@ pub struct Score {
     pub phrases: Vec<Phrase>,
     pub sections: Vec<Section>,
     pub harmony: Vec<Harmony>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub master_glue: bool,
     pub tracks: Vec<Track>,
 }
 
@@ -222,7 +236,8 @@ impl Score {
 
     pub fn validate(&self) -> Result<()> {
         require(
-            (self.schema == 2 || (self.schema == SCHEMA && self.timing.is_empty()))
+            (self.schema == 2
+                || (self.schema == SCHEMA && self.timing.is_empty() && !self.master_glue))
                 && (1..=256).contains(&self.bars),
             "invalid score schema or bar count",
         )?;
@@ -315,13 +330,24 @@ impl Score {
                     && unit(track.space)
                     && unit(track.duck)
                     && unit(track.reverb)
-                    && unit(track.drive),
+                    && unit(track.drive)
+                    && unit(track.chorus)
+                    && unit(track.delay)
+                    && (track.hpf_hz == 0.0
+                        || (track.hpf_hz.is_finite() && (20.0..=2000.0).contains(&track.hpf_hz)))
+                    && unit(track.air),
                 "invalid track mixer settings",
             )?;
             require(
                 self.schema == 2
-                    || (track.reverb == 0.0 && track.drive == 0.0 && track.automation.is_empty()),
-                "schema 1 tracks cannot use reverb, drive, or automation",
+                    || (track.reverb == 0.0
+                        && track.drive == 0.0
+                        && track.chorus == 0.0
+                        && track.delay == 0.0
+                        && track.hpf_hz == 0.0
+                        && track.air == 0.0
+                        && track.automation.is_empty()),
+                "schema 1 tracks cannot use reverb, drive, studio effects, or automation",
             )?;
             require(
                 track.automation.len() <= 4096,
@@ -366,7 +392,7 @@ impl Score {
     }
 }
 
-fn unit(x: f32) -> bool {
+pub fn unit(x: f32) -> bool {
     (0.0..=1.0).contains(&x)
 }
 
@@ -832,6 +858,10 @@ fn track(name: &str, kind: Kind, program: u8, gain: f32, pan: f32, space: f32, d
         duck,
         reverb: 0.0,
         drive: 0.0,
+        chorus: 0.0,
+        delay: 0.0,
+        hpf_hz: 0.0,
+        air: 0.0,
         automation: Vec::new(),
         notes: Vec::new(),
     }
@@ -1207,6 +1237,7 @@ impl Composer for PhraseSearch {
             phrases,
             sections,
             harmony,
+            master_glue: false,
             tracks,
         };
         score.validate()?;

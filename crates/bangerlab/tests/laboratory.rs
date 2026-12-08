@@ -1,5 +1,6 @@
 use bangerlab::{
     atlas,
+    composer_evo::{self, GroundingMode},
     dsp::{Instrument, Kind, Stereo, Voice},
     export,
     foundry::{self, CurriculumStage, GenerativeRecipe},
@@ -12,6 +13,7 @@ use bangerlab::{
     music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Score},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Options, Sink},
+    rng::Rng,
     SCHEMA,
 };
 use std::{
@@ -531,4 +533,275 @@ fn atlas_inverse_spectrum_and_score_topology() {
         .iter()
         .all(|&ev| (0.0..=2.000001).contains(&ev)));
     assert!(topo.fiedler_connectivity > 0.0);
+}
+
+#[test]
+fn studio_voices_are_finite_non_silent_and_block_invariant() {
+    let rate = 48_000u32;
+    for kind in [
+        Kind::AnalogBrass,
+        Kind::PulseBass,
+        Kind::GatedSnare,
+        Kind::AirChoir,
+        Kind::SubBoom,
+    ] {
+        let inst = Instrument::preset(kind);
+        let make = || Voice::new(inst, rate, 110.0, 0, 24_000, 112, 7711);
+        let tone: Vec<f32> = (0..32_000)
+            .map(|i| 0.25 + 0.5 * (i as f32 / 32_000.0))
+            .collect();
+        let motion: Vec<f32> = (0..32_000)
+            .map(|i| 0.75 - 0.5 * (i as f32 / 32_000.0))
+            .collect();
+        let mut full = vec![[0.0; 2]; 32_000];
+        let mut split = full.clone();
+        make().render_controlled(0, &mut full, [0.8; 2], None, Some((&tone, &motion)));
+        let mut v = make();
+        for (i, chunk) in split.chunks_mut(127).enumerate() {
+            let lo = i * 127;
+            let hi = lo + chunk.len();
+            v.render_controlled(
+                lo,
+                chunk,
+                [0.8; 2],
+                None,
+                Some((&tone[lo..hi], &motion[lo..hi])),
+            );
+        }
+        assert_eq!(full, split, "block invariance failed for {kind:?}");
+        assert!(full.iter().flatten().all(|x| x.is_finite()));
+        let peak = full.iter().flatten().fold(0.0f32, |m, &x| m.max(x.abs()));
+        assert!(
+            peak > 0.05 && peak <= 1.2,
+            "unexpected peak {peak} for {kind:?}"
+        );
+    }
+}
+
+#[test]
+fn afterhours_and_colossus_determinism_and_schema1_guards() {
+    #[derive(Default)]
+    struct Capture {
+        raw: Vec<Stereo>,
+        master: Vec<Stereo>,
+    }
+    impl Sink for Capture {
+        fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> bangerlab::Result<()> {
+            self.raw.extend_from_slice(raw);
+            self.master.extend_from_slice(master);
+            Ok(())
+        }
+    }
+
+    for (composer, genre_spec, root) in [
+        (
+            Atlas::Afterhours,
+            "cinematic:0.4,ambient:0.25,hyperpop:0.25,industrial:0.1",
+            Some(37),
+        ),
+        (
+            Atlas::Colossus,
+            "cinematic:0.55,ambient:0.3,industrial:0.15",
+            Some(38),
+        ),
+    ] {
+        let score = composer
+            .compose(ComposeOptions {
+                seed: 12101,
+                bars: 16,
+                genre: bangerlab::music::blend(genre_spec, None).unwrap(),
+                creativity: 0.76,
+                root,
+            })
+            .unwrap();
+        assert!(score.master_glue);
+        assert!(score.tracks.iter().any(|t| t.chorus > 0.0));
+        assert!(score.tracks.iter().any(|t| t.delay > 0.0));
+        assert!(score.tracks.iter().any(|t| t.hpf_hz > 0.0));
+        assert!(score.tracks.iter().any(|t| t.air > 0.0));
+
+        let mut single = Capture::default();
+        let mut multi = Capture::default();
+        let rep1 = render::process(
+            &score,
+            Options {
+                rate: 16_000,
+                threads: 1,
+                memory_mib: 128,
+                slab: 517,
+            },
+            &mut single,
+        )
+        .unwrap();
+        let rep4 = render::process(
+            &score,
+            Options {
+                rate: 16_000,
+                threads: 4,
+                memory_mib: 128,
+                slab: 4096,
+            },
+            &mut multi,
+        )
+        .unwrap();
+        assert_eq!(single.raw, multi.raw);
+        assert_eq!(single.master, multi.master);
+        assert_eq!(single.master.last().copied(), Some([0.0, 0.0]));
+        let n = single.master.len().max(1) as f64;
+        let dc_l = single
+            .master
+            .iter()
+            .map(|s| f64::from(s[0]))
+            .sum::<f64>()
+            .abs()
+            / n;
+        let dc_r = single
+            .master
+            .iter()
+            .map(|s| f64::from(s[1]))
+            .sum::<f64>()
+            .abs()
+            / n;
+        assert!(
+            dc_l <= 0.005 && dc_r <= 0.005,
+            "excessive master DC: {dc_l}, {dc_r}"
+        );
+        assert!(rep1.raw_peak.is_finite() && rep1.master_peak.is_finite());
+        assert!(rep4.master_peak > 0.05 && rep4.master_peak < 1.0);
+    }
+
+    // Schema 1 must reject studio effects and master_glue.
+    let mut legacy = PhraseSearch
+        .compose(ComposeOptions {
+            seed: 1729,
+            bars: 4,
+            genre: bangerlab::music::blend("cinematic:0.8,hyperpop:0.6", None).unwrap(),
+            creativity: 0.65,
+            root: None,
+        })
+        .unwrap();
+    legacy.master_glue = true;
+    assert!(legacy.validate().is_err());
+    legacy.master_glue = false;
+    legacy.tracks[0].chorus = 0.2;
+    assert!(legacy.validate().is_err());
+}
+
+#[test]
+fn founding_genotypes_validate_compose_and_render_deterministically() {
+    #[derive(Default)]
+    struct Capture {
+        raw: Vec<Stereo>,
+        master: Vec<Stereo>,
+    }
+    impl Sink for Capture {
+        fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> bangerlab::Result<()> {
+            self.raw.extend_from_slice(raw);
+            self.master.extend_from_slice(master);
+            Ok(())
+        }
+    }
+
+    let founders = composer_evo::founding_population();
+    assert_eq!(founders.len(), 5);
+    let genre = bangerlab::music::blend("cinematic:0.5,ambient:0.25,hyperpop:0.25", None).unwrap();
+    for f in &founders {
+        f.validate().unwrap();
+        let s = f
+            .compose(ComposeOptions {
+                seed: 777,
+                bars: 12,
+                genre: genre.clone(),
+                creativity: 0.72,
+                root: None,
+            })
+            .unwrap();
+        let mut c1 = Capture::default();
+        let mut c4 = Capture::default();
+        let rep = render::process(
+            &s,
+            Options {
+                rate: 16_000,
+                threads: 1,
+                memory_mib: 128,
+                slab: 517,
+            },
+            &mut c1,
+        )
+        .unwrap();
+        render::process(
+            &s,
+            Options {
+                rate: 16_000,
+                threads: 4,
+                memory_mib: 128,
+                slab: 4096,
+            },
+            &mut c4,
+        )
+        .unwrap();
+        assert_eq!(c1.raw, c4.raw);
+        assert_eq!(c1.master, c4.master);
+        assert!(rep.master_peak.is_finite() && rep.master_peak > 0.05);
+    }
+}
+
+#[test]
+fn structural_mutation_and_crossover_preserve_validity_and_ancestry() {
+    let founders = composer_evo::founding_population();
+    let mut rng = Rng::new(98765);
+    for mode in [
+        GroundingMode::Grounded,
+        GroundingMode::Adaptive,
+        GroundingMode::Exploratory,
+        GroundingMode::Frontier,
+    ] {
+        let mut child = composer_evo::mutate(&founders[0], &mut rng, mode, 1, 0);
+        child.validate().unwrap();
+        assert_eq!(child.generation, 1);
+        assert_eq!(child.parents, vec![founders[0].id.clone()]);
+        assert!(!child.mutations.is_empty());
+        child = composer_evo::mutate(&child, &mut rng, mode, 2, 1);
+        child.validate().unwrap();
+        assert_eq!(child.generation, 2);
+    }
+    let cross = composer_evo::crossover(
+        &founders[0],
+        &founders[1],
+        &mut rng,
+        GroundingMode::Adaptive,
+        2,
+        3,
+    );
+    cross.validate().unwrap();
+    assert_eq!(
+        cross.parents,
+        vec![founders[0].id.clone(), founders[1].id.clone()]
+    );
+    let score = cross
+        .compose(ComposeOptions {
+            seed: 555,
+            bars: 16,
+            genre: bangerlab::music::blend("cinematic:0.6,industrial:0.4", None).unwrap(),
+            creativity: 0.75,
+            root: None,
+        })
+        .unwrap();
+    assert!(!score.tracks.is_empty());
+}
+
+#[test]
+fn bounded_composer_evolution_populates_four_archives_and_ledger() {
+    let dir = Scratch::new();
+    let out = dir.0.join("evo");
+    let report = composer_evo::evolve_composers(&out, GroundingMode::Adaptive, 2, 6, 4242).unwrap();
+    assert_eq!(report.archives.len(), 4);
+    assert!(report.evaluations >= 6);
+    assert!(out.join("ledger.json").exists());
+    for entry in &report.archives {
+        let gpath = out.join(&entry.genotype_file);
+        assert!(gpath.exists(), "missing archive genotype {:?}", gpath);
+        let loaded: composer_evo::ComposerGenotype = load_json(&gpath).unwrap();
+        loaded.validate().unwrap();
+    }
 }

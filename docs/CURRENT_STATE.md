@@ -2,15 +2,16 @@
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-twenty differentiated voice kernels (adding `cascade`, `reese`, `punch_kick`,
-`crisp_snare`, `spectral_pad`, and `wave_packet`), per-track `drive` saturation,
-a bounded independent signal patch runner, two evolutionary searches, Frontier v1/v2
+twenty-five differentiated voice kernels (including `analog_brass`, `pulse_bass`,
+`gated_snare`, `air_choir`, and `sub_boom`), per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
+processing, modulated `HallReverb` and `MasterGlue` (`master_glue`),
+a bounded independent signal patch runner, evolutionary patch & structural composer search (`bangerlab genome`), Frontier v1/v2
 mathematical synthesis studies, `ORACLE` automated evaluation and active audition
 curation, `FOUNDRY` provenance-tracked synthetic & counterfactual datasets, and
 `ATLAS` inverse spectral synthesis and graph-Laplacian topology.
-Six composers are selectable with `--composer`: `phrase` (default, with
+Eight composers are selectable with `--composer`: `phrase` (default, with
 expressive gates), `phrase-legacy` (Genesis replay), and the Atlas forms
-`slingshot`, `nocturne`, `kinetic`, and `monolith`.
+`slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, and `colossus`.
 
 The 24-bar **Glass Meridian** and 16-bar **Iron Aurora** were rendered at 48 kHz
 as stereo float32. Glass Meridian has nine aligned stems, including a
@@ -24,6 +25,8 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 **Chromashift** (`--composer kinetic`) exercises schema 2's shared stereo FDN reverb bus, per-note pitch glides (`glide_cents`/`glide_ms`), track-level `tone`/`motion`/`gain` automation, and the `crash` and `riser` transition voices. The listener called it “an absolutely beautiful improvement.” Four follow-up Kinetic auditions (**Crystal Strobe**, **Neon Fracture**, **Velvet Horizon**, and **Shatterglass Drift**) are rendered and awaiting human listening. See [GEN-06 & ML-02](experiments/kinetic-expression.md).
 
 **Autonomous Laboratory Expansion (`FMS-02`, `FDY-01`, `FDY-02`, `ORACLE`, `GEN-07`, `ATL-01`)**: Added Frontier v2 mathematical synthesis primitives (`SpectralCascade`, `WavePacketField`, `SpectralCurve`) via `math frontier2`, six playable voices (`cascade`, `reese`, `punch_kick`, `crisp_snare`, `spectral_pad`, `wave_packet`), per-track `drive` saturation, the modern electronic `Atlas::Monolith` composer (`Nocturnal-Monolith`, `Velvet-Subsurface`, `Hyperglass-Afterhours`) plus tuned `Obsidian-Drift`, `oracle` evaluation/audit/curation, `foundry` datasets, and `atlas` inverse synthesis & topology. See [FMS-02](experiments/frontier-02.md), [GEN-07 & ATL-01](experiments/monolith-and-atlas.md), the [Frontier Math Ledger](research/frontier_math/LEDGER.md), and the [Hybrid Conditioning Program](research/HYBRID_CONDITIONING.md).
+
+**Studio Architecture & Emergent Evolutionary Composition (`Afterhours`, `Colossus`, `composer_evo`)**: Added five studio/cinematic voice kernels (`analog_brass`, `pulse_bass`, `gated_snare`, `air_choir`, `sub_boom`), per-track `chorus`, `delay`, `hpf_hz`, and `air` FX, modulated 8-line FDN `HallReverb` + VCA-style `MasterGlue` (`score.master_glue`), `--composer afterhours` and `--composer colossus`, and the `ComposerGenotype` evolutionary subsystem (`bangerlab genome founders|compose|render|evolve`) with configurable grounding (`grounded`/`adaptive`/`exploratory`/`frontier`), structural mutation/crossover, and four independent objective archives (`grounded_quality`, `cinematic_scale`, `experimental_novelty`, `unusual_math`). See [Emergent Composition](research/EMERGENT_COMPOSITION.md).
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
