@@ -304,6 +304,7 @@ pub struct Voice {
 
 struct ReeseState {
     phases: [f32; 5],
+    detune: [f32; 5],
     sub_phase: f32,
     svf_l: [f32; 2],
     svf_r: [f32; 2],
@@ -321,6 +322,7 @@ impl ReeseState {
         }
         Self {
             phases,
+            detune: [-18.0f32, -7.0, 0.0, 7.0, 18.0].map(cents_ratio),
             sub_phase: seed_phase,
             svf_l: [0.0; 2],
             svf_r: [0.0; 2],
@@ -329,12 +331,11 @@ impl ReeseState {
 
     fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
         let [tone, motion] = controls;
-        const DETUNE_CENTS: [f32; 5] = [-18.0, -7.0, 0.0, 7.0, 18.0];
         const PAN: [f32; 5] = [-0.65, -0.32, 0.0, 0.32, 0.65];
         let mut sum_l = 0.0f32;
         let mut sum_r = 0.0f32;
-        for i in 0..5 {
-            let f = hz * 2.0f32.powf(DETUNE_CENTS[i] / 1200.0);
+        for (i, pan) in PAN.into_iter().enumerate() {
+            let f = hz * self.detune[i];
             let dt = f * inv_rate;
             let p = self.phases[i];
             let next = p + dt;
@@ -344,8 +345,8 @@ impl ReeseState {
             } else {
                 0.0
             };
-            let pan_l = (1.0 - PAN[i]) * 0.5;
-            let pan_r = (1.0 + PAN[i]) * 0.5;
+            let pan_l = (1.0 - pan) * 0.5;
+            let pan_r = (1.0 + pan) * 0.5;
             sum_l += saw * pan_l * 0.36;
             sum_r += saw * pan_r * 0.36;
         }
@@ -376,10 +377,17 @@ impl ReeseState {
 
 const PAD_PARTIALS: usize = 48;
 
+fn cents_ratio(cents: f32) -> f32 {
+    2.0f32.powf(cents / 1200.0)
+}
+
 struct SpectralPadState {
     phases: [f32; PAD_PARTIALS],
     detune: [f32; PAD_PARTIALS],
     amps: [f32; PAD_PARTIALS],
+    falloff: &'static [f32; PAD_PARTIALS],
+    stretch: f32,
+    harmonics: [f32; PAD_PARTIALS],
 }
 
 pub fn spectral_pad_voice_bytes() -> usize {
@@ -387,7 +395,15 @@ pub fn spectral_pad_voice_bytes() -> usize {
 }
 
 impl SpectralPadState {
+    #[inline(never)]
+    fn partial_powers(exponent: f32) -> [f32; PAD_PARTIALS] {
+        // Match the original runtime powf. With constant bases LLVM may
+        // fold the powers or substitute exp2f, which can round differently.
+        std::array::from_fn(|i| std::hint::black_box((i + 1) as f32).powf(exponent))
+    }
+
     fn new(seed_phase: f32) -> Self {
+        static FALLOFF: OnceLock<[f32; PAD_PARTIALS]> = OnceLock::new();
         let mut phases = [0.0; PAD_PARTIALS];
         let mut detune = [1.0; PAD_PARTIALS];
         for i in 0..PAD_PARTIALS {
@@ -399,18 +415,25 @@ impl SpectralPadState {
             phases,
             detune,
             amps: [0.0; PAD_PARTIALS],
+            falloff: FALLOFF.get_or_init(|| Self::partial_powers(0.88)),
+            stretch: 1.0,
+            harmonics: std::array::from_fn(|i| (i + 1) as f32),
         }
     }
 
     fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
         let [tone, motion] = controls;
         let beta = 1.0 + 0.045 * (motion - 0.5) * wave(t * 0.22);
+        if beta != self.stretch {
+            self.harmonics = Self::partial_powers(beta);
+            self.stretch = beta;
+        }
         let f1 = 260.0 + 520.0 * tone + 160.0 * motion * wave(t * 0.17);
         let f2 = 950.0 + 1800.0 * tone + 420.0 * motion * wave(t * 0.11 + 0.25);
+        let side = 0.80 - 0.35 * motion;
         let mut mix = [0.0f32; 2];
         for i in 0..PAD_PARTIALS {
-            let n = (i + 1) as f32;
-            let partial_hz = hz * n.powf(beta) * self.detune[i];
+            let partial_hz = hz * self.harmonics[i] * self.detune[i];
             let p = self.phases[i];
             let next = p + partial_hz * inv_rate;
             self.phases[i] = next - next.floor();
@@ -418,10 +441,9 @@ impl SpectralPadState {
                 let d1 = (partial_hz / f1).ln() / 0.55;
                 let d2 = (partial_hz / f2).ln() / 0.65;
                 let w = 0.35 + 0.95 * (-0.5 * d1 * d1).exp() + 0.65 * (-0.5 * d2 * d2).exp();
-                let target = w / n.powf(0.88);
+                let target = w / self.falloff[i];
                 self.amps[i] += 0.004 * (target - self.amps[i]);
                 let s = wave(p) * self.amps[i] * 0.22;
-                let side = 0.80 - 0.35 * motion;
                 if i % 2 == 0 {
                     mix[0] += s;
                     mix[1] += s * side;
@@ -449,6 +471,7 @@ pub fn wave_packet_voice_bytes() -> usize {
 
 struct AnalogBrassState {
     phases: [f32; 6],
+    detune: [f32; 6],
     sub_phase: f32,
     svf_l: [f32; 2],
     svf_r: [f32; 2],
@@ -467,6 +490,7 @@ impl AnalogBrassState {
         }
         Self {
             phases,
+            detune: [-19.0f32, -9.0, -3.0, 3.0, 9.0, 19.0].map(cents_ratio),
             sub_phase: (seed_phase + 0.5).fract(),
             svf_l: [0.0; 2],
             svf_r: [0.0; 2],
@@ -484,13 +508,12 @@ impl AnalogBrassState {
         amp: f32,
     ) -> Stereo {
         let [tone, motion] = controls;
-        const DETUNE_CENTS: [f32; 6] = [-19.0, -9.0, -3.0, 3.0, 9.0, 19.0];
         const PAN: [f32; 6] = [-0.68, -0.35, -0.10, 0.10, 0.35, 0.68];
         let drift = 1.0 + 0.0014 * wave(t * 0.37 + self.seed_phase);
         let mut sum_l = 0.0f32;
         let mut sum_r = 0.0f32;
-        for i in 0..6 {
-            let f = hz * drift * 2.0f32.powf(DETUNE_CENTS[i] / 1200.0);
+        for (i, pan) in PAN.into_iter().enumerate() {
+            let f = hz * drift * self.detune[i];
             let dt = f * inv_rate;
             let p = self.phases[i];
             let next = p + dt;
@@ -500,8 +523,8 @@ impl AnalogBrassState {
             } else {
                 0.0
             };
-            let pan_l = (1.0 - PAN[i]) * 0.5;
-            let pan_r = (1.0 + PAN[i]) * 0.5;
+            let pan_l = (1.0 - pan) * 0.5;
+            let pan_r = (1.0 + pan) * 0.5;
             sum_l += saw * pan_l * 0.28;
             sum_r += saw * pan_r * 0.28;
         }
@@ -545,6 +568,7 @@ impl AnalogBrassState {
 
 struct PulseBassState {
     phases: [f32; 3],
+    detune: [f32; 2],
     svf_l: [f32; 2],
     svf_r: [f32; 2],
     dc_l: f32,
@@ -563,6 +587,7 @@ impl PulseBassState {
                 (seed_phase + 0.13).fract(),
                 (seed_phase + 0.29).fract(),
             ],
+            detune: [-3.5f32, 3.5].map(cents_ratio),
             svf_l: [0.0; 2],
             svf_r: [0.0; 2],
             dc_l: 0.0,
@@ -580,8 +605,8 @@ impl PulseBassState {
 
         let mut osc_l = 0.0f32;
         let mut osc_r = 0.0f32;
-        for (idx, cents) in [-3.5f32, 3.5].into_iter().enumerate() {
-            let f = hz * 2.0f32.powf(cents / 1200.0);
+        for (idx, ratio) in self.detune.into_iter().enumerate() {
+            let f = hz * ratio;
             let dt = f * inv_rate;
             let p = self.phases[idx + 1];
             let next = p + dt;
@@ -1556,6 +1581,18 @@ pub fn pan(gain: f32, pan: f32) -> Stereo {
     [angle.cos() * gain, angle.sin() * gain]
 }
 
+#[inline]
+fn fractional_delay_taps(cursor: usize, len: usize, delay: usize) -> (usize, usize) {
+    // Delay is clamped to 1..=len-3, so both taps need at most one wrap.
+    let current = if cursor >= delay {
+        cursor - delay
+    } else {
+        cursor + len - delay
+    };
+    let previous = if current == 0 { len - 1 } else { current - 1 };
+    (current, previous)
+}
+
 /// 2nd-order Butterworth stereo highpass filter (`12 dB/oct`) for track low-cut carving.
 pub struct TrackHpf {
     f: f32,
@@ -1618,8 +1655,7 @@ impl Chorus {
         let d = delay_samples.clamp(1.0, (len - 3) as f32);
         let i0 = d.floor() as usize;
         let frac = d - i0 as f32;
-        let idx0 = (self.cursor + len - i0) % len;
-        let idx1 = (self.cursor + len - i0 - 1) % len;
+        let (idx0, idx1) = fractional_delay_taps(self.cursor, len, i0);
         let a = self.buf[idx0][ch];
         let b = self.buf[idx1][ch];
         a + (b - a) * frac
@@ -1842,8 +1878,7 @@ impl HallReverb {
                     .clamp(1.0, (len - 3) as f32);
                 let i0 = d.floor() as usize;
                 let frac = d - i0 as f32;
-                let idx0 = (self.cursors[i] + len - i0) % len;
-                let idx1 = (self.cursors[i] + len - i0 - 1) % len;
+                let (idx0, idx1) = fractional_delay_taps(self.cursors[i], len, i0);
                 let tap = self.lines[i][idx0] + (self.lines[i][idx1] - self.lines[i][idx0]) * frac;
                 self.damp_state[i] += self.damp_coeff * (tap - self.damp_state[i]);
                 y[i] = self.damp_state[i] * self.decay[i];

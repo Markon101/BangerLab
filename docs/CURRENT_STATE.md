@@ -32,6 +32,11 @@ The eight long studio and evolved auditions and the two proxy-fitness campaigns
 are indexed in [GEN-08 & EVO-01](experiments/studio-01.md). Human listening
 feedback for the eight-track suite remains pending.
 
+The portable studio DSP pass reduced median in-memory render time by 26.7%
+for the tested Afterhours score and 30.5% for Colossus on the SM-S938U.
+Five composer replays matched the reference build byte for byte.
+[Workloads, device placement, and parity evidence](PERFORMANCE.md#studio-dsp-pass)
+
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
 run on `aarch64-linux-android`. Desktop Linux remains a portability target

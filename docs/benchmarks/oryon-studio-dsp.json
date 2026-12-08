@@ -1,0 +1,641 @@
+{
+  "date_utc": "2026-12-08",
+  "device": {
+    "model": "SM-S938U",
+    "soc": "SM8750",
+    "host": "aarch64-linux-android",
+    "rustc": "1.100.1 (20ddd0171)",
+    "llvm": "21.1.8"
+  },
+  "build": "cargo build --release --locked --offline",
+  "baseline_revision": "fccc2c9c5787fb3e3d18453af2be9230d3ba9cbc",
+  "binary_sha256": {
+    "baseline": "f0fbca637219acc205cc05d673701ac9945264e210426d2707193f8e826df56e",
+    "runtime": "40abf45ba955a11819f0a0ee9f7f9ea6be59d5716de81664fe8d251414545d47",
+    "ring": "dc7a3f274d653010843e88dc665c218aa194f00b35d5952cacde310c344b96de",
+    "perf": "c27bd3e7efcbcecf4bbf8a9aafb6715ace81b6620f2bf0cb89e622ddecd2dfa3",
+    "exact": "a44861f0314deffcce04476c9cce680c17dfec9d2726c56eaddf837a61f709dc"
+  },
+  "workload": "prepared_score_render_to_null_sink_including_voice_setup",
+  "sample_rate": 48000,
+  "slab": 8192,
+  "warmups_per_invocation": 1,
+  "repeats_per_invocation": 2,
+  "first_pass_discarded": {
+    "reason": "Speculative constant-base power tables changed PCM in SpectralPad. Both early variants failed byte parity.",
+    "standalone_ring_pilot": {
+      "baseline": [
+        34.814456705,
+        34.810335247
+      ],
+      "ring": [
+        34.719399675,
+        34.687756706
+      ]
+    },
+    "pilot_workload": "Afterhours, 24 bars, seed 12101, 48000 Hz, 1 worker pinned to CPU 4, 8192 slab frames. Scout lacked ongoing placement telemetry."
+  },
+  "workloads": [
+    {
+      "composer": "afterhours",
+      "seed": 12101,
+      "bars": 8,
+      "frames": 1014929,
+      "workers": 1,
+      "requested_affinity": "4",
+      "trials": [
+        {
+          "order": 1,
+          "variant": "baseline",
+          "seconds": [
+            14.847715411,
+            12.895478068
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 42
+              },
+              "cpuset": {
+                "/top-app": 42
+              },
+              "allowed_cpus": {
+                "4": 42
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                2745600,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 11360
+          },
+          "raw_peak": 1.29255211353302,
+          "master_peak": 0.937345564365387,
+          "estimated_engine_memory_bytes": 10054040
+        },
+        {
+          "order": 2,
+          "variant": "runtime",
+          "seconds": [
+            9.561554163,
+            9.358020621
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 27
+              },
+              "cpuset": {
+                "/top-app": 27
+              },
+              "allowed_cpus": {
+                "4": 27
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3321600,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 11260
+          },
+          "raw_peak": 1.29255211353302,
+          "master_peak": 0.937345564365387,
+          "estimated_engine_memory_bytes": 10055952
+        },
+        {
+          "order": 3,
+          "variant": "runtime",
+          "seconds": [
+            9.354426403,
+            9.679446715
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 28
+              },
+              "cpuset": {
+                "/top-app": 28
+              },
+              "allowed_cpus": {
+                "4": 28
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3321600,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 11412
+          },
+          "raw_peak": 1.29255211353302,
+          "master_peak": 0.937345564365387,
+          "estimated_engine_memory_bytes": 10055952
+        },
+        {
+          "order": 4,
+          "variant": "baseline",
+          "seconds": [
+            12.88663135,
+            12.903821662
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 37
+              },
+              "cpuset": {
+                "/top-app": 37
+              },
+              "allowed_cpus": {
+                "4": 37
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1209600
+              ]
+            },
+            "rss_high_water_observed_kib": 11384
+          },
+          "raw_peak": 1.29255211353302,
+          "master_peak": 0.937345564365387,
+          "estimated_engine_memory_bytes": 10054040
+        }
+      ],
+      "eligible_samples": {
+        "baseline": 4,
+        "runtime": 4
+      },
+      "median_eligible_seconds": {
+        "baseline": 12.899649865,
+        "runtime": 9.459787391999999
+      }
+    },
+    {
+      "composer": "colossus",
+      "seed": 13101,
+      "bars": 8,
+      "frames": 1144630,
+      "workers": 4,
+      "requested_affinity": "2-5",
+      "trials": [
+        {
+          "order": 1,
+          "variant": "baseline",
+          "seconds": [
+            13.953920255,
+            13.999484838
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 41
+              },
+              "cpuset": {
+                "/top-app": 41
+              },
+              "allowed_cpus": {
+                "2-5": 41
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 12536
+          },
+          "raw_peak": 1.0581084489822388,
+          "master_peak": 0.926472008228302,
+          "estimated_engine_memory_bytes": 10029264
+        },
+        {
+          "order": 2,
+          "variant": "runtime",
+          "seconds": [
+            9.723406246,
+            9.70621083
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 29
+              },
+              "cpuset": {
+                "/top-app": 29
+              },
+              "allowed_cpus": {
+                "2-5": 29
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 12572
+          },
+          "raw_peak": 1.0581084489822388,
+          "master_peak": 0.926472008228302,
+          "estimated_engine_memory_bytes": 10031032
+        },
+        {
+          "order": 3,
+          "variant": "runtime",
+          "seconds": [
+            9.718481506,
+            9.661209997
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 29
+              },
+              "cpuset": {
+                "/top-app": 29
+              },
+              "allowed_cpus": {
+                "2-5": 29
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 12408
+          },
+          "raw_peak": 1.0581084489822388,
+          "master_peak": 0.926472008228302,
+          "estimated_engine_memory_bytes": 10031032
+        },
+        {
+          "order": 4,
+          "variant": "baseline",
+          "seconds": [
+            13.981177026,
+            13.984967651
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 41
+              },
+              "cpuset": {
+                "/top-app": 41
+              },
+              "allowed_cpus": {
+                "2-5": 41
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 12448
+          },
+          "raw_peak": 1.0581084489822388,
+          "master_peak": 0.926472008228302,
+          "estimated_engine_memory_bytes": 10029264
+        }
+      ],
+      "eligible_samples": {
+        "baseline": 4,
+        "runtime": 4
+      },
+      "median_eligible_seconds": {
+        "baseline": 13.9830723385,
+        "runtime": 9.712346168
+      }
+    },
+    {
+      "composer": "phrase-legacy",
+      "seed": 1729,
+      "bars": 32,
+      "frames": 3123689,
+      "workers": 4,
+      "requested_affinity": "2-5",
+      "trials": [
+        {
+          "order": 1,
+          "variant": "baseline",
+          "seconds": [
+            0.963713593,
+            0.957123124
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 3
+              },
+              "cpuset": {
+                "/top-app": 3
+              },
+              "allowed_cpus": {
+                "2-5": 3
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 9624
+          },
+          "raw_peak": 0.4782392382621765,
+          "master_peak": 0.4782392382621765,
+          "estimated_engine_memory_bytes": 5646660
+        },
+        {
+          "order": 2,
+          "variant": "runtime",
+          "seconds": [
+            0.926957031,
+            0.923649375
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 3
+              },
+              "cpuset": {
+                "/top-app": 3
+              },
+              "allowed_cpus": {
+                "2-5": 3
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 9320
+          },
+          "raw_peak": 0.4782392382621765,
+          "master_peak": 0.4782392382621765,
+          "estimated_engine_memory_bytes": 5646660
+        },
+        {
+          "order": 3,
+          "variant": "runtime",
+          "seconds": [
+            0.92563078,
+            0.926775624
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 3
+              },
+              "cpuset": {
+                "/top-app": 3
+              },
+              "allowed_cpus": {
+                "2-5": 3
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 9328
+          },
+          "raw_peak": 0.4782392382621765,
+          "master_peak": 0.4782392382621765,
+          "estimated_engine_memory_bytes": 5646660
+        },
+        {
+          "order": 4,
+          "variant": "baseline",
+          "seconds": [
+            0.932527969,
+            0.945382761
+          ],
+          "placement_eligible": true,
+          "placement": {
+            "counts": {
+              "cpu_cgroup": {
+                "/top-app": 3
+              },
+              "cpuset": {
+                "/top-app": 3
+              },
+              "allowed_cpus": {
+                "2-5": 3
+              }
+            },
+            "policy_khz_range": {
+              "policy0": [
+                3532800,
+                3532800
+              ],
+              "policy6": [
+                1017600,
+                1017600
+              ]
+            },
+            "rss_high_water_observed_kib": 9640
+          },
+          "raw_peak": 0.4782392382621765,
+          "master_peak": 0.4782392382621765,
+          "estimated_engine_memory_bytes": 5646660
+        }
+      ],
+      "eligible_samples": {
+        "baseline": 4,
+        "runtime": 4
+      },
+      "median_eligible_seconds": {
+        "baseline": 0.9512529425,
+        "runtime": 0.926203202
+      }
+    }
+  ],
+  "parity": {
+    "afterhours": {
+      "file_sha256": {
+        "score.json": "2dc73225011df63c25ff70c898f642a9c68128313958a4191823b08749f1769b",
+        "score.mid": "38528a7aee71dfa6269afaa5129d6959312963d401b5840ee6400130ddf2a4d4",
+        "raw.wav": "c0acde39eba4db875093df54aeb1f1b09fb777fab97a8396f10414908772ef75",
+        "master.wav": "48ea66f61cf6df02b8e6b16b857cca9b7b160f53d038386f10ccab9de4b4d314",
+        "stems/01-lead.wav": "256e5ef02dbe86f8b2e73d5765d4d214a053b08109ee2e4c4e622c0aa97afaa0",
+        "stems/02-harmony.wav": "1b3d633555743a49557cbadda7c58340f67b29769f7047d45949150c0d1c945a",
+        "stems/03-brass.wav": "2ffe04a39fc35e54313d7913fb0817a6099a7b94d6ef26024114a80426d3f1e6",
+        "stems/04-atmosphere.wav": "7786168c575c9e6a1adc34c6f4121b66f4f26fe46fcd67e56af585464fec4afc",
+        "stems/05-arp.wav": "f3f061e5820457eac684ab653477c8684a26e3ca1d0d4a878d919395b4a2ae7a",
+        "stems/06-pluck.wav": "84263d4947cb930c4fa096ba2e2462ee33b70c355f917bce683b38ea13a0d12c",
+        "stems/07-focus.wav": "6d78d4cc78b8d895a648c1dcfed267edb8be0992009b87798e8c631cfdb8abf2",
+        "stems/08-pulse-bass.wav": "1a83071fc8a43699485196ff7eaa710a797e49f32c745c490e8a69a20ef5f8b5",
+        "stems/09-sub.wav": "cacade11f695d013fc761f1b67fb1cc3076132dc927cf006d9fccdb98a6c2e95",
+        "stems/10-sub-boom.wav": "cead6c9adcbbce837eb35bd508d74f5afd4b3337187d13254a9e6c9126a615c8",
+        "stems/11-kick.wav": "62ac449b935ac1c0f3be77672b64ce2d58aa3737cf15a09f3f1a2a489175a7da",
+        "stems/12-snare.wav": "9ada38bbba077bfa8940d396227d92f247617377d9d88fc8dd6c0b32d10f1e00",
+        "stems/13-hat.wav": "4a98612f768402713a6f4fa5a24a49a07f516199fa0578a10eb243823a9a8e1a",
+        "stems/14-crash.wav": "7baa79e775eb62aea4e3073892e89d66d274c8dd8d2bf1448cc39b17c92aa700",
+        "stems/15-riser.wav": "3f74104976660d078695af836193d4969f9254da3cb7e288749e17f5039140e2",
+        "stems/16-reverb.wav": "f15e1c516a13be6002d04b8352fdbf6af2e2e945b2718e06c7205844a38b67c7"
+      },
+      "sample_rate": 48000,
+      "frames": 1014929
+    },
+    "colossus": {
+      "file_sha256": {
+        "score.json": "9056313e52c6d03ef2023b68bb88692d8d707f84e7bac874a14e022880d7b4bc",
+        "score.mid": "00ef771250a56ce2bf62d941e7e34ad2952d85b9586d0b9101165900c2451498",
+        "raw.wav": "7dcbd058ee765790530e527696471c4f6691644888ec6a0726c72705e6d30801",
+        "master.wav": "56e3e6d2d6f503deeba8ddcc05444a525c9cb79d588cdee45286748766e24ff7",
+        "stems/01-braaam.wav": "36d46c0b9b43fb73f737f969da01316132711bef04265757f4cbc976476102c6",
+        "stems/02-choir-high.wav": "c321fb9e4a741b152dafe12c44a0fc42892dffe2e5f7c5b338607aa37525dfd5",
+        "stems/03-choir-low.wav": "badf7b3d64bfe4f29efd392956cbea28fa546726546c95e1aa8ac9b697b36b57",
+        "stems/04-cosmos.wav": "44f0c124bb4e51c5aeb7490eccf2468207f5a65a873ec46422245396959f1e35",
+        "stems/05-cascade-storm.wav": "1673319d9c060c70a7ba7f00212e42a29a4e6359e8b0731e52fe7267cd3e7f40",
+        "stems/06-ostinato.wav": "78c5501041f70e55c31b44e03eae5f0e24b87ff263f4389dbf8929fca8a7ab13",
+        "stems/07-packets.wav": "41312803cf559f286ceb6f76fcc72f667f0fb6dbfea8dc0b5cec4cfd2aeec244",
+        "stems/08-tectonic.wav": "ad55e551c646c5cf423c448627c2c696310bf9e7b1d0f99f3fd0b9b2acfe930d",
+        "stems/09-pulse.wav": "f2473bf0b22a79f215e951be29c130a704291d1babea6c3cde47062c37756f49",
+        "stems/10-sub-boom.wav": "6b06228c7ef8b4ad4516227bf4c724c8c68fbac45c84c1fc1f2476ec4504c863",
+        "stems/11-kick.wav": "08828596cd6a674380970972e507fd624984278633fc0fc6b6120d257489b97f",
+        "stems/12-snare.wav": "74a13974416ac48c749f04248203745e12875df0ec4578d6dca234066e284dc4",
+        "stems/13-shimmer.wav": "0b86ed076d817430c2b5db18aaef1d20dbed743a422061275c9a170a2cb284dd",
+        "stems/14-riser.wav": "6c178e2da403ffbf6d611e5134b640c0438e61e1b4f54e0b99d891f74cdf8945",
+        "stems/15-reverb.wav": "13ea922d49a78e5538a7843de59be7041d8cc417c9f70ae6350ff39e068600f7"
+      },
+      "sample_rate": 48000,
+      "frames": 1144630
+    },
+    "monolith": {
+      "file_sha256": {
+        "score.json": "b4f6ee0a7347ed73b02d32bcfbd4eaa2afbfa30acad0149d937f959728614f03",
+        "score.mid": "d7dbe52645d3c2a712c7c48b6b5d84b823d86120314bbf08b516f8a3112ae37e",
+        "raw.wav": "ba46d8398bc9cb53e6fae7d86db2ce64ac8c48a82b5bfa575cf7f7e72233a495",
+        "master.wav": "d7976112800ecc1c4868151e90b8ab4b8e331195b74431c95ff1024e0b498af8",
+        "stems/01-lead.wav": "baf5366140b612c6d31c8550e3c8d346ed04f882ce3871bbb4eaf0f403541c23",
+        "stems/02-atmosphere.wav": "7430b45acf7e4eac1cd18cb4f877252462b30e97e2996ad4ac75dbbe6a2a0357",
+        "stems/03-focus.wav": "16925a8b12faa86fad30c42ccd226eb7a36eda6b34a3d67e73e1f7c9979ef023",
+        "stems/04-vocal.wav": "9ab8d133ff82a7e7336d78441b392dcedba653336b9f9a8025ae5d945854bc99",
+        "stems/05-sub.wav": "f54ed4018fde43aa1f605905625aed6a1169b84b4fd2e890b9a149a5091a0eb6",
+        "stems/06-kick.wav": "fcd7b989777402361a984df10139fa0dd58da9915993ad3cff5ac732ba0a8760",
+        "stems/07-snare.wav": "898e26707fa38b523441b4166cd7fd835ab51a2db93e8187a5962bad0e85a5b6",
+        "stems/08-hat.wav": "9a89f6a2e6cf61294a5b6263b1ad397fe989c0a5182f4509d0d3d7764532bcf2",
+        "stems/09-crash.wav": "89bd57491d67ea0a6795e17d3533777ca003cfda16e5ffebf83584ec50e19519",
+        "stems/10-riser.wav": "75b24dae0ce59f4534816b36f96a695e71aa8c3498d8ec77452519a6c30a800a",
+        "stems/11-reverb.wav": "61610eaecab164b9e29d2953c819b8df9493f4d7aa62dc4ca5725e9de9bfea9a"
+      },
+      "sample_rate": 48000,
+      "frames": 1060693
+    },
+    "kinetic": {
+      "file_sha256": {
+        "score.json": "3acea321e5eb7a19caf0b4f08390d1d21ea21534c87abd963a5a7c6b5d78b49e",
+        "score.mid": "291d6f0c3d6393234d083b9786444cf0756db002995808d4f94b43d00f81cab1",
+        "raw.wav": "dc271f14608a2794274ff923c894c3c11619ce7bfa4e0cb4ef777e347d50a7d4",
+        "master.wav": "dc271f14608a2794274ff923c894c3c11619ce7bfa4e0cb4ef777e347d50a7d4",
+        "stems/01-pilot.wav": "2696e3cac653b0287cd129d93ba9de80dd6fc9b254b5ff28004654136b4bc075",
+        "stems/02-vocal.wav": "ea0d0b53ab6b1c23c1ce13998c93c3318666d0e8074b01e4c2fa30f126e53037",
+        "stems/03-common-tones.wav": "013d211df2ddac10824eab5e6a8b3b5814ebe68168ece78d46e6b41cf0be80ff",
+        "stems/04-chime.wav": "55adcccd7427fc7b5520dde17bd7b829a3d880999de233bd8a9bea3b526cea02",
+        "stems/05-sub.wav": "6b0513c078a316c3fe1af20304cc460a7f729e332facbbbd4e2c377ec51ec542",
+        "stems/06-kick.wav": "7dd8ff1bf0c7dbf9b1c1679930379efed0cc6f994e8ff9caa0f6b6cfb92d78ad",
+        "stems/07-snare.wav": "08b3f211cd8fbd6b7097b32be57c146a1a12c5a4d916f19ec8f8bdccd6261384",
+        "stems/08-hat.wav": "d5b8112b98dc8dbcc3e6edb016c8a452e8a6c544a030491d80fc0a63ff7e5dad",
+        "stems/09-crash.wav": "dd7dab473d1f1b0a18054ef2304e91ee7dfd59227c6e64c79b1fdfd1b376378b",
+        "stems/10-riser.wav": "a2994d48884b77da1dc2b15644538d2f0c485f85297ae803691cfa72eae847fb",
+        "stems/11-sparkle.wav": "f2c469fb6fc563744e91de98d88d06f9d81c178fd0a70309d87f213ec960b7c4",
+        "stems/12-reverb.wav": "433ef6d04091aeb8025c24279b42f42dde3eb73912ef0f6576aa7ed39b8b2247"
+      },
+      "sample_rate": 16000,
+      "frames": 352860
+    },
+    "phrase-legacy": {
+      "file_sha256": {
+        "score.json": "e3d9cb5fb51c1ea52e51662e1ceafb72f0463536ca14ec436f03cad893a3a70d",
+        "score.mid": "99a534fb79ebd2b6e9d98ed080ebdec3772fe9eafab0f937a11973d9b2ddabe1",
+        "raw.wav": "5abe55ee0583f2390aad052ce629f5773edf623cfa92fc3fdc189a3b1b57a1da",
+        "master.wav": "5abe55ee0583f2390aad052ce629f5773edf623cfa92fc3fdc189a3b1b57a1da",
+        "stems/01-lead.wav": "4c7e328815b4022c606c489234e2a6488ca8db8ab6361c6083eb8716cc8acc2c",
+        "stems/02-pad.wav": "c45a03d36052d4deda93ba14107b256a97ae7c971e13043f8f5b729e71ad14aa",
+        "stems/03-bass.wav": "6bab653cc4fcd185b4b43059a61b98e18c087f249d7b4c6cf80c0330c659c9cf",
+        "stems/04-pluck.wav": "1541c2968ca1067df145bd74d63cd61097e93f42b020a832f233ac0eb99c1944",
+        "stems/05-bell.wav": "b10b020f83489878aedeaea5c00cd7cb251e869d3d7a0055b0147b4b29a58cbc",
+        "stems/06-kick.wav": "e2bc002a4649f35dc54cf799dc98873f3d4e71cded38bae719fc0cdbe1390642",
+        "stems/07-snare.wav": "bd2fc88050bd350144e1a4d04b6e9050a6047c5c73bd945167261836a96e678e",
+        "stems/08-hat.wav": "9504e86ae0e70eddf8c3d2d471bad15d34168004c94bffddcb9d0f0a80e3fbce",
+        "stems/09-swell.wav": "aafd390116194bec54f992684825753e584918585d6c9a216453d6313b108ead"
+      },
+      "sample_rate": 48000,
+      "frames": 996922
+    }
+  }
+}
