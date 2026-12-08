@@ -554,6 +554,7 @@ fn compose_monolith(o: ComposeOptions) -> Result<Score> {
         phrases,
         harmony,
         master_glue: false,
+        room: None,
         tracks,
     };
     score.validate()?;
@@ -1395,6 +1396,7 @@ fn compose_afterhours(o: ComposeOptions) -> Result<Score> {
         phrases,
         harmony,
         master_glue: true,
+        room: None,
         tracks,
     };
     score.validate()?;
@@ -2000,6 +2002,7 @@ fn compose_colossus(o: ComposeOptions) -> Result<Score> {
         phrases,
         harmony,
         master_glue: true,
+        room: None,
         tracks,
     };
     score.validate()?;
@@ -2563,6 +2566,7 @@ fn compose_kinetic(o: ComposeOptions) -> Result<Score> {
         phrases,
         harmony,
         master_glue: false,
+        room: None,
         tracks,
     };
     score.validate()?;
@@ -2847,6 +2851,7 @@ impl Composer for Atlas {
             phrases,
             harmony,
             master_glue: false,
+            room: None,
             tracks,
         };
         score.validate()?;

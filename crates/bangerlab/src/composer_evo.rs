@@ -867,6 +867,7 @@ impl ComposerGenotype {
             phrases,
             harmony,
             master_glue: self.production.master_glue,
+            room: None,
             tracks,
         };
         score.validate()?;

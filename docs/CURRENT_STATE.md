@@ -37,6 +37,10 @@ for the tested Afterhours score and 30.5% for Colossus on the SM-S938U.
 Five composer replays matched the reference build byte for byte.
 [Workloads, device placement, and parity evidence](PERFORMANCE.md#studio-dsp-pass)
 
+Schema 2 scores can select and shape the shared room independently of master
+glue. Four level-matched Afterhours variants exercise both controls.
+[Replay and listening comparison](experiments/room-01.md)
+
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
 run on `aarch64-linux-android`. Desktop Linux remains a portability target

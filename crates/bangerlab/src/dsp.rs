@@ -1472,6 +1472,15 @@ pub struct Reverb {
 
 impl Reverb {
     pub fn new(rate: u32) -> Self {
+        Self::with_shape(rate, None, None, None)
+    }
+
+    pub(crate) fn with_shape(
+        rate: u32,
+        decay_s: Option<f32>,
+        damping_hz: Option<f32>,
+        low_cut_hz: Option<f32>,
+    ) -> Self {
         let sr = rate as f32;
         let scale = sr / 48_000.0;
         let scaled = |base: f32, min: usize| ((base * scale).round() as usize).max(min);
@@ -1491,16 +1500,17 @@ impl Reverb {
             scaled(2381.0, 16),
             scaled(2953.0, 16),
         ];
-        let decay = lengths.map(|len| 10f32.powf(-3.0 * len as f32 / (sr * 2.1)));
+        let decay =
+            lengths.map(|len| 10f32.powf(-3.0 * len as f32 / (sr * decay_s.unwrap_or(2.1))));
         let lines = lengths.map(|len| vec![0.0; len]);
         Self {
-            hpf_coeff: pole(160.0, sr),
+            hpf_coeff: pole(low_cut_hz.unwrap_or(160.0), sr),
             hpf_state: [0.0; 2],
             diffusers,
             lines,
             cursors: [0; 4],
             decay,
-            damp_coeff: pole(4200.0, sr),
+            damp_coeff: pole(damping_hz.unwrap_or(4200.0), sr),
             damp_state: [0.0; 4],
         }
     }
@@ -1810,6 +1820,15 @@ pub struct HallReverb {
 
 impl HallReverb {
     pub fn new(rate: u32) -> Self {
+        Self::with_shape(rate, None, None, None)
+    }
+
+    pub(crate) fn with_shape(
+        rate: u32,
+        decay_s: Option<f32>,
+        damping_hz: Option<f32>,
+        low_cut_hz: Option<f32>,
+    ) -> Self {
         let sr = rate as f32;
         let scale = sr / 48_000.0;
         let scaled = |base: f32, min: usize| ((base * scale).round() as usize).max(min);
@@ -1830,17 +1849,17 @@ impl HallReverb {
         let pad = scaled(16.0, 4);
         let lengths = BASE.map(|b| scaled(b, 24) + pad);
         let base_delays = BASE.map(|b| (b * scale).max(16.0));
-        let decay = base_delays.map(|len| 10f32.powf(-3.0 * len / (sr * 3.4)));
+        let decay = base_delays.map(|len| 10f32.powf(-3.0 * len / (sr * decay_s.unwrap_or(3.4))));
         let lines = lengths.map(|len| vec![0.0; len]);
         Self {
-            hpf_coeff: pole(140.0, sr),
+            hpf_coeff: pole(low_cut_hz.unwrap_or(140.0), sr),
             hpf_state: [0.0; 2],
             diffusers,
             lines,
             base_delays,
             cursors: [0; 8],
             decay,
-            damp_coeff: pole(5200.0, sr),
+            damp_coeff: pole(damping_hz.unwrap_or(5200.0), sr),
             damp_state: [0.0; 8],
             lfo_phase: [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875],
             lfo_inc: LFO_HZ.map(|hz| hz / sr),

@@ -6,7 +6,7 @@ use crate::{
         reese_voice_bytes, smooth, spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf,
         Chorus, HallReverb, Kind, MasterGlue, PingPongDelay, Reverb, Stereo, TrackHpf, Voice,
     },
-    music::{ControlTarget, Score, Track, PPQ},
+    music::{ControlTarget, RoomMode, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
     require,
     rng::derive,
@@ -122,11 +122,7 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
         bytes += 1024 * 1024;
     }
     if score.tracks.iter().any(|track| track.reverb > 0.0) {
-        let rev_bytes = if score.master_glue {
-            HallReverb::new(opt.rate).memory_bytes()
-        } else {
-            Reverb::new(opt.rate).memory_bytes()
-        };
+        let rev_bytes = BusReverb::new(score, opt.rate).memory_bytes();
         bytes += rev_bytes + 2 * opt.slab * size_of::<Stereo>() + 65_536;
     }
     bytes += 2 * 1024 * 1024 + score.tracks.len() * 65_536;
@@ -399,16 +395,67 @@ pub trait Sink {
     fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> Result<()>;
 }
 
-enum BusReverb {
+enum ReverbKernel {
     Standard(Reverb),
     Hall(HallReverb),
 }
 
+struct BusReverb {
+    kernel: ReverbKernel,
+    pre_delay: Vec<Stereo>,
+    cursor: usize,
+}
+
 impl BusReverb {
-    fn process(&mut self, input: &[Stereo], out: &mut [Stereo]) {
-        match self {
-            Self::Standard(r) => r.process(input, out),
-            Self::Hall(r) => r.process(input, out),
+    fn new(score: &Score, rate: u32) -> Self {
+        let kernel = match score.room {
+            Some(room) => match room.mode {
+                RoomMode::Standard => ReverbKernel::Standard(Reverb::with_shape(
+                    rate,
+                    room.decay_s,
+                    room.damping_hz,
+                    room.low_cut_hz,
+                )),
+                RoomMode::Hall => ReverbKernel::Hall(HallReverb::with_shape(
+                    rate,
+                    room.decay_s,
+                    room.damping_hz,
+                    room.low_cut_hz,
+                )),
+            },
+            None if score.master_glue => ReverbKernel::Hall(HallReverb::new(rate)),
+            None => ReverbKernel::Standard(Reverb::new(rate)),
+        };
+        let ms = score.room.map_or(0, |room| u32::from(room.pre_delay_ms));
+        let frames = (rate * ms + 500) / 1000;
+        Self {
+            kernel,
+            pre_delay: vec![[0.0; 2]; frames as usize],
+            cursor: 0,
+        }
+    }
+
+    fn memory_bytes(&self) -> usize {
+        let kernel_bytes = match &self.kernel {
+            ReverbKernel::Standard(r) => r.memory_bytes(),
+            ReverbKernel::Hall(r) => r.memory_bytes(),
+        };
+        kernel_bytes + self.pre_delay.len() * size_of::<Stereo>()
+    }
+
+    fn process(&mut self, input: &mut [Stereo], out: &mut [Stereo]) {
+        if !self.pre_delay.is_empty() {
+            for sample in input.iter_mut() {
+                std::mem::swap(sample, &mut self.pre_delay[self.cursor]);
+                self.cursor += 1;
+                if self.cursor == self.pre_delay.len() {
+                    self.cursor = 0;
+                }
+            }
+        }
+        match &mut self.kernel {
+            ReverbKernel::Standard(r) => r.process(input, out),
+            ReverbKernel::Hall(r) => r.process(input, out),
         }
     }
 }
@@ -460,7 +507,7 @@ impl<S: Sink> Mixer<'_, S> {
 
     fn finish_reverb(&mut self, count: usize, start: usize, len: usize) -> Result<()> {
         if let Some(reverb) = &mut self.reverb {
-            reverb.process(&self.reverb_send[..len], &mut self.reverb_out[..len]);
+            reverb.process(&mut self.reverb_send[..len], &mut self.reverb_out[..len]);
             for (i, (raw, sample)) in self.raw[..len]
                 .iter_mut()
                 .zip(&mut self.reverb_out[..len])
@@ -546,13 +593,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         raw: vec![[0.0; 2]; opt.slab],
         master: vec![[0.0; 2]; opt.slab],
         reverb_sends: score.tracks.iter().map(|t| t.reverb).collect(),
-        reverb: has_reverb.then(|| {
-            if score.master_glue {
-                BusReverb::Hall(HallReverb::new(opt.rate))
-            } else {
-                BusReverb::Standard(Reverb::new(opt.rate))
-            }
-        }),
+        reverb: has_reverb.then(|| BusReverb::new(score, opt.rate)),
         reverb_send: if has_reverb {
             vec![[0.0; 2]; opt.slab]
         } else {

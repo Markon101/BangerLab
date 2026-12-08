@@ -1,0 +1,116 @@
+{
+  "source_score": {
+    "compose_args": [
+      "--composer",
+      "afterhours",
+      "--bars",
+      "16",
+      "--seed",
+      "12101",
+      "--root",
+      "C#2",
+      "--genre",
+      "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+      "--creativity",
+      "0.76"
+    ],
+    "sha256": "4a823630bbb13320ab5d42cf62455ac8daadeee8e853e1d1f93bae0c75e943e8"
+  },
+  "rate": 48000,
+  "workers": 4,
+  "slab": 8192,
+  "listening_flac_bits": 24,
+  "listen_target_rms_dbfs": -15.110528350216018,
+  "auditions": [
+    {
+      "name": "Near-Plain",
+      "room": {
+        "mode": "standard",
+        "decay_s": 1.2,
+        "damping_hz": 6500,
+        "low_cut_hz": 160,
+        "pre_delay_ms": 15
+      },
+      "master_glue": false,
+      "unattenuated_rms_dbfs": -15.110528350216018,
+      "unattenuated_peak": 0.9285205602645874,
+      "clip_samples": 0,
+      "technical_pass": true,
+      "frames": 1886070,
+      "listening_gain_db": 0.0,
+      "listening_rms_dbfs": -15.110528380530058,
+      "flac_sha256": "32d408ddbf3ee9cc8de200bdc44146a4d30478ca420dca07d5ed2a0d7e70bb6f"
+    },
+    {
+      "name": "Near-Glue",
+      "room": {
+        "mode": "standard",
+        "decay_s": 1.2,
+        "damping_hz": 6500,
+        "low_cut_hz": 160,
+        "pre_delay_ms": 15
+      },
+      "master_glue": true,
+      "unattenuated_rms_dbfs": -14.120167655906554,
+      "unattenuated_peak": 0.9299942255020142,
+      "clip_samples": 0,
+      "technical_pass": true,
+      "frames": 1886070,
+      "listening_gain_db": -0.990360694309464,
+      "listening_rms_dbfs": -15.11052820098005,
+      "flac_sha256": "21bd68250b9802befe2fc6e54a210520f6bce7fb14209b03df5fe3e115f43fad"
+    },
+    {
+      "name": "Wide-Plain",
+      "room": {
+        "mode": "hall",
+        "decay_s": 4.2,
+        "damping_hz": 4800,
+        "low_cut_hz": 180,
+        "pre_delay_ms": 35
+      },
+      "master_glue": false,
+      "unattenuated_rms_dbfs": -15.099184914972641,
+      "unattenuated_peak": 0.9306483864784241,
+      "clip_samples": 0,
+      "technical_pass": true,
+      "frames": 1886070,
+      "listening_gain_db": -0.011343435243377442,
+      "listening_rms_dbfs": -15.110528332112326,
+      "flac_sha256": "c66ab97a54259711abc4591dce02c6264ee044c643c759e864d27a01157110d5"
+    },
+    {
+      "name": "Wide-Glue",
+      "room": {
+        "mode": "hall",
+        "decay_s": 4.2,
+        "damping_hz": 4800,
+        "low_cut_hz": 180,
+        "pre_delay_ms": 35
+      },
+      "master_glue": true,
+      "unattenuated_rms_dbfs": -14.108343812324396,
+      "unattenuated_peak": 0.9301210045814514,
+      "clip_samples": 0,
+      "technical_pass": true,
+      "frames": 1886070,
+      "listening_gain_db": -1.0021845378916225,
+      "listening_rms_dbfs": -15.11052853947283,
+      "flac_sha256": "0ca007e4b2486e8bfbaf49947365cc2ad727426e3bab764867199e65438aacd6"
+    }
+  ],
+  "checks": {
+    "dry_stems_and_midi": "byte-identical across four variants",
+    "raw_and_reverb": "byte-identical across master-glue settings within each room",
+    "room_return": "distinct across room choices",
+    "masters": "distinct across master-glue settings",
+    "room_absent_replay": {
+      "reference_revision": "1bdc8f27f054f2630b565d9dc336c5ec8df490a3",
+      "matched_export_files": {
+        "afterhours": 20,
+        "kinetic": 16,
+        "phrase-legacy": 13
+      }
+    }
+  }
+}

@@ -340,9 +340,33 @@ ffmpeg -y -i runs/nocturnal-monolith/master.wav -c:a flac -sample_fmt s32 \
 
 Copy `presets/genres` to a working folder (e.g. `runs/my-genres`), edit values (`bpm` in `40..=240`, scalar priors in `0.0..=1.0` for `darkness`, `density`, `swing`, `tension`, `drive`, `space`, `motif`), and pass `--genre-dir runs/my-genres`.
 
-### C. Editing a `score.json` (`drive`, studio FX, `master_glue`, `glide`, `automation`)
+### C. Editing a `score.json`
 
-Schema 2 scores support `master_glue: true` (enabling sub-mono `<120 Hz`, stereo VCA RMS glue, 8 kHz air shelf, and modulated 8-line FDN `HallReverb`), per-track `reverb`, `drive`, `chorus`, `delay`, `air` (`0..=1`), and `hpf_hz` (`0..=2000`), plus `automation` (`ControlPoint { tick, target: "tone" | "motion" | "gain", value }`, strictly increasing ticks per target, max 4096 points/track), and per-note `glide_cents` (`-2400..=2400`) + `glide_ms` (`0..=5000`, `0` = full note gate). After editing a score JSON, re-render with `bangerlab render`.
+Schema 2 scores support per-track `reverb`, `drive`, `chorus`, `delay`, `air`,
+and `hpf_hz`, plus automation and per-note pitch glides. The
+`master_glue` flag enables stereo-linked compression, low-end alignment,
+and air shaping on the master. When `room` is omitted, this flag also
+selects the stock hall in place of the stock standard reverb.
+
+Choose a room independently by adding a top-level `room` object to a copy
+of the score. This example keeps the hall return behind the dry transients.
+
+```json
+{
+  "room": {
+    "mode": "hall",
+    "decay_s": 4.2,
+    "damping_hz": 4800,
+    "low_cut_hz": 180,
+    "pre_delay_ms": 35
+  }
+}
+```
+
+Keep at least one positive track `reverb` send. Set `master_glue` to the
+desired value and render the edited file with
+`bangerlab render runs/my-score.json --out runs/my-room`.
+[Score field ranges and defaults](docs/MUSIC_REPRESENTATION.md)
 
 ### D. Running a Hybrid Conditioning Comparison (e.g., for Treblo)
 
@@ -362,6 +386,6 @@ bangerlab oracle compare-conditioning \
 
 - **Target directory/file must not exist**: `generate`, `compose`, `render`, `synth`, `evolve`, `math demo/frontier2/render/evolve`, `foundry generate/replay`, and `oracle curate` intentionally refuse to overwrite existing outputs (`create_new`). Pick a fresh path for each run. (Only `oracle rate --ledger` updates an existing ledger atomically.)
 - **Nyquist guard (`0.45 * rate`)**: Pitched fundamentals at or above `0.45 * sample_rate` are rejected in `synth` and silenced by the renderer; all additive/modal/cascade/spectral-pad/wave-packet partials above `0.45 * rate` are pruned automatically.
-- **Schema 1 vs. Schema 2**: Schema 1 scores forbid non-empty `timing`, non-zero `reverb`/`drive`/`chorus`/`delay`/`hpf_hz`/`air`, `master_glue: true`, non-empty `automation`, and non-zero `glide_cents`/`glide_ms`.
+- **Schema 1 vs. Schema 2**: Schema 1 scores forbid non-empty `timing`, non-zero `reverb`/`drive`/`chorus`/`delay`/`hpf_hz`/`air`, `master_glue: true`, a `room` object, non-empty `automation`, and non-zero `glide_cents`/`glide_ms`.
 - **Memory budget (`--memory-mib`)**: `render` preflights worst-case concurrent voice polyphony (max `128` voices/track including release tails) and delay/reverb buffers before spawning workers. Raise `--memory-mib` if rendering dense scores with many long-release `spectral_pad` or `waveguide` tracks.
 - **Reproducibility**: Same binary, `score.json`, `seed`, and `rate` produce byte-identical `master.wav`, `raw.wav`, stems, and MIDI across `--threads` and `--slab` settings.

@@ -43,9 +43,27 @@ schema 2 scores.
 Schema 2 also supports track `chorus`, `delay`, and `air` in `[0, 1]` and
 `hpf_hz` in `[0, 2000]`. A zero value bypasses the corresponding effect.
 The delay uses the opening tempo. The score-level `master_glue` flag enables
-the master bus processor and selects the modulated hall when any track sends
-to reverb. Schema 1 requires the new track fields to be zero and
-`master_glue` to be false. Omitted fields use those defaults.
+the master bus processor. Schema 1 requires these track fields to be zero,
+`master_glue` to be false, and `room` to be absent.
+
+Schema 2 accepts an optional score-level `room` object. Set `mode` to
+`standard` for the four-line FDN or `hall` for the modulated eight-line FDN.
+The other fields are optional.
+
+| Field | Valid range | Standard default | Hall default |
+|---|---|---:|---:|
+| `decay_s` | 0.3–6 s nominal RT60 | 2.1 | 3.4 |
+| `damping_hz` | 800–16,000 Hz | 4,200 | 5,200 |
+| `low_cut_hz` | 20–600 Hz | 160 | 140 |
+| `pre_delay_ms` | 0–120 whole milliseconds | 0 | 0 |
+
+The pre-delay shifts the summed reverb send by the nearest whole frame.
+Room settings are active when at least one track has a positive `reverb` send.
+The damping filter coefficient respects the sample-rate guard in the DSP.
+With `room` omitted, the established render uses the stock hall when
+`master_glue` is true and the stock standard reverb otherwise. Composers
+leave `room` absent by default. Older binaries reject score files containing
+the new field.
 
 A genre profile contains BPM and scalar priors in `[0,1]` for darkness,
 density, swing, tension, drive, space, and motif recurrence. A blend forms a

@@ -150,6 +150,39 @@ impl TimingChange {
     }
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomMode {
+    Standard,
+    Hall,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Room {
+    pub mode: RoomMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decay_s: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damping_hz: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_cut_hz: Option<f32>,
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub pre_delay_ms: u16,
+}
+
+impl Room {
+    fn validate(self) -> Result<()> {
+        require(
+            self.decay_s.is_none_or(|x| (0.3..=6.0).contains(&x))
+                && self.damping_hz.is_none_or(|x| (800.0..=16_000.0).contains(&x))
+                && self.low_cut_hz.is_none_or(|x| (20.0..=600.0).contains(&x))
+                && self.pre_delay_ms <= 120,
+            "invalid room settings (decay 0.3..=6 s, damping 800..=16000 Hz, low cut 20..=600 Hz, pre-delay 0..=120 ms)",
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Score {
@@ -169,6 +202,8 @@ pub struct Score {
     pub harmony: Vec<Harmony>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub master_glue: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Room>,
     pub tracks: Vec<Track>,
 }
 
@@ -237,10 +272,16 @@ impl Score {
     pub fn validate(&self) -> Result<()> {
         require(
             (self.schema == 2
-                || (self.schema == SCHEMA && self.timing.is_empty() && !self.master_glue))
+                || (self.schema == SCHEMA
+                    && self.timing.is_empty()
+                    && !self.master_glue
+                    && self.room.is_none()))
                 && (1..=256).contains(&self.bars),
             "invalid score schema or bar count",
         )?;
+        if let Some(room) = self.room {
+            room.validate()?;
+        }
         let valid_clock = |tempo, meter: [u8; 2]| {
             (250_000..=1_500_000).contains(&tempo)
                 && (1..=12).contains(&meter[0])
@@ -1238,6 +1279,7 @@ impl Composer for PhraseSearch {
             sections,
             harmony,
             master_glue: false,
+            room: None,
             tracks,
         };
         score.validate()?;

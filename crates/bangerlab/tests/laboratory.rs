@@ -10,7 +10,7 @@ use bangerlab::{
         primitives::{modular_bootstrap_lambda, SpectralCurve},
     },
     load_json,
-    music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Score},
+    music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Room, RoomMode, Score},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Options, Sink},
     rng::Rng,
@@ -50,6 +50,108 @@ impl Sink for NullSink {
     fn mix(&mut self, _: &[Stereo], _: &[Stereo]) -> bangerlab::Result<()> {
         Ok(())
     }
+}
+
+#[test]
+fn room_preserves_legacy_reverb_and_delays_only_the_send() {
+    #[derive(Default, PartialEq, Debug)]
+    struct Capture {
+        dry: Vec<Stereo>,
+        wet: Vec<Stereo>,
+        raw: Vec<Stereo>,
+        master: Vec<Stereo>,
+    }
+
+    impl Sink for Capture {
+        fn stem(&mut self, index: usize, samples: &[Stereo]) -> bangerlab::Result<()> {
+            if index == 2 {
+                self.wet.extend_from_slice(samples);
+            } else if index == 0 {
+                self.dry.extend_from_slice(samples);
+            }
+            Ok(())
+        }
+
+        fn mix(&mut self, raw: &[Stereo], master: &[Stereo]) -> bangerlab::Result<()> {
+            self.raw.extend_from_slice(raw);
+            self.master.extend_from_slice(master);
+            Ok(())
+        }
+    }
+
+    let rate = 8000;
+    let mut score = PhraseSearch
+        .compose(ComposeOptions {
+            seed: 103,
+            bars: 8,
+            genre: bangerlab::music::blend("cinematic", None).unwrap(),
+            creativity: 0.65,
+            root: None,
+        })
+        .unwrap();
+    score.tracks.truncate(2);
+    let standard = Room {
+        mode: RoomMode::Standard,
+        decay_s: None,
+        damping_hz: None,
+        low_cut_hz: None,
+        pre_delay_ms: 0,
+    };
+    score.room = Some(standard);
+    assert!(score.validate().is_err(), "schema 1 accepted a room");
+    score.schema = 2;
+    score.tracks[0].reverb = 0.35;
+
+    let capture = |score: &Score, threads, slab| {
+        let mut sink = Capture::default();
+        render::process(
+            score,
+            Options {
+                rate,
+                threads,
+                slab,
+                memory_mib: 96,
+            },
+            &mut sink,
+        )
+        .unwrap();
+        sink
+    };
+    for (mode, glue) in [(RoomMode::Standard, false), (RoomMode::Hall, true)] {
+        score.master_glue = glue;
+        score.room = None;
+        let implicit = capture(&score, 1, 517);
+        score.room = Some(Room { mode, ..standard });
+        let explicit = capture(&score, 2, 4096);
+        assert!(
+            implicit == explicit,
+            "explicit stock room changed the default render"
+        );
+        assert!(explicit.wet.iter().flatten().any(|x| x.abs() > 0.001));
+    }
+
+    score.master_glue = false;
+    score.room = Some(standard);
+    let early = capture(&score, 1, 517);
+    score.room = Some(Room {
+        pre_delay_ms: 37,
+        ..standard
+    });
+    let delayed = capture(&score, 2, 4096);
+    let shift = 296; // 37 ms at 8 kHz
+    let end = delayed.wet.len() - 800; // Before the common end fade.
+    assert!(early.dry == delayed.dry);
+    assert!(delayed.wet[..shift].iter().all(|&x| x == [0.0; 2]));
+    assert!(early.wet[..end - shift] == delayed.wet[shift..end]);
+    assert_eq!(delayed.master.last(), Some(&[0.0; 2]));
+
+    score.master_glue = true;
+    let glued = capture(&score, 1, 517);
+    assert!(delayed.raw == glued.raw);
+    assert!(delayed.master != glued.master);
+
+    score.room.as_mut().unwrap().decay_s = Some(f32::NAN);
+    assert!(score.validate().is_err(), "nonfinite room decay accepted");
 }
 
 #[test]
