@@ -1,7 +1,7 @@
 //! Bounded track rendering and a canonical mix order.
 use crate::{
     check_rate,
-    dsp::{pan, smooth, Kind, Reverb, Stereo, Voice},
+    dsp::{cascade_voice_bytes, pan, smooth, Kind, Reverb, Stereo, Voice},
     music::{ControlTarget, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
     require,
@@ -144,6 +144,8 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
                 .max(start + 1);
             let guide = if track.instrument.kind == Kind::Waveguide {
                 (opt.rate as f32 / hz + 2.0) as isize * 4
+            } else if track.instrument.kind == Kind::Cascade {
+                cascade_voice_bytes() as isize
             } else {
                 0
             };

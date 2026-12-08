@@ -1,0 +1,383 @@
+use bangerlab::{
+    dsp::{Instrument, Kind, Stereo, Voice},
+    export,
+    foundry::{self, CurriculumStage, GenerativeRecipe},
+    frontier::equation::{Equation, Expression, Unit},
+    load_json,
+    music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Score},
+    oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
+    render::{self, Options, Sink},
+    SCHEMA,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    f32::consts::TAU,
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> Self {
+        static COUNTER: AtomicU32 = AtomicU32::new(0);
+        let name = format!(
+            "bangerlab-lab-test-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        );
+        let exe = std::env::current_exe().unwrap();
+        let path = exe.parent().unwrap().join(name);
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct NullSink;
+impl Sink for NullSink {
+    fn mix(&mut self, _: &[Stereo], _: &[Stereo]) -> bangerlab::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn cascade_voice_replays_across_blocks_with_glides_and_automation() {
+    let rate = 48_000;
+    let inst = Instrument::preset(Kind::Cascade);
+    let make = || Voice::new(inst, rate, 110.0, 0, 12_000, 110, 1729).with_glide(-500, 120);
+    let tone: Vec<f32> = (0..18_000)
+        .map(|i| 0.25 + 0.65 * (i as f32 / 18_000.0))
+        .collect();
+    let motion: Vec<f32> = (0..18_000)
+        .map(|i| 0.85 - 0.50 * (i as f32 / 18_000.0))
+        .collect();
+
+    let mut full = vec![[0.0; 2]; 18_000];
+    let mut split = vec![[0.0; 2]; 18_000];
+    make().render_controlled(0, &mut full, [0.8; 2], None, Some((&tone, &motion)));
+    let mut v = make();
+    for (i, chunk) in split.chunks_mut(127).enumerate() {
+        let lo = i * 127;
+        let hi = lo + chunk.len();
+        v.render_controlled(
+            lo,
+            chunk,
+            [0.8; 2],
+            None,
+            Some((&tone[lo..hi], &motion[lo..hi])),
+        );
+    }
+    assert_eq!(full, split);
+    assert!(full.iter().flatten().all(|x| x.is_finite()));
+    let rms = (full
+        .iter()
+        .map(|s| f64::from(s[0] * s[0] + s[1] * s[1]))
+        .sum::<f64>()
+        / (2.0 * full.len() as f64))
+        .sqrt();
+    assert!(rms > 0.02, "cascade voice too quiet: {rms}");
+
+    // Verify integration inside render::process with Kind::Cascade.
+    let mut score = Atlas::Kinetic
+        .compose(ComposeOptions {
+            seed: 1729,
+            bars: 4,
+            genre: bangerlab::music::blend("hyperpop:0.8,progressive:0.2", None).unwrap(),
+            creativity: 0.75,
+            root: Some(57),
+        })
+        .unwrap();
+    score.tracks[0].instrument = inst;
+    let rep = render::process(&score, Options::default(), &mut NullSink).unwrap();
+    assert!(rep.raw_peak.is_finite() && rep.raw_peak > 0.01);
+}
+
+#[test]
+fn oracle_audio_score_stagnation_equation_audit_and_curation() {
+    let dir = Scratch::new();
+    let rate = 48_000;
+
+    // 1. Clean sine vs clipped signal.
+    let clean_wav = dir.0.join("clean.wav");
+    let mut w = export::float_wav(&clean_wav, rate).unwrap();
+    for i in 0..rate as usize {
+        let s = 0.5 * (TAU * 220.0 * i as f32 / rate as f32).sin();
+        export::samples(&mut w, &[[s, s]]).unwrap();
+    }
+    w.finalize().unwrap();
+    let clean_eval = oracle::evaluate_wav(&clean_wav).unwrap();
+    assert!(clean_eval.technical.passed);
+    assert!(clean_eval.spectral_flatness < 0.1);
+
+    let clipped_wav = dir.0.join("clipped.wav");
+    let mut w2 = export::float_wav(&clipped_wav, rate).unwrap();
+    for i in 0..rate as usize {
+        let s = if i % 40 < 20 { 1.15 } else { -1.15 };
+        export::samples(&mut w2, &[[s, s]]).unwrap();
+    }
+    w2.finalize().unwrap();
+    let clipped_eval = oracle::evaluate_wav(&clipped_wav).unwrap();
+    assert!(!clipped_eval.technical.passed);
+    assert!(!clipped_eval.technical.zero_clip);
+
+    // 2. Conditioning survival self-comparison vs modified WAV.
+    let self_cmp = oracle::compare_conditioning(&clean_wav, &clean_wav).unwrap();
+    assert!(self_cmp.macro_energy_correlation > 0.999);
+    assert!(self_cmp.band_balance_l1_shift < 1e-9);
+    let cross_cmp = oracle::compare_conditioning(&clean_wav, &clipped_wav).unwrap();
+    assert!(cross_cmp.band_balance_l1_shift > 0.1);
+
+    // 3. Score evaluation: PhraseSearch vs Atlas::Kinetic.
+    let genre = bangerlab::music::blend("hyperpop:0.85,progressive:0.15", None).unwrap();
+    let kinetic = Atlas::Kinetic
+        .compose(ComposeOptions {
+            seed: 1729,
+            bars: 16,
+            genre: genre.clone(),
+            creativity: 0.80,
+            root: Some(57),
+        })
+        .unwrap();
+    let phrase = PhraseSearch
+        .compose(ComposeOptions {
+            seed: 1729,
+            bars: 16,
+            genre,
+            creativity: 0.65,
+            root: Some(57),
+        })
+        .unwrap();
+    let k_eval = oracle::evaluate_score(&kinetic).unwrap();
+    let p_eval = oracle::evaluate_score(&phrase).unwrap();
+    assert!(k_eval.unique_meters > 1);
+    assert!(k_eval.motif_recurrence > 0.0);
+    assert!(p_eval.harmonic_diversity_bits >= 0.0);
+
+    // 4. Held-out equation audit: difference_product should pass cleanly; aliased cubic at high gain shows alias excess.
+    let dp_audit = oracle::audit_equation(&Equation::difference_product()).unwrap();
+    assert!(dp_audit.all_stable);
+    assert!(dp_audit.max_alias_excess_db < 1.0);
+
+    let naive_cubic = Equation {
+        schema: SCHEMA,
+        expressions: vec![
+            Expression::Root,
+            Expression::Phase { hz: 0 },
+            Expression::Sine { phase: 1 },
+            Expression::Constant {
+                unit: Unit::Ratio,
+                value: 3.5,
+            },
+            Expression::Gain { audio: 2, ratio: 3 },
+            Expression::Ring { a: 4, b: 4 },
+            Expression::Ring { a: 5, b: 4 },
+        ],
+        output: 6,
+    };
+    let cubic_audit = oracle::audit_equation(&naive_cubic).unwrap();
+    assert!(
+        cubic_audit.max_alias_excess_db > 5.0 || !cubic_audit.all_stable,
+        "expected alias excess or peak violation on un-antialiased high-gain cubic: {cubic_audit:?}"
+    );
+
+    // 5. PreferenceLedger atomic persistence + Bayesian ridge curation.
+    let ledger_path = dir.0.join("ledger.json");
+    let mut ledger = PreferenceLedger::load_or_new(&ledger_path).unwrap();
+    assert!(ledger.ratings.is_empty());
+
+    let pool: Vec<CandidateItem> = (0..6)
+        .map(|i| CandidateItem {
+            id: format!("cand-{i}"),
+            artifact: format!("audio/cand-{i}.wav"),
+            family_id: Some(format!("fam-{i}")),
+            features: vec![
+                i as f64 * 0.8,
+                (5 - i) as f64 * 0.4,
+                10.0 + i as f64,
+                0.5,
+                0.2,
+                0.3,
+                0.1 + 0.05 * i as f64,
+                0.1,
+                0.2,
+                3.0 + i as f64,
+            ],
+            technical_passed: i != 5,
+        })
+        .collect();
+
+    let cold = oracle::curate(&pool, &ledger, 3).unwrap();
+    assert_eq!(cold.rejected_technical, 1);
+    assert_eq!(cold.selected.len(), 3);
+
+    ledger.ratings.push(RatingRecord {
+        id: "r1".into(),
+        artifact: "cand-0".into(),
+        rater: "tester".into(),
+        label: FeedbackLabel::ThisRocks,
+        notes: None,
+        provenance: None,
+        features: Some(pool[0].features.clone()),
+    });
+    ledger.ratings.push(RatingRecord {
+        id: "r2".into(),
+        artifact: "cand-4".into(),
+        rater: "tester".into(),
+        label: FeedbackLabel::Nahhh,
+        notes: None,
+        provenance: None,
+        features: Some(pool[4].features.clone()),
+    });
+    ledger.ratings.push(RatingRecord {
+        id: "r3".into(),
+        artifact: "cand-2".into(),
+        rater: "tester".into(),
+        label: FeedbackLabel::WeirdButInteresting,
+        notes: None,
+        provenance: None,
+        features: Some(pool[2].features.clone()),
+    });
+    ledger.save_atomic(&ledger_path).unwrap();
+    let reloaded = PreferenceLedger::load_or_new(&ledger_path).unwrap();
+    assert_eq!(reloaded.ratings.len(), 3);
+
+    let active = oracle::curate(&pool, &reloaded, 2).unwrap();
+    assert_eq!(active.selected.len(), 2);
+    // cand-1 is closest to cand-0 (ThisRocks), so exploit_preference should prefer cand-1 over cand-3 (near Nahhh).
+    assert_eq!(active.selected[0].id, "cand-1");
+}
+
+#[test]
+fn foundry_counterfactual_conditioning_zero_leakage_and_replay() {
+    let dir = Scratch::new();
+    let cf_dir = dir.0.join("cf");
+    let m1 = foundry::generate(
+        &cf_dir,
+        CurriculumStage::Counterfactual,
+        1729,
+        8000,
+        12,
+        false,
+    )
+    .unwrap();
+    let cf_dir2 = dir.0.join("cf2");
+    let m2 = foundry::generate(
+        &cf_dir2,
+        CurriculumStage::Counterfactual,
+        1729,
+        8000,
+        12,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_vec(&m1).unwrap(),
+        serde_json::to_vec(&m2).unwrap()
+    );
+
+    // Zero family leakage across splits.
+    let mut fam_splits: HashMap<&str, _> = HashMap::new();
+    for rec in &m1.records {
+        if let Some(prev) =
+            fam_splits.insert(rec.provenance.family_id.as_str(), rec.provenance.split)
+        {
+            assert_eq!(prev, rec.provenance.split, "family leaked across splits");
+        }
+    }
+
+    // Verify exact counterfactual score invariants.
+    let base_rec: GenerativeRecipe =
+        load_json(&cf_dir.join("recipes/cf-kinetic-base.json")).unwrap();
+    let cascade_rec: GenerativeRecipe =
+        load_json(&cf_dir.join("recipes/cf-kinetic-timbre-cascade.json")).unwrap();
+    let dry_rec: GenerativeRecipe =
+        load_json(&cf_dir.join("recipes/cf-kinetic-space-dry.json")).unwrap();
+
+    let (
+        GenerativeRecipe::ScoreArrangement { score: base_s, .. },
+        GenerativeRecipe::ScoreArrangement {
+            score: cascade_s, ..
+        },
+        GenerativeRecipe::ScoreArrangement { score: dry_s, .. },
+    ) = (base_rec, cascade_rec, dry_rec)
+    else {
+        panic!("expected ScoreArrangement recipes");
+    };
+    assert_eq!(
+        base_s.tracks[0].notes.len(),
+        cascade_s.tracks[0].notes.len()
+    );
+    assert_eq!(cascade_s.tracks[0].instrument.kind, Kind::Cascade);
+    assert!(dry_s
+        .tracks
+        .iter()
+        .all(|t| t.reverb == 0.0 && t.space == 0.0));
+
+    // Conditioning curriculum: stagnant 2-bar loop control must have higher stagnation than evolving Kinetic.
+    let cond_dir = dir.0.join("cond");
+    let cond = foundry::generate(
+        &cond_dir,
+        CurriculumStage::Conditioning,
+        1729,
+        8000,
+        12,
+        false,
+    )
+    .unwrap();
+    let evolving = cond
+        .records
+        .iter()
+        .find(|r| r.id == "cond-kinetic-evolving")
+        .unwrap()
+        .score_metrics
+        .as_ref()
+        .unwrap();
+    let stagnant = cond
+        .records
+        .iter()
+        .find(|r| r.id == "cond-stagnant-loop-control")
+        .unwrap()
+        .score_metrics
+        .as_ref()
+        .unwrap();
+    assert!(
+        stagnant.melodic_stagnation_index > evolving.melodic_stagnation_index + 0.15,
+        "expected stagnant ({}) >> evolving ({})",
+        stagnant.melodic_stagnation_index,
+        evolving.melodic_stagnation_index
+    );
+
+    // Primitives stage + bit-identical recipe replay.
+    let prim_dir = dir.0.join("prim");
+    let prim =
+        foundry::generate(&prim_dir, CurriculumStage::Primitives, 1729, 8000, 6, true).unwrap();
+    assert_eq!(prim.records.len(), 6);
+    let seen_families: HashSet<_> = prim
+        .records
+        .iter()
+        .map(|r| r.provenance.family_id.as_str())
+        .collect();
+    assert_eq!(seen_families.len(), 6);
+
+    let first = &prim.records[0];
+    let rec_loaded: GenerativeRecipe = load_json(&prim_dir.join(&first.recipe_path)).unwrap();
+    let replay_wav = dir.0.join("replay.wav");
+    foundry::render_recipe(&rec_loaded, &replay_wav).unwrap();
+    let orig_bytes = fs::read(prim_dir.join(first.audio_path.as_ref().unwrap())).unwrap();
+    let replay_bytes = fs::read(&replay_wav).unwrap();
+    assert_eq!(orig_bytes, replay_bytes);
+
+    // Check Score validate round-trip on stagnant recipe.
+    let stag_rec: GenerativeRecipe =
+        load_json(&cond_dir.join("recipes/cond-stagnant-loop-control.json")).unwrap();
+    if let GenerativeRecipe::ScoreArrangement { score, .. } = stag_rec {
+        let _: Score = *score;
+    } else {
+        panic!("expected ScoreArrangement");
+    }
+}

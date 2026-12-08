@@ -1,0 +1,384 @@
+{
+  "audio": [
+    {
+      "path": "cascade-turbulent.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 12.03006333612041,
+        "dc": [
+          5.951885026245989e-08,
+          1.8273738275922628e-08
+        ],
+        "frames": 288000,
+        "peak": 0.2657725214958191,
+        "rms": [
+          0.06812736483736687,
+          0.06488999374814514
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 209.40185862417331,
+        "spectral_centroid_hz": 315.29226429626243,
+        "spectrum_windows": 141,
+        "stereo_correlation": 0.9709784505660698,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "cascade-linear-control.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 8.174497243819001,
+        "dc": [
+          7.036116002123727e-07,
+          5.664810924617989e-07
+        ],
+        "frames": 288000,
+        "peak": 0.28539344668388367,
+        "rms": [
+          0.12036943004943648,
+          0.10154874349686224
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 43.02608195476218,
+        "spectral_centroid_hz": 126.72335101279103,
+        "spectrum_windows": 141,
+        "stereo_correlation": 0.9844771434061953,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "wavepacket-focused.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 28.608261756171252,
+        "dc": [
+          8.919859094791467e-14,
+          8.919859355410121e-14
+        ],
+        "frames": 144000,
+        "peak": 0.8799999952316284,
+        "rms": [
+          0.03266401617602667,
+          0.0326640161760267
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 264.37319884910306,
+        "spectral_centroid_hz": 299.88653750522667,
+        "spectrum_windows": 71,
+        "stereo_correlation": 0.7252989923583137,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "wavepacket-dispersed-control.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 18.7950296104025,
+        "dc": [
+          -2.771589107501586e-12,
+          -2.698852643424982e-12
+        ],
+        "frames": 144000,
+        "peak": 0.2843289375305176,
+        "rms": [
+          0.03266401613770992,
+          0.03266401616625673
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 265.4820750176948,
+        "spectral_centroid_hz": 303.3518962924425,
+        "spectrum_windows": 71,
+        "stereo_correlation": 0.7252989917184238,
+        "strongest_bin_hz": 117.1875
+      }
+    },
+    {
+      "path": "spectral-curve-resonator.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 17.069758847396667,
+        "dc": [
+          -2.3266594604748346e-05,
+          -2.61553184245671e-05
+        ],
+        "frames": 240000,
+        "peak": 0.3337699770927429,
+        "rms": [
+          0.047828684627812444,
+          0.04568501592755385
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 133.04517482435648,
+        "spectral_centroid_hz": 215.9885986576238,
+        "spectrum_windows": 118,
+        "stereo_correlation": 0.945749684167044,
+        "strongest_bin_hz": 140.625
+      }
+    },
+    {
+      "path": "spectral-curve-control.wav",
+      "statistics": {
+        "channels": 2,
+        "clip_samples": 0,
+        "crest_factor_db": 23.05160994096399,
+        "dc": [
+          -1.5979222406191507e-05,
+          -1.9419576829768522e-05
+        ],
+        "frames": 240000,
+        "peak": 0.672317624092102,
+        "rms": [
+          0.04837089608909422,
+          0.046233915602055954
+        ],
+        "sample_rate": 48000,
+        "spectral_bandwidth_hz": 169.72565597723104,
+        "spectral_centroid_hz": 268.8423525111408,
+        "spectrum_windows": 118,
+        "stereo_correlation": 0.9474232464754735,
+        "strongest_bin_hz": 140.625
+      }
+    }
+  ],
+  "controls": {
+    "spectral_cascade": {
+      "driven_mean_high_shell_share": 0.515176270374965,
+      "driven_peak": 0.4055807590484619,
+      "inviscid_end_energy": 0.17290000000000047,
+      "inviscid_max_relative_energy_drift": 6.581715443844912e-15,
+      "inviscid_start_energy": 0.17290000000000003,
+      "linear_control_mean_high_shell_share": 0.0,
+      "linear_control_peak": 0.49117231369018555,
+      "shells": 16
+    },
+    "spectral_curve": {
+      "control_mean_step_ratio": 1.0,
+      "control_spacing_entropy": 2.94443897916644,
+      "curve_mean_step_ratio": 1.089761261802828,
+      "curve_spacing_entropy": 2.8200273194398005,
+      "max_ratio": 6.973992837806767,
+      "modes": 20,
+      "modular_bootstrap_lambda": 9.126634025564686
+    },
+    "wave_packet_field": {
+      "concentration_ratio": 11.35277876696154,
+      "dispersed_l2_energy": 0.0797604232442902,
+      "dispersed_l4_over_l2_sq": 6.899385793809646,
+      "dispersed_peak": 1.0036206245422363,
+      "focused_l2_energy": 0.07976042341800708,
+      "focused_l4_over_l2_sq": 78.32720054503824,
+      "focused_peak": 3.106212615966797,
+      "packets": 24,
+      "peak_focusing_ratio": 3.095006758538445,
+      "relative_l2_diff": 2.1779835243129246e-09
+    }
+  },
+  "elapsed_seconds_including_io_and_analysis": 1.10466125,
+  "experiment": "frontier_mathematics_02",
+  "listening": "pending",
+  "rate": 48000,
+  "schema": 1,
+  "seed": 1729,
+  "cascade_voice_a2": {
+    "technical": {
+      "finite": true,
+      "zero_clip": true,
+      "low_dc": true,
+      "non_silent": true,
+      "passed": true
+    },
+    "stats": {
+      "sample_rate": 48000,
+      "frames": 288000,
+      "channels": 2,
+      "peak": 0.44832611083984375,
+      "rms": [
+        0.13595945129494855,
+        0.10070823471429086
+      ],
+      "dc": [
+        0.0005957029154586324,
+        0.0005093633456676905
+      ],
+      "stereo_correlation": 0.8177210558234996,
+      "clip_samples": 0,
+      "spectral_centroid_hz": 318.890642672613,
+      "spectral_bandwidth_hz": 246.56139036826755,
+      "strongest_bin_hz": 117.1875,
+      "spectrum_windows": 141,
+      "crest_factor_db": 11.47440389429319
+    },
+    "loudness_proxy_dbfs": -18.442523229694878,
+    "sub_share": 0.002099235823877866,
+    "low_mid_share": 0.6882567425420951,
+    "mid_share": 0.30964200756109206,
+    "high_share": 2.0140729349308157e-06,
+    "spectral_flatness": 1.2271536101272273e-08,
+    "spectral_flux_mean": 0.08450480153563159,
+    "spectral_flux_std": 0.04016431339805979,
+    "dynamic_contrast_db": 2.4146903445732377
+  },
+  "equation_audits": {
+    "difference_product": {
+      "registers": [
+        {
+          "hz": 55.0,
+          "rms": 0.5000000001159141,
+          "peak": 0.95142686,
+          "dc": 3.315866100213801e-17,
+          "late_to_early_rms_ratio": 0.9912195713136985,
+          "inharmonic_share": 0.0030478644295585146,
+          "alias_excess_db": -4.9337875843914316e-08,
+          "stable": true
+        },
+        {
+          "hz": 146.83,
+          "rms": 0.4997816652453026,
+          "peak": 0.9514278,
+          "dc": 0.0006562414305382953,
+          "late_to_early_rms_ratio": 0.9970663102662148,
+          "inharmonic_share": 0.010776675293853453,
+          "alias_excess_db": -1.2642963292915766e-08,
+          "stable": true
+        },
+        {
+          "hz": 440.0,
+          "rms": 0.5000000023958451,
+          "peak": 0.95142686,
+          "dc": 6.409687595502571e-17,
+          "late_to_early_rms_ratio": 1.0,
+          "inharmonic_share": 0.008249516609975008,
+          "alias_excess_db": -3.372878518208651e-09,
+          "stable": true
+        },
+        {
+          "hz": 1318.5,
+          "rms": 0.5000000003156715,
+          "peak": 0.95142776,
+          "dc": 0.00013550312710946592,
+          "late_to_early_rms_ratio": 0.9999331277119045,
+          "inharmonic_share": 0.015306118303916918,
+          "alias_excess_db": 1.7626071901984532e-08,
+          "stable": true
+        }
+      ],
+      "all_stable": true,
+      "max_alias_excess_db": 1.7626071901984532e-08,
+      "max_dc": 0.0006562414305382953,
+      "cost": {
+        "registers": 10,
+        "weighted_ops_per_frame": 20,
+        "lag_registers": 0
+      }
+    },
+    "equation_elite_0_0": {
+      "registers": [
+        {
+          "hz": 55.0,
+          "rms": 0.3204189271017722,
+          "peak": 0.3933535,
+          "dc": 0.005533112605068406,
+          "late_to_early_rms_ratio": 1.0075854258361823,
+          "inharmonic_share": 0.005141799190283605,
+          "alias_excess_db": 0.012608428653976057,
+          "stable": true
+        },
+        {
+          "hz": 146.83,
+          "rms": 0.320287743406216,
+          "peak": 0.39328223,
+          "dc": 0.0018216901700555657,
+          "late_to_early_rms_ratio": 1.0043762140106058,
+          "inharmonic_share": 0.0167489118135173,
+          "alias_excess_db": 0.13702145728525428,
+          "stable": true
+        },
+        {
+          "hz": 440.0,
+          "rms": 0.3182356407874853,
+          "peak": 0.3925933,
+          "dc": 6.018195611735185e-06,
+          "late_to_early_rms_ratio": 1.0,
+          "inharmonic_share": 0.015497664146695268,
+          "alias_excess_db": 1.1318077820908155,
+          "stable": true
+        },
+        {
+          "hz": 1318.5,
+          "rms": 0.3044872772563353,
+          "peak": 0.38403738,
+          "dc": 4.9291261241402635e-05,
+          "late_to_early_rms_ratio": 0.9998155689620922,
+          "inharmonic_share": 0.02382675035478076,
+          "alias_excess_db": 4.052411508058783,
+          "stable": true
+        }
+      ],
+      "all_stable": true,
+      "max_alias_excess_db": 4.052411508058783,
+      "max_dc": 0.005533112605068406,
+      "cost": {
+        "registers": 18,
+        "weighted_ops_per_frame": 37,
+        "lag_registers": 1
+      }
+    },
+    "equation_elite_4_3": {
+      "registers": [
+        {
+          "hz": 55.0,
+          "rms": 0.3849724765128805,
+          "peak": 0.56497467,
+          "dc": 0.33171439648846474,
+          "late_to_early_rms_ratio": 1.0,
+          "inharmonic_share": 0.4901896679048516,
+          "alias_excess_db": 0.036659784121997704,
+          "stable": false
+        },
+        {
+          "hz": 146.83,
+          "rms": 0.3802733144610414,
+          "peak": 0.55696595,
+          "dc": 0.3317158791683614,
+          "late_to_early_rms_ratio": 0.9998264017771231,
+          "inharmonic_share": 0.5039544440808468,
+          "alias_excess_db": 0.39357203962827664,
+          "stable": false
+        },
+        {
+          "hz": 440.0,
+          "rms": 0.36741217528736964,
+          "peak": 0.51247597,
+          "dc": 0.3317040727424125,
+          "late_to_early_rms_ratio": 1.0,
+          "inharmonic_share": 0.6029978058739216,
+          "alias_excess_db": 1.22021422946992,
+          "stable": false
+        },
+        {
+          "hz": 1318.5,
+          "rms": 0.3705364773006473,
+          "peak": 0.53223217,
+          "dc": 0.33170501587664086,
+          "late_to_early_rms_ratio": 1.000484105017069,
+          "inharmonic_share": 0.9158912023321039,
+          "alias_excess_db": 0.27260854366966986,
+          "stable": false
+        }
+      ],
+      "all_stable": false,
+      "max_alias_excess_db": 1.22021422946992,
+      "max_dc": 0.3317158791683614,
+      "cost": {
+        "registers": 18,
+        "weighted_ops_per_frame": 35,
+        "lag_registers": 1
+      }
+    }
+  }
+}

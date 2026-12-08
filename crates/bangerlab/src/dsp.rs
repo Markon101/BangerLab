@@ -3,7 +3,8 @@ use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
-use crate::frontier::primitives::{Polygon, PolygonTable, POLYGON};
+use crate::frontier::primitives::{triad_rhs, Polygon, PolygonTable, POLYGON};
+use rustfft::num_complex::Complex64;
 use std::sync::OnceLock;
 
 pub type Stereo = [f32; 2];
@@ -25,6 +26,7 @@ pub enum Kind {
     CrossPm,
     Crash,
     Riser,
+    Cascade,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -60,6 +62,7 @@ impl Instrument {
             Kind::Swell => (0.18, 0.34, 0.60, 0.67),
             Kind::Crash => (0.002, 1.85, 0.62, 0.55),
             Kind::Riser => (0.04, 0.045, 0.65, 0.72),
+            Kind::Cascade => (0.045, 0.65, 0.62, 0.68),
         };
         Self {
             schema: SCHEMA,
@@ -259,6 +262,143 @@ pub struct Voice {
     guide: Option<Guide>,
     formants: [Bandpass; 4],
     orbit: Option<&'static [PolygonTable; 3]>,
+    cascade: Option<Box<CascadeState>>,
+}
+
+const CASCADE_SHELLS: usize = 16;
+const CASCADE_SUB_PERIOD: usize = 8;
+
+struct CascadeState {
+    u: [Complex64; CASCADE_SHELLS],
+    u_prev: [Complex64; CASCADE_SHELLS],
+    phases: [f64; CASCADE_SHELLS],
+    sub_count: usize,
+    scratch: [[Complex64; CASCADE_SHELLS]; 5],
+}
+
+pub fn cascade_voice_bytes() -> usize {
+    std::mem::size_of::<CascadeState>()
+}
+
+impl CascadeState {
+    fn new(seed_phase: f32) -> Self {
+        let zero = [Complex64::new(0.0, 0.0); CASCADE_SHELLS];
+        let mut phases = [0.0; CASCADE_SHELLS];
+        for (i, p) in phases.iter_mut().enumerate() {
+            *p = (f64::from(seed_phase) + i as f64 * 0.137).fract();
+        }
+        Self {
+            u: zero,
+            u_prev: zero,
+            phases,
+            sub_count: CASCADE_SUB_PERIOD,
+            scratch: [zero; 5],
+        }
+    }
+
+    fn step_dynamics(&mut self, dt: f64, tone: f32, motion: f32, t: f32, gated: bool) {
+        self.u_prev = self.u;
+        let tone_f = f64::from(tone);
+        let motion_f = f64::from(motion);
+        let nu_high = 16.0 - 10.0 * tone_f;
+        for (n, u) in self.u.iter_mut().enumerate() {
+            let frac = n as f64 / (CASCADE_SHELLS - 1) as f64;
+            let nu = 1.2 + nu_high * frac * frac;
+            *u *= (-nu * dt).exp();
+        }
+        if gated {
+            let phase_t = std::f64::consts::TAU * f64::from(t);
+            let f0 = Complex64::new(
+                2.2 * (1.0 + 0.35 * motion_f * (1.8 * phase_t).sin()),
+                0.35 * motion_f,
+            );
+            let f1 = Complex64::new(1.35 * motion_f * (0.7 * phase_t).cos(), 0.55);
+            self.u[0] += f0 * dt;
+            self.u[1] += f1 * dt;
+        }
+        let coupling = 2.0 + 26.0 * tone_f;
+        let max_g = coupling * (1.0 + 0.15 * CASCADE_SHELLS as f64);
+        let substeps = ((dt * max_g * 4.0).ceil() as usize).max(1);
+        let h = dt / substeps as f64;
+        let half = 0.5 * h;
+        let sixth = h / 6.0;
+        for _ in 0..substeps {
+            let [k1, k2, k3, k4, tmp] = &mut self.scratch;
+            triad_rhs(&self.u, coupling, 0.35, k1);
+            for i in 0..CASCADE_SHELLS {
+                tmp[i] = self.u[i] + k1[i] * half;
+            }
+            triad_rhs(tmp, coupling, 0.35, k2);
+            for i in 0..CASCADE_SHELLS {
+                tmp[i] = self.u[i] + k2[i] * half;
+            }
+            triad_rhs(tmp, coupling, 0.35, k3);
+            for i in 0..CASCADE_SHELLS {
+                tmp[i] = self.u[i] + k3[i] * h;
+            }
+            triad_rhs(tmp, coupling, 0.35, k4);
+            for i in 0..CASCADE_SHELLS {
+                self.u[i] += (k1[i] + k2[i] * 2.0 + k3[i] * 2.0 + k4[i]) * sixth;
+            }
+        }
+        let energy = 0.5 * self.u.iter().map(Complex64::norm_sqr).sum::<f64>();
+        const CAP: f64 = 3.5;
+        if energy > CAP {
+            let scale = (CAP / energy).sqrt();
+            for u in &mut self.u {
+                *u *= scale;
+            }
+        }
+    }
+
+    fn next(
+        &mut self,
+        hz: f32,
+        inv_rate: f32,
+        max_hz: f32,
+        controls: [f32; 2],
+        t: f32,
+        gated: bool,
+    ) -> Stereo {
+        let [tone, motion] = controls;
+        let inv_rate_f = f64::from(inv_rate);
+        if self.sub_count >= CASCADE_SUB_PERIOD {
+            self.sub_count = 0;
+            self.step_dynamics(
+                CASCADE_SUB_PERIOD as f64 * inv_rate_f,
+                tone,
+                motion,
+                t,
+                gated,
+            );
+        }
+        self.sub_count += 1;
+        let alpha = self.sub_count as f64 / CASCADE_SUB_PERIOD as f64;
+        let hz_f = f64::from(hz);
+        let max_f = f64::from(max_hz);
+        let mut mix = [0.0f64; 2];
+        let norm = 0.42;
+        let side_weight = 0.72 - 0.35 * f64::from(motion);
+        for n in 0..CASCADE_SHELLS {
+            let shell_hz = hz_f * (n + 1) as f64;
+            let phase = self.phases[n];
+            self.phases[n] = (phase + shell_hz * inv_rate_f).fract();
+            if shell_hz < max_f {
+                let u_interp = self.u_prev[n] + (self.u[n] - self.u_prev[n]) * alpha;
+                let s = (u_interp * Complex64::from_polar(1.0, std::f64::consts::TAU * phase)).re
+                    * norm;
+                if n % 2 == 0 {
+                    mix[0] += s;
+                    mix[1] += side_weight * s;
+                } else {
+                    mix[0] += side_weight * s;
+                    mix[1] += s;
+                }
+            }
+        }
+        let soft = |x: f64| (x / (1.0 + 0.25 * x.abs())) as f32;
+        [soft(mix[0]), soft(mix[1])]
+    }
 }
 
 impl Voice {
@@ -369,6 +509,7 @@ impl Voice {
                 [Bandpass::default(); 4]
             },
             orbit: (kind == Kind::Orbit).then(|| orbit_tables(sr, hz)),
+            cascade: (kind == Kind::Cascade).then(|| Box::new(CascadeState::new(seed_phase))),
         }
     }
 
@@ -648,6 +789,14 @@ impl Voice {
                         amp * (0.24 * saw1 + 0.36 * saw2 + 0.52 * whoosh),
                     ]
                 }
+                Kind::Cascade => self.cascade.as_mut().expect("prepared cascade state").next(
+                    hz,
+                    self.inverse_rate,
+                    self.max_hz,
+                    [tone, motion],
+                    t,
+                    sample < self.gate,
+                ),
             };
             let frame = &mut out[rel];
             frame[0] += sound[0] * gain[0] * env;

@@ -9,8 +9,8 @@ use crate::{
 };
 use equation::Equation;
 use primitives::{
-    adaa_cubic, chain_modes, fibonacci_word, FractionalDft, Hopf, Modes, Polygon, RotatingNetwork,
-    POLYGON,
+    adaa_cubic, chain_modes, fibonacci_word, modular_bootstrap_lambda, FractionalDft, Hopf, Modes,
+    Polygon, RotatingNetwork, SpectralCascade, SpectralCurve, WavePacketField, POLYGON,
 };
 use rustfft::{num_complex::Complex64, FftPlanner};
 use serde_json::{json, Value};
@@ -304,6 +304,234 @@ pub fn suite(out: &Path, rate: u32, seed: u64) -> Result<Value> {
     let result = json!({"schema": SCHEMA, "experiment": "frontier_mathematics_01", "rate": rate, "seed": seed,
         "controls": metrics, "audio": files, "elapsed_seconds_including_io_and_analysis": started.elapsed().as_secs_f64(),
         "listening": "pending"});
+    save_json(&out.join("manifest.json"), &result)?;
+    Ok(result)
+}
+
+fn spacing_entropy(ratios: &[f64]) -> (f64, f64) {
+    if ratios.len() < 3 {
+        return (0.0, 1.0);
+    }
+    let diffs: Vec<f64> = ratios
+        .windows(2)
+        .map(|w| (w[1] - w[0]).max(1e-12))
+        .collect();
+    let sum: f64 = diffs.iter().sum();
+    let entropy = -diffs
+        .iter()
+        .map(|&d| {
+            let p = d / sum;
+            p * p.ln()
+        })
+        .sum::<f64>();
+    let step_ratios: Vec<f64> = diffs.windows(2).map(|w| w[1] / w[0]).collect();
+    let mean_ratio = step_ratios.iter().sum::<f64>() / step_ratios.len().max(1) as f64;
+    (entropy, mean_ratio)
+}
+
+pub fn suite_v2(out: &Path, rate: u32, seed: u64) -> Result<Value> {
+    check_rate(rate)?;
+    std::fs::create_dir(out)?;
+    let started = Instant::now();
+    let period = f64::from(rate);
+
+    // 1. SpectralCascade: inviscid RK4 energy conservation + driven cascade vs linear control.
+    let mut inviscid = SpectralCascade::new(rate, 110.0, 16, 1.0, 14.0, 0.0, 0.0)?;
+    let mut init_shells = vec![Complex64::new(0.0, 0.0); 16];
+    init_shells[0] = Complex64::new(0.45, 0.10);
+    init_shells[1] = Complex64::new(0.28, -0.18);
+    init_shells[2] = Complex64::new(0.12, 0.09);
+    inviscid.set_shells(&init_shells)?;
+    let start_energy = inviscid.energy();
+    let mut max_rel_drift = 0.0f64;
+    let inv_rate = 1.0 / period;
+    for _ in 0..rate {
+        inviscid.inviscid_rk4_step(inv_rate);
+        let rel = (inviscid.energy() - start_energy).abs() / start_energy;
+        max_rel_drift = max_rel_drift.max(rel);
+    }
+    let end_energy = inviscid.energy();
+
+    let mut cascade_probe = SpectralCascade::new(rate, 110.0, 16, 1.04, 18.0, 1.4, 18.0)?;
+    let mut linear_probe = SpectralCascade::new(rate, 110.0, 16, 1.04, 0.0, 1.4, 18.0)?;
+    let mut cascade_peak = 0.0f32;
+    let mut linear_peak = 0.0f32;
+    let mut cascade_high_sum = 0.0f64;
+    let mut linear_high_sum = 0.0f64;
+    let probe_frames = rate as usize * 4;
+    for i in 0..probe_frames {
+        let t = i as f64 * inv_rate;
+        let pulse = 1.0 + 0.35 * (TAU * 0.75 * t).sin();
+        let f = [
+            Complex64::new(2.2 * pulse, 0.4 * (TAU * 0.3 * t).cos()),
+            Complex64::new(1.5 * (TAU * 0.45 * t).cos(), 0.7 * pulse),
+        ];
+        let s_c = cascade_probe.advance(f);
+        let s_l = linear_probe.advance(f);
+        cascade_peak = cascade_peak.max(s_c[0].abs()).max(s_c[1].abs());
+        linear_peak = linear_peak.max(s_l[0].abs()).max(s_l[1].abs());
+        cascade_high_sum += cascade_probe.high_shell_share();
+        linear_high_sum += linear_probe.high_shell_share();
+    }
+
+    // 2. WavePacketField: focused vs dispersed L2 energy invariance and space-time concentration.
+    let focused = WavePacketField::focused(rate, 110.0, 24, 1.5, 0.045)?;
+    let dispersed = focused.dispersed(0.35, 1.7)?;
+    let wp_frames = rate as usize * 3;
+    let mut f_l2 = 0.0f64;
+    let mut d_l2 = 0.0f64;
+    let mut f_l4 = 0.0f64;
+    let mut d_l4 = 0.0f64;
+    let mut f_peak = 0.0f64;
+    let mut d_peak = 0.0f64;
+    for i in 0..wp_frames {
+        let t = i as f64 * inv_rate;
+        let sf = focused.sample(t);
+        let sd = dispersed.sample(t);
+        let ef = f64::from(sf[0]).powi(2) + f64::from(sf[1]).powi(2);
+        let ed = f64::from(sd[0]).powi(2) + f64::from(sd[1]).powi(2);
+        f_l2 += ef;
+        d_l2 += ed;
+        f_l4 += ef * ef;
+        d_l4 += ed * ed;
+        f_peak = f_peak.max(f64::from(sf[0].abs().max(sf[1].abs())));
+        d_peak = d_peak.max(f64::from(sd[0].abs().max(sd[1].abs())));
+    }
+    let f_l2_e = f_l2 * inv_rate;
+    let d_l2_e = d_l2 * inv_rate;
+    let f_conc = (f_l4 * inv_rate) / (f_l2_e * f_l2_e).max(1e-30);
+    let d_conc = (d_l4 * inv_rate) / (d_l2_e * d_l2_e).max(1e-30);
+
+    // 3. SpectralCurve: 3-parameter algebraic density resonator vs linear harmonic control.
+    let lambda = modular_bootstrap_lambda();
+    let curve = SpectralCurve::new(1.0, lambda, 0.25, 20)?;
+    let curve_ctrl = curve.harmonic_control();
+    let (curve_entropy, curve_mean_ratio) = spacing_entropy(&curve.ratios);
+    let (ctrl_entropy, ctrl_mean_ratio) = spacing_entropy(&curve_ctrl.ratios);
+
+    // Export paired stereo float WAVs and run acoustic analysis on every output.
+    let mut files = Vec::new();
+    let mut sound = |name: &str,
+                     seconds: f32,
+                     fill: &mut dyn FnMut(usize, &mut [Stereo]) -> Result<()>|
+     -> Result<()> {
+        let path = out.join(name);
+        write_sound(&path, rate, seconds, fill)?;
+        files.push(json!({"path": name, "statistics": analysis::wav(&path)?}));
+        Ok(())
+    };
+
+    for (name, coupling) in [
+        ("cascade-turbulent.wav", 18.0),
+        ("cascade-linear-control.wav", 0.0),
+    ] {
+        let mut sc = SpectralCascade::new(rate, 110.0, 16, 1.04, coupling, 1.4, 18.0)?;
+        sound(name, 6.0, &mut |start, buf| {
+            for (i, frame) in buf.iter_mut().enumerate() {
+                let t = (start + i) as f64 / period;
+                let swell = 0.65 + 0.35 * (TAU * 0.25 * t).sin();
+                let gate = if t < 5.2 { 1.0 } else { 0.0 };
+                let f = [
+                    Complex64::new(2.1 * swell * gate, 0.45 * gate * (TAU * 0.4 * t).sin()),
+                    Complex64::new(1.4 * gate * (TAU * 0.5 * t).cos(), 0.65 * swell * gate),
+                ];
+                let s = sc.advance(f);
+                *frame = [s[0] * 0.72, s[1] * 0.72];
+            }
+            Ok(())
+        })?;
+    }
+
+    let wp_gain = (0.88 / f_peak.max(d_peak).max(1.0)) as f32;
+    for (name, field) in [
+        ("wavepacket-focused.wav", &focused),
+        ("wavepacket-dispersed-control.wav", &dispersed),
+    ] {
+        sound(name, 3.0, &mut |start, buf| {
+            for (i, frame) in buf.iter_mut().enumerate() {
+                let t = (start + i) as f64 / period;
+                let s = field.sample(t);
+                *frame = [s[0] * wp_gain, s[1] * wp_gain];
+            }
+            Ok(())
+        })?;
+    }
+
+    for (name, spec) in [
+        ("spectral-curve-resonator.wav", &curve),
+        ("spectral-curve-control.wav", &curve_ctrl),
+    ] {
+        sound(name, 5.0, &mut |start, buf| {
+            for (i, frame) in buf.iter_mut().enumerate() {
+                let t = (start + i) as f64 / period;
+                let hit = t % 1.25;
+                let root = [110.0, 138.59, 164.81, 98.0][(t / 1.25) as usize % 4];
+                let mut mix = [0.0f64; 2];
+                for (m, (&ratio, &w)) in spec.ratios.iter().zip(&spec.weights).enumerate() {
+                    let hz = root * ratio;
+                    if hz >= period * 0.45 {
+                        continue;
+                    }
+                    let vib = (TAU * hz * hit).sin() * (-hit * (1.8 + 0.25 * m as f64)).exp();
+                    let s = vib * w;
+                    if m % 2 == 0 {
+                        mix[0] += s;
+                        mix[1] += s * 0.72;
+                    } else {
+                        mix[0] += s * 0.72;
+                        mix[1] += s;
+                    }
+                }
+                let env =
+                    f64::from(smooth((hit * 300.0) as f32) * smooth(((1.25 - hit) * 80.0) as f32));
+                *frame = [(mix[0] * env * 0.85) as f32, (mix[1] * env * 0.85) as f32];
+            }
+            Ok(())
+        })?;
+    }
+
+    let result = json!({
+        "schema": SCHEMA,
+        "experiment": "frontier_mathematics_02",
+        "rate": rate,
+        "seed": seed,
+        "controls": {
+            "spectral_cascade": {
+                "shells": 16,
+                "inviscid_start_energy": start_energy,
+                "inviscid_end_energy": end_energy,
+                "inviscid_max_relative_energy_drift": max_rel_drift,
+                "driven_mean_high_shell_share": cascade_high_sum / probe_frames as f64,
+                "linear_control_mean_high_shell_share": linear_high_sum / probe_frames as f64,
+                "driven_peak": cascade_peak,
+                "linear_control_peak": linear_peak
+            },
+            "wave_packet_field": {
+                "packets": focused.packets.len(),
+                "focused_l2_energy": f_l2_e,
+                "dispersed_l2_energy": d_l2_e,
+                "relative_l2_diff": (f_l2_e - d_l2_e).abs() / f_l2_e.max(1e-30),
+                "focused_peak": f_peak,
+                "dispersed_peak": d_peak,
+                "peak_focusing_ratio": f_peak / d_peak.max(1e-30),
+                "focused_l4_over_l2_sq": f_conc,
+                "dispersed_l4_over_l2_sq": d_conc,
+                "concentration_ratio": f_conc / d_conc.max(1e-30)
+            },
+            "spectral_curve": {
+                "modular_bootstrap_lambda": lambda,
+                "modes": curve.ratios.len(),
+                "curve_spacing_entropy": curve_entropy,
+                "control_spacing_entropy": ctrl_entropy,
+                "curve_mean_step_ratio": curve_mean_ratio,
+                "control_mean_step_ratio": ctrl_mean_ratio,
+                "max_ratio": curve.ratios.last().copied().unwrap_or(1.0)
+            }
+        },
+        "audio": files,
+        "elapsed_seconds_including_io_and_analysis": started.elapsed().as_secs_f64(),
+        "listening": "pending"
+    });
     save_json(&out.join("manifest.json"), &result)?;
     Ok(result)
 }

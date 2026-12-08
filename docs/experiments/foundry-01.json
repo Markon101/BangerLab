@@ -1,0 +1,526 @@
+{
+  "schema": 1,
+  "experiment": "foundry_01_counterfactual",
+  "seed": 1729,
+  "rate": 48000,
+  "family_count": 3,
+  "split_counts": {
+    "train": 11,
+    "val": 0,
+    "test": 0
+  },
+  "records": [
+    {
+      "id": "cf-kinetic-base",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": null,
+      "intervention": null,
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.8159552812576294,
+        "loudness_proxy_dbfs": -18.41531234720798,
+        "spectral_centroid_hz": 649.2438843106626,
+        "crest_factor_db": 16.64863950181388,
+        "dynamic_contrast_db": 87.38183226048766,
+        "sub_share": 0.17558731187133983,
+        "low_mid_share": 0.3717662785079089,
+        "mid_share": 0.421107207785946,
+        "high_share": 0.03153920183480528
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 145,
+        "glide_notes": 23,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.04565217391304347,
+        "motif_recurrence": 0.5502026926859384,
+        "motif_development_score": 0.3181818181818182,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7278532786803136,
+        "interval_entropy_bits": 4.103568567530738,
+        "rhythmic_density_mean": 18.125,
+        "rhythmic_density_cv": 0.5602360637149321,
+        "ioi_entropy_bits": 3.547379126275214,
+        "long_range_coherence": 0.5640309758671453,
+        "section_contrast": 0.9455197949394257,
+        "voice_independence": 0.95,
+        "compression_ratio_proxy": 0.9393939393939394
+      }
+    },
+    {
+      "id": "cf-kinetic-timbre-cascade",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": "cf-kinetic-base",
+      "intervention": {
+        "variable": "pilot.instrument",
+        "baseline_value": "orbit",
+        "intervened_value": "cascade",
+        "expected_causal_scope": "spectral_evolution_and_timbre_only"
+      },
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.7359155416488647,
+        "loudness_proxy_dbfs": -19.526195618901394,
+        "spectral_centroid_hz": 629.4403161578207,
+        "crest_factor_db": 16.86275511487497,
+        "dynamic_contrast_db": 85.9242684626139,
+        "sub_share": 0.2317034000581743,
+        "low_mid_share": 0.47455856630419796,
+        "mid_share": 0.2486047116933327,
+        "high_share": 0.04513332194429509
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 145,
+        "glide_notes": 23,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.04565217391304347,
+        "motif_recurrence": 0.5502026926859384,
+        "motif_development_score": 0.3181818181818182,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7278532786803136,
+        "interval_entropy_bits": 4.103568567530738,
+        "rhythmic_density_mean": 18.125,
+        "rhythmic_density_cv": 0.5602360637149321,
+        "ioi_entropy_bits": 3.547379126275214,
+        "long_range_coherence": 0.5640309758671453,
+        "section_contrast": 0.9455197949394257,
+        "voice_independence": 0.95,
+        "compression_ratio_proxy": 0.9393939393939394
+      }
+    },
+    {
+      "id": "cf-kinetic-timbre-formant",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": "cf-kinetic-base",
+      "intervention": {
+        "variable": "pilot.instrument",
+        "baseline_value": "orbit",
+        "intervened_value": "formant",
+        "expected_causal_scope": "spectral_envelope_and_timbre_only"
+      },
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.7391643524169922,
+        "loudness_proxy_dbfs": -19.04825424252673,
+        "spectral_centroid_hz": 629.2992360187278,
+        "crest_factor_db": 16.423074523599425,
+        "dynamic_contrast_db": 86.21673828926171,
+        "sub_share": 0.2041097657502083,
+        "low_mid_share": 0.4236686455391173,
+        "mid_share": 0.33338348405708157,
+        "high_share": 0.03883810465359283
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 145,
+        "glide_notes": 23,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.04565217391304347,
+        "motif_recurrence": 0.5502026926859384,
+        "motif_development_score": 0.3181818181818182,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7278532786803136,
+        "interval_entropy_bits": 4.103568567530738,
+        "rhythmic_density_mean": 18.125,
+        "rhythmic_density_cv": 0.5602360637149321,
+        "ioi_entropy_bits": 3.547379126275214,
+        "long_range_coherence": 0.5640309758671453,
+        "section_contrast": 0.9455197949394257,
+        "voice_independence": 0.95,
+        "compression_ratio_proxy": 0.9393939393939394
+      }
+    },
+    {
+      "id": "cf-kinetic-gate-fixed-240",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": "cf-kinetic-base",
+      "intervention": {
+        "variable": "pitched.note_duration",
+        "baseline_value": "expressive_variable",
+        "intervened_value": "fixed_240_ticks",
+        "expected_causal_scope": "articulation_and_sustain_envelope"
+      },
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.7864603400230408,
+        "loudness_proxy_dbfs": -23.208646319054335,
+        "spectral_centroid_hz": 635.8783144707083,
+        "crest_factor_db": 21.122182853321668,
+        "dynamic_contrast_db": 115.23004572735712,
+        "sub_share": 0.25018960263259116,
+        "low_mid_share": 0.39561100923113374,
+        "mid_share": 0.3261691711547937,
+        "high_share": 0.028030216981481434
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 145,
+        "glide_notes": 23,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.04565217391304347,
+        "motif_recurrence": 0.5502026926859384,
+        "motif_development_score": 0.13636363636363635,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7278532786803136,
+        "interval_entropy_bits": 4.103568567530738,
+        "rhythmic_density_mean": 18.125,
+        "rhythmic_density_cv": 0.5602360637149321,
+        "ioi_entropy_bits": 3.547379126275214,
+        "long_range_coherence": 0.5640309758671453,
+        "section_contrast": 0.9455197949394257,
+        "voice_independence": 0.95,
+        "compression_ratio_proxy": 0.8181818181818182
+      }
+    },
+    {
+      "id": "cf-kinetic-space-dry",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": "cf-kinetic-base",
+      "intervention": {
+        "variable": "tracks.reverb_and_space",
+        "baseline_value": "shared_fdn_plus_delay",
+        "intervened_value": "0.0",
+        "expected_causal_scope": "spatial_depth_and_tail_removal"
+      },
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.8271540999412537,
+        "loudness_proxy_dbfs": -18.40471926542952,
+        "spectral_centroid_hz": 637.4201638067555,
+        "crest_factor_db": 16.756447800366164,
+        "dynamic_contrast_db": 164.43141030240133,
+        "sub_share": 0.17382420259376127,
+        "low_mid_share": 0.3637849747600073,
+        "mid_share": 0.431412514028285,
+        "high_share": 0.030978308617946367
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 145,
+        "glide_notes": 23,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.04565217391304347,
+        "motif_recurrence": 0.5502026926859384,
+        "motif_development_score": 0.3181818181818182,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7278532786803136,
+        "interval_entropy_bits": 4.103568567530738,
+        "rhythmic_density_mean": 18.125,
+        "rhythmic_density_cv": 0.5602360637149321,
+        "ioi_entropy_bits": 3.547379126275214,
+        "long_range_coherence": 0.5640309758671453,
+        "section_contrast": 0.9455197949394257,
+        "voice_independence": 0.95,
+        "compression_ratio_proxy": 0.9393939393939394
+      }
+    },
+    {
+      "id": "cf-kinetic-motif-ablation",
+      "family_id": "cf-kinetic-arrangement",
+      "split": "train",
+      "parent_id": "cf-kinetic-base",
+      "intervention": {
+        "variable": "pilot.notes",
+        "baseline_value": "full_lead_motif",
+        "intervened_value": "empty",
+        "expected_causal_scope": "lead_motif_presence"
+      },
+      "generative_summary": {
+        "bars": 8,
+        "kind": "score_arrangement",
+        "rate": 48000,
+        "seed": 1729,
+        "tracks": 11
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.7364948391914368,
+        "loudness_proxy_dbfs": -19.88317970922746,
+        "spectral_centroid_hz": 586.2942688248158,
+        "crest_factor_db": 17.22657386875337,
+        "dynamic_contrast_db": 85.79313782420164,
+        "sub_share": 0.25141800744953596,
+        "low_mid_share": 0.5143718973162739,
+        "mid_share": 0.1913287062758214,
+        "high_share": 0.042881388958368724
+      },
+      "score_metrics": {
+        "bars": 8,
+        "tracks": 11,
+        "total_notes": 121,
+        "glide_notes": 8,
+        "automation_points": 56,
+        "unique_meters": 4,
+        "unique_chord_functions": 5,
+        "melodic_stagnation_index": 0.0,
+        "motif_recurrence": 0.4404144391327626,
+        "motif_development_score": 0.0,
+        "harmonic_diversity_bits": 2.25,
+        "pitch_class_entropy_bits": 2.7729500744401077,
+        "interval_entropy_bits": 3.879079570624174,
+        "rhythmic_density_mean": 15.125,
+        "rhythmic_density_cv": 0.5210545542528302,
+        "ioi_entropy_bits": 3.1481179424913153,
+        "long_range_coherence": 0.4623283813577976,
+        "section_contrast": 0.8439176421817797,
+        "voice_independence": 0.9285714285714286,
+        "compression_ratio_proxy": 1.0
+      }
+    },
+    {
+      "id": "cf-cascade-linear-0",
+      "family_id": "cf-cascade-physics",
+      "split": "train",
+      "parent_id": null,
+      "intervention": null,
+      "generative_summary": {
+        "coupling": 0.0,
+        "kind": "cascade_study",
+        "root_hz": 110.0,
+        "shells": 16,
+        "stretch": 1.04
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.2822342813014984,
+        "loudness_proxy_dbfs": -18.75438955256441,
+        "spectral_centroid_hz": 126.57097295050369,
+        "crest_factor_db": 7.766584827808934,
+        "dynamic_contrast_db": 5.868917273824895,
+        "sub_share": 0.004126668111504788,
+        "low_mid_share": 0.9958392180380143,
+        "mid_share": 3.411384903899358e-05,
+        "high_share": 1.4418272220834883e-12
+      },
+      "score_metrics": null
+    },
+    {
+      "id": "cf-cascade-coupled-12",
+      "family_id": "cf-cascade-physics",
+      "split": "train",
+      "parent_id": "cf-cascade-linear-0",
+      "intervention": {
+        "variable": "cascade.coupling",
+        "baseline_value": "0.0",
+        "intervened_value": "12.0",
+        "expected_causal_scope": "moderate_upward_spectral_cascade"
+      },
+      "generative_summary": {
+        "coupling": 12.0,
+        "kind": "cascade_study",
+        "root_hz": 110.0,
+        "shells": 16,
+        "stretch": 1.04
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.2712262272834778,
+        "loudness_proxy_dbfs": -22.33732721832938,
+        "spectral_centroid_hz": 279.20170356582054,
+        "crest_factor_db": 11.003960878996415,
+        "dynamic_contrast_db": 6.158419704149299,
+        "sub_share": 0.001837899588877114,
+        "low_mid_share": 0.7814892163772296,
+        "mid_share": 0.21667287869292312,
+        "high_share": 5.3409702467929605e-09
+      },
+      "score_metrics": null
+    },
+    {
+      "id": "cf-cascade-coupled-24",
+      "family_id": "cf-cascade-physics",
+      "split": "train",
+      "parent_id": "cf-cascade-linear-0",
+      "intervention": {
+        "variable": "cascade.coupling",
+        "baseline_value": "0.0",
+        "intervened_value": "24.0",
+        "expected_causal_scope": "turbulent_high_shell_redistribution"
+      },
+      "generative_summary": {
+        "coupling": 24.0,
+        "kind": "cascade_study",
+        "root_hz": 110.0,
+        "shells": 16,
+        "stretch": 1.04
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.23009997606277466,
+        "loudness_proxy_dbfs": -23.859241734140518,
+        "spectral_centroid_hz": 327.8936040700362,
+        "crest_factor_db": 11.09757320392317,
+        "dynamic_contrast_db": 7.932413151870591,
+        "sub_share": 0.0018155472661672515,
+        "low_mid_share": 0.6873124714013071,
+        "mid_share": 0.31087197017059814,
+        "high_share": 1.116192754121816e-08
+      },
+      "score_metrics": null
+    },
+    {
+      "id": "cf-wavepacket-focused",
+      "family_id": "cf-wavepacket-focus",
+      "split": "train",
+      "parent_id": null,
+      "intervention": null,
+      "generative_summary": {
+        "kind": "wave_packet_study",
+        "packets": 24,
+        "phase_chirp": 0.0,
+        "root_hz": 110.0,
+        "time_spread_s": 0.0
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.6833667755126953,
+        "loudness_proxy_dbfs": -31.12337196269172,
+        "spectral_centroid_hz": 298.5274651272872,
+        "crest_factor_db": 27.816449164493854,
+        "dynamic_contrast_db": 99.49053265446607,
+        "sub_share": 0.002423721950945905,
+        "low_mid_share": 0.8568820255666417,
+        "mid_share": 0.1406942524812981,
+        "high_share": 1.1144120777638391e-12
+      },
+      "score_metrics": null
+    },
+    {
+      "id": "cf-wavepacket-dispersed",
+      "family_id": "cf-wavepacket-focus",
+      "split": "train",
+      "parent_id": "cf-wavepacket-focused",
+      "intervention": {
+        "variable": "wavepacket.dispersion",
+        "baseline_value": "time_spread=0,chirp=0",
+        "intervened_value": "time_spread=0.35,chirp=1.7",
+        "expected_causal_scope": "spacetime_concentration_with_l2_invariance"
+      },
+      "generative_summary": {
+        "kind": "wave_packet_study",
+        "packets": 24,
+        "phase_chirp": 1.7,
+        "root_hz": 110.0,
+        "time_spread_s": 0.35
+      },
+      "acoustic_summary": {
+        "passed": true,
+        "peak": 0.22079654037952423,
+        "loudness_proxy_dbfs": -31.123371974720353,
+        "spectral_centroid_hz": 300.4199247294339,
+        "crest_factor_db": 18.003217259318905,
+        "dynamic_contrast_db": 150.31480204431608,
+        "sub_share": 0.002284696342775338,
+        "low_mid_share": 0.855585168076587,
+        "mid_share": 0.14213013557931808,
+        "high_share": 1.3193676954763655e-12
+      },
+      "score_metrics": null
+    }
+  ],
+  "cold_start_audition": {
+    "schema": 1,
+    "requested_count": 4,
+    "candidate_pool_size": 11,
+    "rejected_technical": 0,
+    "rated_count": 0,
+    "selected": [
+      {
+        "id": "cf-kinetic-base",
+        "artifact": "audio/cf-kinetic-base.wav",
+        "family_id": "cf-kinetic-arrangement",
+        "selection_reason": "cold_start_centroid",
+        "pred_preference": 0.0,
+        "uncertainty": 1.0,
+        "feature_novelty": 0.0,
+        "pred_weird_interest": 0.0
+      },
+      {
+        "id": "cf-cascade-linear-0",
+        "artifact": "audio/cf-cascade-linear-0.wav",
+        "family_id": "cf-cascade-physics",
+        "selection_reason": "cold_start_diversity",
+        "pred_preference": 0.0,
+        "uncertainty": 1.0,
+        "feature_novelty": 6.926417624757096,
+        "pred_weird_interest": 0.0
+      },
+      {
+        "id": "cf-wavepacket-focused",
+        "artifact": "audio/cf-wavepacket-focused.wav",
+        "family_id": "cf-wavepacket-focus",
+        "selection_reason": "cold_start_diversity",
+        "pred_preference": 0.0,
+        "uncertainty": 1.0,
+        "feature_novelty": 5.141898765624809,
+        "pred_weird_interest": 0.0
+      },
+      {
+        "id": "cf-cascade-coupled-24",
+        "artifact": "audio/cf-cascade-coupled-24.wav",
+        "family_id": "cf-cascade-physics",
+        "selection_reason": "cold_start_diversity",
+        "pred_preference": 0.0,
+        "uncertainty": 1.0,
+        "feature_novelty": 2.8749004123113133,
+        "pred_weird_interest": 0.0
+      }
+    ]
+  }
+}

@@ -1,8 +1,9 @@
 use bangerlab::frontier::{
     equation::{discover, Equation, Expression, Unit},
     primitives::{
-        adaa_cubic, adaa_softsign, chain_modes, fibonacci_word, FractionalDft, Hopf, Polygon,
-        RotatingNetwork, POLYGON,
+        adaa_cubic, adaa_softsign, chain_modes, fibonacci_word, modular_bootstrap_lambda,
+        FractionalDft, Hopf, Polygon, RotatingNetwork, SpectralCascade, SpectralCurve,
+        WavePacketField, POLYGON,
     },
 };
 use rustfft::num_complex::Complex64;
@@ -148,4 +149,97 @@ fn equation_typechecking_causality_antialias_and_search() {
                 .any(|other| other.id == parent && other.id < accepted.id));
         }
     }
+}
+
+#[test]
+fn spectral_cascade_conserves_inviscid_energy_and_transfers_upward() {
+    let rate = 48_000;
+    let mut inviscid = SpectralCascade::new(rate, 110.0, 16, 1.0, 14.0, 0.0, 0.0).unwrap();
+    let mut init = vec![Complex64::new(0.0, 0.0); 16];
+    init[0] = Complex64::new(0.45, 0.10);
+    init[1] = Complex64::new(0.28, -0.18);
+    init[2] = Complex64::new(0.12, 0.09);
+    inviscid.set_shells(&init).unwrap();
+    let start_e = inviscid.energy();
+    let dt = 1.0 / f64::from(rate);
+    for _ in 0..rate {
+        inviscid.inviscid_rk4_step(dt);
+    }
+    let rel_drift = (inviscid.energy() - start_e).abs() / start_e;
+    assert!(
+        rel_drift < 1e-10,
+        "inviscid energy drift too large: {rel_drift}"
+    );
+
+    let mut driven = SpectralCascade::new(rate, 110.0, 16, 1.04, 18.0, 1.4, 18.0).unwrap();
+    let mut linear = SpectralCascade::new(rate, 110.0, 16, 1.04, 0.0, 1.4, 18.0).unwrap();
+    let forcing = [Complex64::new(2.1, 0.3), Complex64::new(1.4, 0.6)];
+    for _ in 0..rate * 2 {
+        let s = driven.advance(forcing);
+        assert!(s[0].is_finite() && s[1].is_finite());
+        linear.advance(forcing);
+    }
+    assert!(driven.energy() <= driven.energy_cap + 1e-9);
+    assert!(
+        driven.high_shell_share() > 0.15 && linear.high_shell_share() < 1e-6,
+        "driven high_share={} linear={}",
+        driven.high_shell_share(),
+        linear.high_shell_share()
+    );
+}
+
+#[test]
+fn wave_packet_field_preserves_l2_energy_and_focuses_peak() {
+    let rate = 48_000;
+    let focused = WavePacketField::focused(rate, 110.0, 24, 1.5, 0.045).unwrap();
+    let dispersed = focused.dispersed(0.35, 1.7).unwrap();
+    let mut f_l2 = 0.0f64;
+    let mut d_l2 = 0.0f64;
+    let mut f_l4 = 0.0f64;
+    let mut d_l4 = 0.0f64;
+    let mut f_peak = 0.0f64;
+    let mut d_peak = 0.0f64;
+    for i in 0..rate * 3 {
+        let t = f64::from(i) / f64::from(rate);
+        let sf = focused.sample(t);
+        let sd = dispersed.sample(t);
+        let ef = f64::from(sf[0]).powi(2) + f64::from(sf[1]).powi(2);
+        let ed = f64::from(sd[0]).powi(2) + f64::from(sd[1]).powi(2);
+        f_l2 += ef;
+        d_l2 += ed;
+        f_l4 += ef * ef;
+        d_l4 += ed * ed;
+        f_peak = f_peak.max(f64::from(sf[0].abs().max(sf[1].abs())));
+        d_peak = d_peak.max(f64::from(sd[0].abs().max(sd[1].abs())));
+    }
+    let rel_l2 = (f_l2 - d_l2).abs() / f_l2;
+    assert!(rel_l2 < 1e-3, "L2 energy diverged: {rel_l2}");
+    assert!(f_peak / d_peak > 2.0, "peak ratio {}", f_peak / d_peak);
+    let f_conc = f_l4 / (f_l2 * f_l2);
+    let d_conc = d_l4 / (d_l2 * d_l2);
+    assert!(
+        f_conc / d_conc > 2.0,
+        "concentration ratio {}",
+        f_conc / d_conc
+    );
+}
+
+#[test]
+fn spectral_curve_quantiles_and_bounds() {
+    let lambda = modular_bootstrap_lambda();
+    assert!((lambda - 9.126619).abs() < 1e-4);
+    let curve = SpectralCurve::new(1.0, lambda, 0.25, 20).unwrap();
+    let ctrl = curve.harmonic_control();
+    assert_eq!(curve.ratios.len(), 20);
+    assert!((curve.ratios[0] - 1.0).abs() < 1e-12);
+    assert!(curve.ratios.windows(2).all(|w| w[1] > w[0]));
+    assert!(*curve.ratios.last().unwrap() <= lambda + 1e-6);
+    assert!((curve.weights.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    let max_diff = curve
+        .ratios
+        .iter()
+        .zip(&ctrl.ratios)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f64, f64::max);
+    assert!(max_diff > 0.1);
 }

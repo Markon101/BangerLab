@@ -2,12 +2,12 @@
 use crate::{require, Result};
 use hound::{SampleFormat, WavReader};
 use rustfft::{num_complex::Complex, FftPlanner};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{f64::consts::TAU, io::Read, path::Path};
 
 const FFT: usize = 2048;
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AudioStats {
     pub sample_rate: u32,
     pub frames: u32,

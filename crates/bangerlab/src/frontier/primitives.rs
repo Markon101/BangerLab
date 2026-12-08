@@ -2,7 +2,7 @@
 use crate::{check_rate, dsp::Stereo, require, rng::Rng, Result};
 use rustfft::{num_complex::Complex64, Fft, FftPlanner};
 use std::{
-    f64::consts::{FRAC_PI_2, TAU},
+    f64::consts::{FRAC_PI_2, PI, TAU},
     sync::Arc,
 };
 
@@ -409,5 +409,395 @@ pub fn adaa_softsign(x: f64, previous: f64) -> f64 {
     } else {
         let integral = |v: f64| v.abs() - v.abs().ln_1p();
         (integral(x) - integral(previous)) / gap
+    }
+}
+
+/// Exact skew-symmetric triad derivative conserving total shell energy 0.5 * sum |u_n|^2.
+pub fn triad_rhs(u: &[Complex64], coupling: f64, asymmetry: f64, out: &mut [Complex64]) {
+    out.fill(Complex64::new(0.0, 0.0));
+    for n in 0..u.len().saturating_sub(2) {
+        let g = coupling * (1.0 + 0.15 * n as f64);
+        out[n] += -g * u[n + 1].conj() * u[n + 2];
+        out[n + 1] += g * asymmetry * u[n].conj() * u[n + 2];
+        out[n + 2] += g * (1.0 - asymmetry) * u[n] * u[n + 1];
+    }
+}
+
+/// Bounded nonlinear spectral energy cascade across coupled harmonic/stretched shells.
+/// Inspired by shell-model Navier-Stokes cascades; uses an energy-conserving triad core
+/// plus hyper-viscosity, smooth low-shell forcing, and a hard energy ceiling.
+#[derive(Clone, Debug)]
+pub struct SpectralCascade {
+    pub shells: Vec<Complex64>,
+    pub phases: Vec<f64>,
+    pub freqs: Vec<f64>,
+    pub viscosity: Vec<f64>,
+    pub rate: f64,
+    pub coupling: f64,
+    pub asymmetry: f64,
+    pub energy_cap: f64,
+    scratch: [Vec<Complex64>; 5],
+}
+
+impl SpectralCascade {
+    pub fn new(
+        rate: u32,
+        root_hz: f64,
+        shells: usize,
+        stretch: f64,
+        coupling: f64,
+        viscosity_base: f64,
+        viscosity_high: f64,
+    ) -> Result<Self> {
+        check_rate(rate)?;
+        let sr = f64::from(rate);
+        require(
+            (4..=32).contains(&shells)
+                && (16.0..sr * 0.45).contains(&root_hz)
+                && (0.85..=1.35).contains(&stretch)
+                && (0.0..=80.0).contains(&coupling)
+                && (0.0..=40.0).contains(&viscosity_base)
+                && (0.0..=80.0).contains(&viscosity_high),
+            "invalid SpectralCascade parameters",
+        )?;
+        let freqs: Vec<f64> = (0..shells)
+            .map(|n| root_hz * ((n + 1) as f64).powf(stretch))
+            .collect();
+        let denom = (shells - 1).max(1) as f64;
+        let viscosity: Vec<f64> = (0..shells)
+            .map(|n| viscosity_base + viscosity_high * (n as f64 / denom).powi(2))
+            .collect();
+        let zero = vec![Complex64::new(0.0, 0.0); shells];
+        Ok(Self {
+            shells: zero.clone(),
+            phases: vec![0.0; shells],
+            freqs,
+            viscosity,
+            rate: sr,
+            coupling,
+            asymmetry: 0.35,
+            energy_cap: 4.0,
+            scratch: [zero.clone(), zero.clone(), zero.clone(), zero.clone(), zero],
+        })
+    }
+
+    pub fn set_shells(&mut self, values: &[Complex64]) -> Result<()> {
+        require(
+            values.len() == self.shells.len()
+                && values
+                    .iter()
+                    .all(|z| z.re.is_finite() && z.im.is_finite() && z.norm() <= 1e4),
+            "invalid shell initialization",
+        )?;
+        self.shells.copy_from_slice(values);
+        Ok(())
+    }
+
+    pub fn energy(&self) -> f64 {
+        0.5 * self.shells.iter().map(Complex64::norm_sqr).sum::<f64>()
+    }
+
+    pub fn shell_energies(&self) -> Vec<f64> {
+        self.shells.iter().map(|z| 0.5 * z.norm_sqr()).collect()
+    }
+
+    pub fn high_shell_share(&self) -> f64 {
+        let total = self.energy();
+        if total <= 1e-30 {
+            return 0.0;
+        }
+        let high = 0.5
+            * self.shells[2..]
+                .iter()
+                .map(Complex64::norm_sqr)
+                .sum::<f64>();
+        high / total
+    }
+
+    pub fn inviscid_rk4_step(&mut self, dt: f64) {
+        if self.coupling == 0.0 {
+            return;
+        }
+        let n = self.shells.len();
+        let max_g = self.coupling * (1.0 + 0.15 * n as f64);
+        let substeps = ((dt * max_g * 4.0).ceil() as usize).max(1);
+        let h = dt / substeps as f64;
+        let half = 0.5 * h;
+        let sixth = h / 6.0;
+        for _ in 0..substeps {
+            let [k1, k2, k3, k4, tmp] = &mut self.scratch;
+            triad_rhs(&self.shells, self.coupling, self.asymmetry, k1);
+            for i in 0..n {
+                tmp[i] = self.shells[i] + k1[i] * half;
+            }
+            triad_rhs(tmp, self.coupling, self.asymmetry, k2);
+            for i in 0..n {
+                tmp[i] = self.shells[i] + k2[i] * half;
+            }
+            triad_rhs(tmp, self.coupling, self.asymmetry, k3);
+            for i in 0..n {
+                tmp[i] = self.shells[i] + k3[i] * h;
+            }
+            triad_rhs(tmp, self.coupling, self.asymmetry, k4);
+            for i in 0..n {
+                self.shells[i] += (k1[i] + k2[i] * 2.0 + k3[i] * 2.0 + k4[i]) * sixth;
+            }
+        }
+    }
+
+    pub fn step_dynamics(&mut self, dt: f64, forcing: [Complex64; 2]) {
+        for (u, &nu) in self.shells.iter_mut().zip(&self.viscosity) {
+            *u *= (-nu * dt).exp();
+        }
+        self.shells[0] += forcing[0] * dt;
+        self.shells[1] += forcing[1] * dt;
+        self.inviscid_rk4_step(dt);
+        let e = self.energy();
+        if e > self.energy_cap {
+            let scale = (self.energy_cap / e).sqrt();
+            for u in &mut self.shells {
+                *u *= scale;
+            }
+        }
+    }
+
+    pub fn advance(&mut self, forcing: [Complex64; 2]) -> Stereo {
+        let inv_rate = 1.0 / self.rate;
+        self.step_dynamics(inv_rate, forcing);
+        let nyquist = self.rate * 0.45;
+        let mut mix = [0.0f64; 2];
+        let norm = 1.0 / (self.shells.len() as f64).sqrt();
+        for (i, ((&u, phase), &hz)) in self
+            .shells
+            .iter()
+            .zip(&mut self.phases)
+            .zip(&self.freqs)
+            .enumerate()
+        {
+            *phase = (*phase + hz * inv_rate).fract();
+            if hz < nyquist {
+                let s = (u * Complex64::from_polar(1.0, TAU * *phase)).re * norm;
+                if i % 2 == 0 {
+                    mix[0] += s;
+                    mix[1] += 0.78 * s;
+                } else {
+                    mix[0] += 0.78 * s;
+                    mix[1] += s;
+                }
+            }
+        }
+        [mix[0].tanh() as f32, mix[1].tanh() as f32]
+    }
+}
+
+/// Directional wave packet in 2D Euclidean space-time.
+#[derive(Clone, Copy, Debug)]
+pub struct WavePacket {
+    pub dir: [f64; 2],
+    pub hz: f64,
+    pub amp: f64,
+    pub focus_t: f64,
+    pub sigma_t: f64,
+    pub phase: f64,
+}
+
+/// Finite 2D Euclidean wave-packet field evaluated at binaural receivers.
+/// Inspired by harmonic-analysis local smoothing / Kakeya wave-packet geometry:
+/// dispersion preserves per-packet L2 energy while reducing space-time concentration.
+#[derive(Clone, Debug)]
+pub struct WavePacketField {
+    pub packets: Vec<WavePacket>,
+    pub ear_sep: f64,
+    pub speed: f64,
+}
+
+impl WavePacketField {
+    pub fn focused(
+        rate: u32,
+        root_hz: f64,
+        count: usize,
+        focus_t: f64,
+        sigma_t: f64,
+    ) -> Result<Self> {
+        check_rate(rate)?;
+        let nyquist = f64::from(rate) * 0.45;
+        require(
+            (2..=64).contains(&count)
+                && (20.0..nyquist).contains(&root_hz)
+                && (0.002..=2.0).contains(&sigma_t)
+                && focus_t.is_finite(),
+            "invalid WavePacketField parameters",
+        )?;
+        let mut packets = Vec::with_capacity(count);
+        for m in 0..count {
+            let hz = root_hz * (1.0 + 0.5 * m as f64);
+            if hz >= nyquist {
+                break;
+            }
+            let theta = TAU * m as f64 / count as f64;
+            let (s, c) = theta.sin_cos();
+            packets.push(WavePacket {
+                dir: [c, s],
+                hz,
+                amp: 1.0 / (1.0 + 0.35 * m as f64),
+                focus_t,
+                sigma_t,
+                phase: 0.0,
+            });
+        }
+        require(packets.len() >= 2, "too few sub-Nyquist wave packets")?;
+        let norm = packets.iter().map(|p| p.amp * p.amp).sum::<f64>().sqrt();
+        for p in &mut packets {
+            p.amp /= norm;
+        }
+        Ok(Self {
+            packets,
+            ear_sep: 0.18,
+            speed: 343.0,
+        })
+    }
+
+    pub fn dispersed(&self, time_spread_s: f64, phase_chirp: f64) -> Result<Self> {
+        require(
+            time_spread_s.is_finite()
+                && (0.0..=5.0).contains(&time_spread_s)
+                && phase_chirp.is_finite(),
+            "invalid wave-packet dispersion parameters",
+        )?;
+        let count = self.packets.len();
+        let denom = count.saturating_sub(1).max(1) as f64;
+        let packets = self
+            .packets
+            .iter()
+            .enumerate()
+            .map(|(m, &p)| {
+                let offset = time_spread_s * ((m as f64 / denom) - 0.5) * 2.0;
+                WavePacket {
+                    focus_t: p.focus_t + offset,
+                    phase: p.phase + phase_chirp * (m as f64).powi(2),
+                    ..p
+                }
+            })
+            .collect();
+        Ok(Self {
+            packets,
+            ear_sep: self.ear_sep,
+            speed: self.speed,
+        })
+    }
+
+    pub fn sample(&self, t: f64) -> Stereo {
+        let half_sep = 0.5 * self.ear_sep;
+        let mut l = 0.0f64;
+        let mut r = 0.0f64;
+        for p in &self.packets {
+            let tau_r = (p.dir[0] * half_sep) / self.speed;
+            let tau_l = -tau_r;
+            let dt_l = (t - p.focus_t) - tau_l;
+            let dt_r = (t - p.focus_t) - tau_r;
+            let env_l = (-0.5 * (dt_l / p.sigma_t).powi(2)).exp();
+            let env_r = (-0.5 * (dt_r / p.sigma_t).powi(2)).exp();
+            l += p.amp * env_l * (TAU * p.hz * dt_l + p.phase).cos();
+            r += p.amp * env_r * (TAU * p.hz * dt_r + p.phase).cos();
+        }
+        [l as f32, r as f32]
+    }
+}
+
+/// Optimal asymptotic modular-bootstrap spectral-gap slope constant:
+/// Lambda = 12 * pi^2 / (pi^2 + 4 * arcsinh(1)^2) ≈ 9.126619.
+pub fn modular_bootstrap_lambda() -> f64 {
+    let a = 1.0_f64.asinh();
+    12.0 * PI * PI / (PI * PI + 4.0 * a * a)
+}
+
+/// Compact 3-parameter algebraic spectral-curve resonator.
+/// Quantiles of a smooth branch-cut spectral density rho(x) on [gap, cutoff]
+/// determine modal spacing ratios without storing arbitrary tables.
+#[derive(Clone, Debug)]
+pub struct SpectralCurve {
+    pub gap: f64,
+    pub cutoff: f64,
+    pub curvature: f64,
+    pub ratios: Vec<f64>,
+    pub weights: Vec<f64>,
+}
+
+impl SpectralCurve {
+    pub fn new(gap: f64, cutoff: f64, curvature: f64, modes: usize) -> Result<Self> {
+        require(
+            (0.25..=16.0).contains(&gap)
+                && cutoff > gap + 0.25
+                && cutoff <= 32.0
+                && (-1.5..=1.5).contains(&curvature)
+                && (4..=48).contains(&modes),
+            "invalid SpectralCurve parameters",
+        )?;
+        const STEPS: usize = 4096;
+        let dx = (cutoff - gap) / STEPS as f64;
+        let density = |x: f64| {
+            let prod = ((x - gap) * (cutoff - x)).max(0.0);
+            prod.sqrt() / x.powf(1.0 + curvature)
+        };
+        let mut cdf = Vec::with_capacity(STEPS + 1);
+        cdf.push(0.0);
+        let mut prev = density(gap);
+        for i in 1..=STEPS {
+            let x = gap + i as f64 * dx;
+            let cur = density(x);
+            let area = 0.5 * (prev + cur) * dx;
+            cdf.push(cdf[i - 1] + area);
+            prev = cur;
+        }
+        let total = *cdf.last().unwrap();
+        require(total > 1e-12, "degenerate spectral curve density")?;
+        for c in &mut cdf {
+            *c /= total;
+        }
+        let mut ratios = Vec::with_capacity(modes);
+        for m in 0..modes {
+            let q = (m as f64 + 0.5) / modes as f64;
+            let idx = cdf.partition_point(|&v| v < q).clamp(1, STEPS);
+            let lo = cdf[idx - 1];
+            let hi = cdf[idx];
+            let frac = if hi > lo { (q - lo) / (hi - lo) } else { 0.0 };
+            let x = gap + ((idx - 1) as f64 + frac) * dx;
+            ratios.push(x);
+        }
+        let base = ratios[0];
+        for r in &mut ratios {
+            *r /= base;
+        }
+        let mut weights: Vec<f64> = ratios
+            .iter()
+            .map(|&r| 1.0 / (1.0 + 0.6 * (r - 1.0)))
+            .collect();
+        let w_sum: f64 = weights.iter().sum();
+        for w in &mut weights {
+            *w /= w_sum;
+        }
+        Ok(Self {
+            gap,
+            cutoff,
+            curvature,
+            ratios,
+            weights,
+        })
+    }
+
+    pub fn harmonic_control(&self) -> Self {
+        let modes = self.ratios.len();
+        let max_ratio = *self.ratios.last().unwrap_or(&1.0);
+        let denom = modes.saturating_sub(1).max(1) as f64;
+        let ratios: Vec<f64> = (0..modes)
+            .map(|m| 1.0 + (max_ratio - 1.0) * (m as f64 / denom))
+            .collect();
+        Self {
+            gap: self.gap,
+            cutoff: self.cutoff,
+            curvature: self.curvature,
+            ratios,
+            weights: self.weights.clone(),
+        }
     }
 }

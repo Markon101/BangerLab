@@ -46,7 +46,7 @@ pub struct Equation {
     pub output: usize,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Cost {
     pub registers: usize,
     pub weighted_ops_per_frame: usize,

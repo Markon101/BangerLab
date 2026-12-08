@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "updated_utc": "2026-12-08",
+  "literature_entries": [
+    {
+      "id": "FM-2026-01",
+      "date": "2026-09-08",
+      "title": "On the Navier-Stokes Millennium Prize Problem",
+      "source": "https://openai.com/index/navier-stokes-solution/",
+      "verification_status": "Preprint + Lean formalization for forced 3D incompressible Navier-Stokes (Clay Statements C/D); community review active",
+      "transfer_status": "implemented_bounded_analog",
+      "bangerlab_artifacts": ["SpectralCascade", "Kind::Cascade", "FMS-02"]
+    },
+    {
+      "id": "FM-2026-02",
+      "date": "2026-11-24",
+      "title": "Finite Tensor Savings and Exact Fourier Circuits / Logarithmic Exponent of Finite Fourier Transforms",
+      "source": "https://github.com/openai/math",
+      "verification_status": "Preprints + partial Lean formalization; exact algebraic linear circuit bounds N(log N)^(1/2+o(1))",
+      "transfer_status": "backlog_benchmark",
+      "bangerlab_artifacts": ["FRONTIER-BENCH-01"]
+    },
+    {
+      "id": "FM-2026-03",
+      "date": "2026-10-26",
+      "title": "Local smoothing for the Euclidean wave equation",
+      "source": "https://github.com/openai/math",
+      "verification_status": "Preprint + Lean formalization addressing Sogge local smoothing / Kakeya; under academic review",
+      "transfer_status": "implemented_discrete_analog",
+      "bangerlab_artifacts": ["WavePacketField", "FMS-02"]
+    },
+    {
+      "id": "FM-2026-04",
+      "date": "2026-11-17",
+      "title": "Black-hole physics and the modular bootstrap",
+      "source": "https://www.anthropic.com/research/claude-black-hole-physics",
+      "verification_status": "Research notes + physics checks + Lean elements; exact slope Lambda = 12*pi^2/(pi^2 + 4*arcsinh(1)^2)",
+      "transfer_status": "implemented_spectral_curve",
+      "bangerlab_artifacts": ["SpectralCurve", "modular_bootstrap_lambda", "FMS-02"]
+    },
+    {
+      "id": "FM-2026-05",
+      "date": "2026-11-20",
+      "title": "Riemann Hypothesis and Generalized Riemann Hypothesis Formal Proof",
+      "source": "https://math.uwaterloo.ca/~mrubinst/alpoge_claude_grh/",
+      "verification_status": "Lean formal proof verified by Lean FRO and Mathlib Initiative (2026-11-21); compressed 2026-11-25",
+      "transfer_status": "backlog_theta_lifts",
+      "bangerlab_artifacts": ["GENESIS-THETA-01"]
+    },
+    {
+      "id": "FM-2026-06",
+      "date": "2026-12-04",
+      "title": "Exotic four-spheres detected by Khovanov homology",
+      "source": "https://github.com/openai/math",
+      "verification_status": "6-paper preprint series + Lean 4 existence check of exotic 4-sphere; early peer review",
+      "transfer_status": "backlog_topological_descriptors",
+      "bangerlab_artifacts": ["ATLAS-TOPO-01"]
+    },
+    {
+      "id": "FM-2026-07",
+      "date": "2025-2026",
+      "title": "AlphaEvolve & Gemini Deep Think mathematical discovery",
+      "source": "https://deepmind.google/blog/alphaevolve-impact/",
+      "verification_status": "Published technical summaries & evolutionary search benchmarks",
+      "transfer_status": "implemented_archive_and_oracle",
+      "bangerlab_artifacts": ["FMS-01", "oracle::audit_equation"]
+    }
+  ],
+  "experiments": [
+    {
+      "id": "FMS-01",
+      "manifest": "docs/experiments/frontier-01.json",
+      "status": "completed"
+    },
+    {
+      "id": "FMS-02",
+      "manifest": "docs/experiments/frontier-02.json",
+      "status": "completed"
+    },
+    {
+      "id": "FDY-01",
+      "manifest": "docs/experiments/foundry-01.json",
+      "status": "completed"
+    },
+    {
+      "id": "FDY-02",
+      "manifest": "docs/experiments/foundry-conditioning-02.json",
+      "status": "completed"
+    }
+  ]
+}

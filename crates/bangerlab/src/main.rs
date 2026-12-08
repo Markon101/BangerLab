@@ -1,11 +1,14 @@
 use bangerlab::{
     analysis, check_rate,
     dsp::{Instrument, Kind, Stereo, Voice},
-    evolve, export, frontier,
+    evolve, export,
+    foundry::{self, CurriculumStage, DatasetManifest, GenerativeRecipe},
+    frontier,
     graph::Patch,
     load_json,
     music::{self, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
+    oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
     require, save_json, Result, SCHEMA,
 };
@@ -119,6 +122,16 @@ enum Command {
         #[command(subcommand)]
         action: MathAction,
     },
+    /// Automated acoustic/structural evaluation, equation audit, and active audition curation.
+    Oracle {
+        #[command(subcommand)]
+        action: OracleAction,
+    },
+    /// Provenance-preserving synthetic music, counterfactual, and conditioning datasets.
+    Foundry {
+        #[command(subcommand)]
+        action: FoundryAction,
+    },
     /// List bundled genre IDs.
     Genres,
     /// Print versioned instrument presets.
@@ -161,6 +174,15 @@ enum MathAction {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Render and evaluate Frontier v2 (cascade, wave-packet field, spectral curve).
+    Frontier2 {
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Validate a serialized mathematical equation.
     Validate {
         path: PathBuf,
@@ -192,6 +214,70 @@ enum MathAction {
         /// Draw independent mutations of the starting equation as a control.
         #[arg(long)]
         independent: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum OracleAction {
+    /// Evaluate a WAV recording or symbolic JSON score.
+    Evaluate { path: PathBuf },
+    /// Run held-out multi-register + 2x oversampled alias audit on an equation JSON.
+    AuditEquation { path: PathBuf },
+    /// Measure structural and spectral survival between a conditioning WAV and downstream output.
+    CompareConditioning {
+        source_wav: PathBuf,
+        downstream_wav: PathBuf,
+    },
+    /// Record a minimal-friction human preference label in a persistent ledger.
+    Rate {
+        #[arg(long)]
+        ledger: PathBuf,
+        #[arg(long)]
+        artifact: String,
+        #[arg(long, value_enum)]
+        label: FeedbackLabel,
+        #[arg(long, default_value = "default")]
+        rater: String,
+        #[arg(long)]
+        notes: Option<String>,
+        #[arg(long)]
+        wav: Option<PathBuf>,
+    },
+    /// Select a small diverse/informative audition batch using Bayesian active learning.
+    Curate {
+        #[arg(long)]
+        pool: PathBuf,
+        #[arg(long)]
+        ledger: Option<PathBuf>,
+        #[arg(long, default_value_t = 4)]
+        count: usize,
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum FoundryAction {
+    /// Generate a provenance-tracked synthetic or counterfactual dataset.
+    Generate {
+        #[arg(long, value_enum)]
+        stage: CurriculumStage,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 12)]
+        count: usize,
+        #[arg(long)]
+        render_audio: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Deterministically recreate audio from a saved Foundry recipe JSON.
+    Replay {
+        recipe: PathBuf,
         #[arg(long)]
         out: PathBuf,
     },
@@ -310,7 +396,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 14] = [
+const KINDS: [Kind; 15] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -325,6 +411,7 @@ const KINDS: [Kind; 14] = [
     Kind::CrossPm,
     Kind::Crash,
     Kind::Riser,
+    Kind::Cascade,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -438,6 +525,60 @@ struct Finite(f64);
 impl Serialize for Finite {
     fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         s.serialize_f64(self.0)
+    }
+}
+
+fn collect_candidates(pool: &Path) -> Result<Vec<CandidateItem>> {
+    if pool.is_dir() {
+        let mut paths = Vec::new();
+        for entry in std::fs::read_dir(pool)? {
+            let p = entry?.path();
+            if p.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+            {
+                paths.push(p);
+            }
+        }
+        paths.sort();
+        let mut items = Vec::with_capacity(paths.len());
+        for p in paths {
+            let eval = oracle::evaluate_wav(&p)?;
+            let id = p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("sample")
+                .to_owned();
+            items.push(CandidateItem {
+                id,
+                artifact: p.display().to_string(),
+                family_id: None,
+                features: eval.feature_vector().to_vec(),
+                technical_passed: eval.technical.passed,
+            });
+        }
+        Ok(items)
+    } else {
+        let manifest: DatasetManifest = load_json(pool)?;
+        let root = pool.parent().unwrap_or_else(|| Path::new("."));
+        let mut items = Vec::new();
+        for rec in manifest.records {
+            let eval = if let Some(m) = rec.acoustic_metrics {
+                m
+            } else if let Some(rel) = &rec.audio_path {
+                oracle::evaluate_wav(&root.join(rel))?
+            } else {
+                continue;
+            };
+            items.push(CandidateItem {
+                id: rec.id,
+                artifact: rec.audio_path.unwrap_or(rec.recipe_path),
+                family_id: Some(rec.provenance.family_id),
+                features: eval.feature_vector().to_vec(),
+                technical_passed: eval.technical.passed,
+            });
+        }
+        Ok(items)
     }
 }
 
@@ -646,6 +787,9 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Math { action } => match action {
             MathAction::Demo { seed, rate, out } => print_json(&frontier::suite(&out, rate, seed)?),
+            MathAction::Frontier2 { seed, rate, out } => {
+                print_json(&frontier::suite_v2(&out, rate, seed)?)
+            }
             MathAction::Validate { path, hz, rate } => {
                 let equation: frontier::equation::Equation = load_json(&path)?;
                 print_json(&equation.compile(rate, hz)?.cost())
@@ -684,6 +828,91 @@ fn run(cli: Cli) -> Result<()> {
                     &serde_json::json!({"schema": SCHEMA, "budget": budget, "rejected": archive.rejected,
                     "niches": archive.elites.len(), "seconds_including_export": started.elapsed().as_secs_f64()}),
                 )
+            }
+        },
+        Command::Oracle { action } => match action {
+            OracleAction::Evaluate { path } => {
+                if path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                {
+                    let score: Score = load_json(&path)?;
+                    print_json(&oracle::evaluate_score(&score)?)
+                } else {
+                    print_json(&oracle::evaluate_wav(&path)?)
+                }
+            }
+            OracleAction::AuditEquation { path } => {
+                let eq: frontier::equation::Equation = load_json(&path)?;
+                print_json(&oracle::audit_equation(&eq)?)
+            }
+            OracleAction::CompareConditioning {
+                source_wav,
+                downstream_wav,
+            } => print_json(&oracle::compare_conditioning(&source_wav, &downstream_wav)?),
+            OracleAction::Rate {
+                ledger,
+                artifact,
+                label,
+                rater,
+                notes,
+                wav,
+            } => {
+                let mut store = PreferenceLedger::load_or_new(&ledger)?;
+                let features = wav
+                    .as_deref()
+                    .map(|p| oracle::evaluate_wav(p).map(|e| e.feature_vector().to_vec()))
+                    .transpose()?;
+                store.ratings.push(RatingRecord {
+                    id: format!("rating-{}", store.ratings.len() + 1),
+                    artifact,
+                    rater,
+                    label,
+                    notes,
+                    provenance: wav.map(|p| p.display().to_string()),
+                    features,
+                });
+                store.save_atomic(&ledger)?;
+                print_json(&serde_json::json!({"schema": SCHEMA, "ratings": store.ratings.len()}))
+            }
+            OracleAction::Curate {
+                pool,
+                ledger,
+                count,
+                out,
+            } => {
+                let items = collect_candidates(&pool)?;
+                let store = ledger
+                    .as_deref()
+                    .map(PreferenceLedger::load_or_new)
+                    .transpose()?
+                    .unwrap_or_default();
+                let manifest = oracle::curate(&items, &store, count)?;
+                save_json(&out, &manifest)?;
+                print_json(&manifest)
+            }
+        },
+        Command::Foundry { action } => match action {
+            FoundryAction::Generate {
+                stage,
+                seed,
+                rate,
+                count,
+                render_audio,
+                out,
+            } => print_json(&foundry::generate(
+                &out,
+                stage,
+                seed,
+                rate,
+                count,
+                render_audio,
+            )?),
+            FoundryAction::Replay { recipe, out } => {
+                let rec: GenerativeRecipe = load_json(&recipe)?;
+                foundry::render_recipe(&rec, &out)?;
+                print_json(&oracle::evaluate_wav(&out)?)
             }
         },
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),

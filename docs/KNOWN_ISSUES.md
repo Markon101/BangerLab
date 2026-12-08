@@ -2,7 +2,10 @@
 
 - Composition has a phrase engine and three hand-structured Atlas forms (`slingshot`, `nocturne`, `kinetic`). Harmonic palettes, fixed track roles, and the current section shapes give it a recognizable bias. Performed taste and genre fidelity require listening.
 - The stable signal patch renders independently of musical voice allocation. Patch nesting, event and tensor ports, arbitrary signal adaptation, and implicit solvers remain open.
-- Frontier search samples two brief bin-centered pitches. It can favor a bright or inharmonic register and miss longer instability, transposition behavior and signal-dependent aliasing. An expression's peak and finite checks are guardrails against runaway evaluation.
+- Frontier search (`math evolve`) still scores candidates on two brief bin-centered pitches (`11` and `17` bins), so evolved elites can exhibit DC offset or register-dependent aliasing away from those pitches (as confirmed by `oracle audit-equation` on `equation-elite-4-3.json` and `equation-elite-0-0.json`). Integrating `audit_equation` into the evolution loop remains open.
+- `WavePacketField` and `SpectralCurve` are currently standalone `math frontier2` / `foundry` primitives rather than polyphonic `Kind` voices inside `dsp.rs`.
+- `oracle rate` / `curate` Bayesian Ridge models have been verified on synthetic preference tests and cold-start curation; empirical calibration against a larger human-rated corpus remains pending.
+- `foundry` `Conditioning` survival comparisons establish procedural baselines; live downstream Treblo neural inference runs remain to be executed against `runs/foundry-conditioning-01`.
 - The present fractional DFT is a finite discrete transform, and its demo is repeated windowed readout. Real-time overlap-add and the continuous/real FRFT variants need an independent numerical design.
 - Fixed track partitioning can leave cores idle on uneven scores. Eight workers can run on fewer available CPUs when Android changes Termux placement. Explicit SIMD kernels, sustained thermal/power measurements, and portable/native speed claims require controlled evidence.
 - Existing schema has no frequency-aware mastering, loudness target, general resampling, persistence merges, explicit archive import, or cross-platform byte guarantee. Current FFT analysis measures selected windows and elementary acoustic properties.

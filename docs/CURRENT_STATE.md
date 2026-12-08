@@ -2,8 +2,10 @@
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-fourteen differentiated voice kernels, a bounded independent signal patch runner,
-two evolutionary searches, and opt-in Frontier mathematical experiments.
+fifteen differentiated voice kernels (including the new nonlinear `cascade` voice),
+a bounded independent signal patch runner, two evolutionary searches, Frontier v1/v2
+mathematical synthesis studies, `ORACLE` automated evaluation and active audition
+curation, and `FOUNDRY` provenance-tracked synthetic & counterfactual datasets.
 Five composers are selectable with `--composer`: `phrase` (default, with
 expressive gates), `phrase-legacy` (Genesis replay), and the mixed-meter Atlas
 forms `slingshot`, `nocturne`, and `kinetic`.
@@ -18,6 +20,8 @@ locations are in the [experiment index](experiments/README.md). The listener fou
 **Gravity Assist** and **The Long Parallax** are the first schema 2 scores. They change tempo and meter at bar boundaries and hold common tones across barlines. They also use the new `formant` and `cross_pm` voices. Gate lengths vary by default. `--gate-quantum` and `--fixed-gate` are explicit alternatives. See [GEN-05](experiments/atlas-timing.md). The listener called both “amazing,” coherent, nicely varied and full-sounding.
 
 **Chromashift** (`--composer kinetic`) exercises schema 2's shared stereo FDN reverb bus, per-note pitch glides (`glide_cents`/`glide_ms`), track-level `tone`/`motion`/`gain` automation, and the `crash` and `riser` transition voices. The listener called it “an absolutely beautiful improvement.” Four follow-up Kinetic auditions (**Crystal Strobe**, **Neon Fracture**, **Velvet Horizon**, and **Shatterglass Drift**) are rendered and awaiting human listening. See [GEN-06 & ML-02](experiments/kinetic-expression.md).
+
+**Autonomous Laboratory Expansion (`FMS-02`, `FDY-01`, `FDY-02`, `ORACLE`)**: Added Frontier v2 mathematical synthesis primitives (`SpectralCascade`, `WavePacketField`, `SpectralCurve`) via `math frontier2`, promoted `Kind::Cascade` into a playable polyphonic voice, implemented `oracle` (technical/spectral evaluation, symbolic stagnation & coherence scoring, held-out multi-register & $2\times$-oversampled alias audits, conditioning-survival comparison, minimal-friction preference ledger, and Bayesian Ridge active curation), and added `foundry` (leakage-free family-split `Primitives`, `Counterfactual`, `Equations`, and `Conditioning` datasets with exact recipe replay). See [FMS-02](experiments/frontier-02.md), the [Frontier Math Ledger](research/frontier_math/LEDGER.md), and the [Hybrid Conditioning Program](research/HYBRID_CONDITIONING.md).
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

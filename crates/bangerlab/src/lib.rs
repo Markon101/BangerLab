@@ -2,10 +2,12 @@ pub mod analysis;
 pub mod dsp;
 pub mod evolve;
 pub mod export;
+pub mod foundry;
 pub mod frontier;
 pub mod graph;
 pub mod music;
 pub mod neural;
+pub mod oracle;
 pub mod render;
 pub mod rng;
 
