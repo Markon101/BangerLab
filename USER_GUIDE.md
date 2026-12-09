@@ -88,6 +88,7 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `afterhours-legacy`, `colossus`, `nca` |
 | `--memory` | Off except in Afterhours | Recall earlier lead figures |
 | `--long-bass` | Off except in Afterhours | Tune existing sub impacts and add a held rumble in a suitable quiet passage |
+| `--key-strength <0..1>` | 0 | Pull selected melody targets toward the tonic scale and the active chord |
 | `--nca-reset-sections` | Off | Reset the automaton to its opening state after warmup at each section boundary |
 | `--nca-warmup-steps <N>` | 0 | Run up to 4,096 silent updates before the song |
 | `--nca-pregen-steps <N>` | 0 | Precompute up to 8,192 song updates. The score is identical to the streamed version |
@@ -338,6 +339,16 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ## 10. Practical Recipes
 
 ### Varying an arrangement you like
+
+Use `bangerlab vary score.json --key-strength 0.6 --out tuned.json` to
+pull some lead notes toward the key. Repeat `--key-track TRACK` to select
+named pitched tracks. The default selects the first available `pilot`,
+`lead`, or `vocal` track. Strength 0 preserves the original targets and
+strength 1 projects every selected target. Intermediate values select
+notes deterministically from the score seed. The inferred tonic scale
+and the active chord supply the allowed pitches. Onsets, gates and
+glides retain their original values. The same options work in
+`compose` and `generate`.
 
 ```sh
 bangerlab vary runs/my-score.json --memory --out runs/my-recall.json

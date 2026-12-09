@@ -3,6 +3,7 @@
 - Composition has a phrase engine and six hand-structured Atlas forms. Their harmonic palettes, track roles, and section shapes give them recognizable biases. Production quality and genre fidelity require listening.
 - Composer evolution uses a fixed pattern operator catalog and fitness proxies measured at 16 bars and 16 kHz. Founder parity with hand-written composers, listener calibration, and cross-run reuse of learned compositional structure remain open.
 - Musical memory recalls figures within one named melody track and one piece. Cross-instrument handoffs and coordinated spectral motion across tracks remain open.
+- Key strength adjusts selected note targets. Glides, synthesis overtones, and notes held over chord changes can still create audible tension.
 - The NCA uses fixed weights and an Afterhours rhythmic scaffold. The listener favored keeping the composer. Training, NCA-authored rhythm, and preferences among the warmup and readout variants remain open.
 - The stable signal patch renders independently of musical voice allocation. Patch nesting, event and tensor ports, arbitrary signal adaptation, and implicit solvers remain open.
 - Frontier search (`math evolve`) still scores candidates on two brief bin-centered pitches (`11` and `17` bins), so evolved elites can exhibit DC offset or register-dependent aliasing away from those pitches (as confirmed by `oracle audit-equation` on `equation-elite-4-3.json` and `equation-elite-0-0.json`). Integrating `audit_equation` into the evolution loop remains open.

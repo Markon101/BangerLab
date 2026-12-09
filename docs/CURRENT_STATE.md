@@ -55,6 +55,11 @@ a configurable update count per bar, and a readout that changes within the bar.
 `nca-trace` exports the cell states for inspecting those controls.
 [NCA audition](experiments/nca-01.md) · [Step controls](experiments/nca-steps-01.md)
 
+`--key-strength` controls how many melody targets are pulled toward the
+tonic scale and active chord. A three-generation search on the revised
+Prism Overdrive score produced one evolved candidate.
+[Prism Overdrive search](experiments/prism-overdrive-search.md)
+
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were
 run on `aarch64-linux-android`. Desktop Linux remains a portability target

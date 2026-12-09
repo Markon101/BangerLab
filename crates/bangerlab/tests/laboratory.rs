@@ -768,6 +768,41 @@ fn musical_memory_and_long_bass_are_replayable_independent_score_edits() {
 }
 
 #[test]
+fn key_strength_preserves_zero_and_adjusts_only_selected_note_targets() {
+    use bangerlab::music::{variation, Pitch};
+
+    let mut score = Atlas::Nocturne
+        .compose(ComposeOptions {
+            seed: 431,
+            bars: 8,
+            genre: bangerlab::music::blend("ambient", None).unwrap(),
+            creativity: 0.6,
+            root: Some(50),
+        })
+        .unwrap();
+    let chosen = vec![score.tracks[0].name.clone()];
+    score.tracks[0].notes[0].pitch = Pitch {
+        midi: 61,
+        cents: 35,
+    };
+    let original = serde_json::to_vec(&score).unwrap();
+    assert_eq!(variation::adjust_key(&mut score, 0.0, &chosen).unwrap(), 0);
+    assert_eq!(serde_json::to_vec(&score).unwrap(), original);
+
+    let note = score.tracks[0].notes[0];
+    let backing = serde_json::to_vec(&score.tracks[1..]).unwrap();
+    assert!(variation::adjust_key(&mut score, 1.0, &chosen).unwrap() > 0);
+    let adjusted = score.tracks[0].notes[0];
+    assert_eq!(adjusted.pitch.cents, 0);
+    assert_eq!(
+        (adjusted.tick, adjusted.duration, adjusted.glide_cents),
+        (note.tick, note.duration, note.glide_cents)
+    );
+    assert_eq!(serde_json::to_vec(&score.tracks[1..]).unwrap(), backing);
+    assert!(variation::adjust_key(&mut score, f32::NAN, &chosen).is_err());
+}
+
+#[test]
 fn nca_carries_state_across_sections_with_the_same_backing_and_articulation() {
     use bangerlab::music::nca::Nca;
 

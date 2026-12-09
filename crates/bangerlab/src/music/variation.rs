@@ -323,3 +323,86 @@ fn add_long_bass(score: &mut Score, bounds: &[u32]) -> Result<(usize, Option<[u3
         ]),
     ))
 }
+
+/// Pull selected melody targets toward the inferred tonic scale and active chord.
+pub fn adjust_key(score: &mut Score, strength: f32, names: &[String]) -> Result<usize> {
+    require(super::unit(strength), "key strength must be 0..=1")?;
+    score.validate()?;
+    if strength == 0.0 {
+        return Ok(0);
+    }
+    let selected: Vec<usize> = if names.is_empty() {
+        ["pilot", "lead", "vocal"]
+            .into_iter()
+            .find_map(|name| {
+                score.tracks.iter().position(|track| {
+                    track.name.eq_ignore_ascii_case(name) && !track.instrument.kind.percussion()
+                })
+            })
+            .into_iter()
+            .collect()
+    } else {
+        let mut selected = Vec::new();
+        for name in names {
+            let index = score
+                .tracks
+                .iter()
+                .position(|track| {
+                    track.name.eq_ignore_ascii_case(name) && !track.instrument.kind.percussion()
+                })
+                .ok_or_else(|| format!("no pitched track named {name}"))?;
+            if !selected.contains(&index) {
+                selected.push(index);
+            }
+        }
+        selected
+    };
+    require(
+        !selected.is_empty(),
+        "key strength needs a melody track or --key-track",
+    )?;
+    let tonic = score.root_midi % 12;
+    let major = score
+        .harmony
+        .iter()
+        .find(|chord| chord.root % 12 == tonic)
+        .is_some_and(|chord| chord.voicing.iter().any(|p| p % 12 == (tonic + 4) % 12));
+    let scale = if major {
+        [0, 2, 4, 5, 7, 9, 11]
+    } else {
+        [0, 2, 3, 5, 7, 8, 10]
+    };
+    let mut changed = 0;
+    for index in selected {
+        for (i, note) in score.tracks[index].notes.iter_mut().enumerate() {
+            let seed = derive(score.seed, &[0x4b45_592d_544f_4e45, index as u64, i as u64]);
+            if crate::rng::Rng::new(seed).unit() >= strength {
+                continue;
+            }
+            let pos = score
+                .harmony
+                .partition_point(|chord| chord.tick <= note.tick);
+            let chord = pos.checked_sub(1).map(|i| &score.harmony[i]);
+            let chord_tone = |pc| {
+                chord.is_some_and(|h| h.root % 12 == pc || h.voicing.iter().any(|n| n % 12 == pc))
+            };
+            let allowed = |pitch: u8| {
+                let pc = pitch % 12;
+                chord_tone(pc) || scale.contains(&((pc + 12 - tonic) % 12))
+            };
+            let original = i32::from(note.pitch.midi) * 100 + i32::from(note.pitch.cents);
+            let pitch = (0u8..=127)
+                .filter(|&p| allowed(p))
+                .min_by_key(|&p| ((i32::from(p) * 100 - original).abs(), !chord_tone(p % 12)))
+                .expect("tonic scale has allowed pitches");
+            if (pitch, 0) != (note.pitch.midi, note.pitch.cents) {
+                changed += 1;
+                note.pitch = Pitch {
+                    midi: pitch,
+                    cents: 0,
+                };
+            }
+        }
+    }
+    Ok(changed)
+}

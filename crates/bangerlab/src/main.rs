@@ -50,10 +50,12 @@ enum Command {
     /// Recall earlier phrases or add long bass gestures to a saved score.
     Vary {
         score: PathBuf,
-        #[arg(long, required_unless_present = "long_bass")]
+        #[arg(long, required_unless_present_any = ["long_bass", "key_strength"])]
         memory: bool,
         #[arg(long)]
         long_bass: bool,
+        #[command(flatten)]
+        key: KeyArgs,
         #[arg(long)]
         out: PathBuf,
     },
@@ -419,6 +421,26 @@ struct CompositionArgs {
     long_bass: bool,
     #[command(flatten)]
     nca: NcaArgs,
+    #[command(flatten)]
+    key: KeyArgs,
+}
+
+#[derive(Args)]
+struct KeyArgs {
+    /// Pull melody targets toward the key, from 0 (original) to 1 (all targets).
+    #[arg(long)]
+    key_strength: Option<f32>,
+    /// Pitched track to adjust. Repeat for more tracks. Defaults to the main melody.
+    #[arg(long, requires = "key_strength")]
+    key_track: Vec<String>,
+}
+
+impl KeyArgs {
+    fn apply(&self, score: &mut Score) -> Result<usize> {
+        self.key_strength.map_or(Ok(0), |strength| {
+            variation::adjust_key(score, strength, &self.key_track)
+        })
+    }
 }
 
 #[derive(Args)]
@@ -537,6 +559,7 @@ impl CompositionArgs {
         if self.composer != Method::Afterhours && (self.memory || self.long_bass) {
             score = variation::apply(&score, self.memory, self.long_bass)?.0;
         }
+        self.key.apply(&mut score)?;
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
         Ok(score)
     }
@@ -788,12 +811,26 @@ fn run(cli: Cli) -> Result<()> {
             score,
             memory,
             long_bass,
+            key,
             out,
         } => {
-            let score = load_json::<Score>(&score)?;
-            let (varied, report) = variation::apply(&score, memory, long_bass)?;
-            save_json(&out, &varied)?;
-            print_json(&report)
+            let mut score = load_json::<Score>(&score)?;
+            let report = if memory || long_bass {
+                let (varied, report) = variation::apply(&score, memory, long_bass)?;
+                score = varied;
+                Some(report)
+            } else {
+                None
+            };
+            let adjusted = key.apply(&mut score)?;
+            save_json(&out, &score)?;
+            if key.key_strength.is_some() {
+                print_json(
+                    &serde_json::json!({"key_adjusted_notes": adjusted, "variation": report}),
+                )
+            } else {
+                print_json(&report)
+            }
         }
         Command::NcaTrace {
             score,
