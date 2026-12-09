@@ -77,6 +77,27 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 
 ## 3. GENESIS: Composing & Rendering Songs
 
+### Generate a batch with fresh seeds
+
+```bash
+COUNT=3 MIN_BARS=12 MAX_BARS=20 bash scripts/random-songs.sh
+```
+
+The script draws each seed from the operating system and varies the
+composer, genre blend, creativity, and bar count. Set `COMPOSER`, `GENRE`,
+`CREATIVITY`, or `ROOT` to fix those choices. Equal bar bounds give an exact
+bar count. Set `KEY_STRENGTH` to tune the selected melody targets. Extra
+arguments go to `bangerlab generate`.
+
+```bash
+COMPOSER=nca GENRE='hyperpop:0.7,progressive:0.3' MIN_BARS=16 MAX_BARS=16 \
+  bash scripts/random-songs.sh --nca-steps-per-bar 4 --nca-readout step
+```
+
+Each run prints the paths to `bundle/master.wav` and `replay.sh`. Replay
+with `bash path/to/replay.sh path/to/new-bundle`. See
+`bash scripts/random-songs.sh --help` for output, binary, and render settings.
+
 ### `generate`
 
 ```sh
