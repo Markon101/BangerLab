@@ -27,7 +27,8 @@ are hand-set, and the experiment makes no learned-composition claim.
 The three 107.29-second masters passed ORACLE and the independent bundle
 checks. The listening copies are 48 kHz stereo 24-bit FLAC, matched by RMS.
 Compare the NCA versions around 0:54 for the break and 1:11 for the return.
-There is no listening preference recorded for the new set.
+The listener favored keeping the NCA composer. They did not report a
+preference between the carried and reset versions.
 
 The two NCA scores preserve the backing and differ on 77 of 83 lead
 pitches. Their original masters match for the first 644,476 frames, through

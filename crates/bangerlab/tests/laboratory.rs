@@ -835,6 +835,68 @@ fn nca_carries_state_across_sections_with_the_same_backing_and_articulation() {
 }
 
 #[test]
+fn nca_warmup_and_step_readout_match_streaming_and_pregen() {
+    use bangerlab::music::nca::{Nca, Readout, Settings};
+
+    let options = || ComposeOptions {
+        seed: 12101,
+        bars: 16,
+        genre: bangerlab::music::blend("cinematic", None).unwrap(),
+        creativity: 0.76,
+        root: Some(37),
+    };
+    let settings = Settings {
+        warmup_steps: 17,
+        steps_per_bar: 5,
+        readout: Readout::Step,
+        ..Settings::default()
+    };
+    let streaming = Nca::ResetSections.with_settings(settings);
+    let cached = Nca::ResetSections.with_settings(Settings {
+        pregen_steps: 13,
+        ..settings
+    });
+    let varied = streaming.compose(options()).unwrap();
+    let reference = Nca::ResetSections.compose(options()).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&varied).unwrap(),
+        serde_json::to_vec(&cached.compose(options()).unwrap()).unwrap()
+    );
+    let lead = &varied.tracks[0].notes;
+    let original = &reference.tracks[0].notes;
+    assert_eq!(lead.len(), original.len());
+    assert!(lead.iter().zip(original).all(|(a, b)| {
+        (a.tick, a.duration, a.glide_cents, a.glide_ms)
+            == (b.tick, b.duration, b.glide_cents, b.glide_ms)
+    }));
+    assert!(lead
+        .iter()
+        .zip(original)
+        .any(|(a, b)| a.pitch.midi != b.pitch.midi));
+    assert_eq!(
+        serde_json::to_value(&varied.tracks[1..]).unwrap(),
+        serde_json::to_value(&reference.tracks[1..]).unwrap()
+    );
+
+    let trace = serde_json::to_value(cached.trace(&reference, 20).unwrap()).unwrap();
+    let streamed_trace = serde_json::to_value(streaming.trace(&reference, 20).unwrap()).unwrap();
+    assert_eq!(trace["warmup"].as_array().unwrap().len(), 17);
+    assert_eq!(trace["pregenerated_steps"], 13);
+    let song = trace["song"].as_array().unwrap();
+    let streamed_song = streamed_trace["song"].as_array().unwrap();
+    assert_eq!(song.len(), 20);
+    assert_eq!(song[12]["pregenerated"], true);
+    assert_eq!(song[13]["pregenerated"], false);
+    assert!(song
+        .iter()
+        .zip(streamed_song)
+        .all(|(a, b)| a["state"] == b["state"]));
+    assert!(song.iter().any(|s| s["section_reset"] == true));
+    let initial = &trace["initial_state"];
+    assert_ne!(initial, &trace["warmup"][16]);
+}
+
+#[test]
 fn afterhours_and_colossus_determinism_and_schema1_guards() {
     #[derive(Default)]
     struct Capture {

@@ -7,7 +7,7 @@ use bangerlab::{
     frontier,
     graph::Patch,
     load_json,
-    music::{self, nca::Nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    music::{self, nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
@@ -54,6 +54,17 @@ enum Command {
         memory: bool,
         #[arg(long)]
         long_bass: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Inspect warmup and song updates over the harmony and form of a saved score.
+    NcaTrace {
+        score: PathBuf,
+        #[command(flatten)]
+        nca: NcaArgs,
+        /// Number of song updates to include after the warmup.
+        #[arg(long, default_value_t = 48)]
+        steps: usize,
         #[arg(long)]
         out: PathBuf,
     },
@@ -406,9 +417,47 @@ struct CompositionArgs {
     /// Tune existing sub impacts and add a held rumble where the score has room for it.
     #[arg(long)]
     long_bass: bool,
-    /// Reset NCA state at section boundaries for a matched control.
+    #[command(flatten)]
+    nca: NcaArgs,
+}
+
+#[derive(Args)]
+struct NcaArgs {
+    /// Reset the NCA to its warmed opening state at section boundaries.
     #[arg(long)]
     nca_reset_sections: bool,
+    /// Run this many silent NCA updates before the first bar.
+    #[arg(long, default_value_t = 0)]
+    nca_warmup_steps: usize,
+    /// Precompute this many song updates before decoding the lead.
+    #[arg(long, default_value_t = 0)]
+    nca_pregen_steps: usize,
+    /// Number of NCA updates per bar.
+    #[arg(long, default_value_t = nca::DEFAULT_STEPS_PER_BAR)]
+    nca_steps_per_bar: usize,
+    /// Read the end-of-bar state or the state for each note's step in the bar.
+    #[arg(long, value_enum, default_value_t = nca::Readout::Bar)]
+    nca_readout: nca::Readout,
+}
+
+impl NcaArgs {
+    fn settings(&self) -> nca::Settings {
+        nca::Settings {
+            steps_per_bar: self.nca_steps_per_bar,
+            warmup_steps: self.nca_warmup_steps,
+            pregen_steps: self.nca_pregen_steps,
+            readout: self.nca_readout,
+        }
+    }
+
+    fn composer(&self) -> nca::ConfiguredNca {
+        let mode = if self.nca_reset_sections {
+            nca::Nca::ResetSections
+        } else {
+            nca::Nca::Carry
+        };
+        mode.with_settings(self.settings())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -459,8 +508,10 @@ impl From<RenderArgs> for render::Options {
 impl CompositionArgs {
     fn score(&self) -> Result<Score> {
         require(
-            !self.nca_reset_sections || self.composer == Method::Nca,
-            "--nca-reset-sections requires --composer nca",
+            self.composer == Method::Nca
+                || (!self.nca.nca_reset_sections
+                    && self.nca.settings() == nca::Settings::default()),
+            "NCA options require --composer nca",
         )?;
         let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
         let root = self.root.as_deref().map(parse_note).transpose()?;
@@ -481,8 +532,7 @@ impl CompositionArgs {
             Method::Afterhours => music::atlas::Atlas::Afterhours.compose(options)?,
             Method::AfterhoursLegacy => music::atlas::Atlas::AfterhoursLegacy.compose(options)?,
             Method::Colossus => music::atlas::Atlas::Colossus.compose(options)?,
-            Method::Nca if self.nca_reset_sections => Nca::ResetSections.compose(options)?,
-            Method::Nca => Nca::Carry.compose(options)?,
+            Method::Nca => self.nca.composer().compose(options)?,
         };
         if self.composer != Method::Afterhours && (self.memory || self.long_bass) {
             score = variation::apply(&score, self.memory, self.long_bass)?.0;
@@ -744,6 +794,15 @@ fn run(cli: Cli) -> Result<()> {
             let (varied, report) = variation::apply(&score, memory, long_bass)?;
             save_json(&out, &varied)?;
             print_json(&report)
+        }
+        Command::NcaTrace {
+            score,
+            nca,
+            steps,
+            out,
+        } => {
+            let score: Score = load_json(&score)?;
+            save_json(&out, &nca.composer().trace(&score, steps)?)
         }
         Command::Render {
             score,

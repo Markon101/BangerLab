@@ -226,5 +226,9 @@
       "unique_midi": 25,
       "most_used_pitch_count": 40
     }
-  ]
+  ],
+  "listener_feedback": {
+    "preference": "Keep the NCA composer",
+    "carry_reset_ranking_reported": false
+  }
 }

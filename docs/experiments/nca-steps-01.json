@@ -1,0 +1,208 @@
+{
+  "reference_revision": "6a39b3149257f9c4fff924f0b5bd939ec9ce7f3b",
+  "source_score": {
+    "composer": "nca",
+    "bars": 48,
+    "seed": 12101,
+    "root": "C#2",
+    "genre": "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+    "creativity": 0.76,
+    "long_bass": true
+  },
+  "render": {
+    "rate": 48000,
+    "threads": 4,
+    "slab": 8192,
+    "stems": false
+  },
+  "pregen_trace_check": {
+    "warmup_steps": 24,
+    "song_steps_compared": 100,
+    "steps_precomputed": 73,
+    "prefix_ends_at_bar": 25,
+    "prefix_ends_at_bar_step": 1,
+    "state_match": "exact",
+    "score_match": "byte-identical",
+    "trace_sha256": {
+      "Warmup24-Pregen73": "2676436370afbc5d663cecad60cd1efe9627258ceb17515951445d0739624e3c",
+      "Warmup24-Streamed": "6c78744a9e312f0015e2fc79595d44046ed2d10df56bd4cd8fce7070b24b20b8"
+    }
+  },
+  "cold_default_match": "Carry and section-reset scores byte-identical to GEN-11",
+  "sweep": {
+    "warmup": [
+      {
+        "warmup_steps": 0,
+        "pitch_differences_from_cold": 0,
+        "distinct_midi": 23,
+        "most_used_pitch_count": 10
+      },
+      {
+        "warmup_steps": 1,
+        "pitch_differences_from_cold": 36,
+        "distinct_midi": 23,
+        "most_used_pitch_count": 9
+      },
+      {
+        "warmup_steps": 3,
+        "pitch_differences_from_cold": 56,
+        "distinct_midi": 23,
+        "most_used_pitch_count": 11
+      },
+      {
+        "warmup_steps": 9,
+        "pitch_differences_from_cold": 68,
+        "distinct_midi": 24,
+        "most_used_pitch_count": 8
+      },
+      {
+        "warmup_steps": 24,
+        "pitch_differences_from_cold": 82,
+        "distinct_midi": 22,
+        "most_used_pitch_count": 13
+      },
+      {
+        "warmup_steps": 72,
+        "pitch_differences_from_cold": 79,
+        "distinct_midi": 22,
+        "most_used_pitch_count": 13
+      },
+      {
+        "warmup_steps": 192,
+        "pitch_differences_from_cold": 78,
+        "distinct_midi": 22,
+        "most_used_pitch_count": 13
+      }
+    ],
+    "warm_score_matched_pregen_counts": [
+      0,
+      1,
+      2,
+      3,
+      73,
+      144,
+      8192
+    ],
+    "one_update_matches_between_readouts": true,
+    "invalid_settings_rejected": 5,
+    "configured_maxima": {
+      "bars": 256,
+      "steps_per_bar": 32,
+      "warmup_steps": 4096,
+      "pregenerated_steps": 8192,
+      "cached_score_matches_stream": true,
+      "all_warmup_states_finite_and_bounded": true
+    }
+  },
+  "listening_rms_target_dbfs": -13.528710262706609,
+  "auditions": [
+    {
+      "name": "01-Reference",
+      "nca_settings": {
+        "warmup_steps": 0,
+        "steps_per_bar": 3,
+        "readout": "bar"
+      },
+      "lead_notes": 83,
+      "pitch_changes_from_reference": 0,
+      "distinct_lead_pitches": 23,
+      "most_used_pitch_count": 10,
+      "frames": 5149862,
+      "master_peak": 0.9407147169113159,
+      "master_rms_dbfs": -13.528710262706609,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "score_sha256": "3876c3116502549bc8903eb041fa6c0757937791fe437bb4a712f5d6e6a4d045",
+      "master_sha256": "a1a654ce6b27350a761d5a90d77b6df592c6d0e790546a3b4655f131a32b0fb3",
+      "listening_gain_db": 0.0,
+      "listening_rms_dbfs": -13.528710277159535,
+      "flac_sha256": "f85a70fc64a7cda8aefee777d5dfcea57776318940b1f59bfe769890fe889be8"
+    },
+    {
+      "name": "02-Warmup-24",
+      "nca_settings": {
+        "warmup_steps": 24,
+        "steps_per_bar": 3,
+        "readout": "bar"
+      },
+      "lead_notes": 83,
+      "pitch_changes_from_reference": 82,
+      "distinct_lead_pitches": 22,
+      "most_used_pitch_count": 13,
+      "frames": 5149862,
+      "master_peak": 0.9356541037559509,
+      "master_rms_dbfs": -13.52726381356067,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "score_sha256": "6fd91c14f54541c3bf393c240a265940a1ad3fc5432c741761666bf1c24570d1",
+      "master_sha256": "9a2a834388dd279d9d508b24b16cada6868c5af7f3a32b7f9fdaac8d01ab1ddf",
+      "listening_gain_db": -0.0014464491459378337,
+      "listening_rms_dbfs": -13.528710456771936,
+      "flac_sha256": "c82ef2c68429be81458976d29bed142afebb5c8dd25e20e83b56857276cf0f31"
+    },
+    {
+      "name": "03-Step-Readout",
+      "nca_settings": {
+        "warmup_steps": 0,
+        "steps_per_bar": 3,
+        "readout": "step"
+      },
+      "lead_notes": 83,
+      "pitch_changes_from_reference": 45,
+      "distinct_lead_pitches": 21,
+      "most_used_pitch_count": 9,
+      "frames": 5149862,
+      "master_peak": 0.9399595260620117,
+      "master_rms_dbfs": -13.528488991564858,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "score_sha256": "d52ffdb077322fde1ede97326973ad8cb3c29a28151b220b0804d496b21053f3",
+      "master_sha256": "439bb51837887a992edb53f94de64e8ed1f7862fe9a773fabafbfa03a3713eda",
+      "listening_gain_db": -0.00022127114175063411,
+      "listening_rms_dbfs": -13.528710075459047,
+      "flac_sha256": "cd4c9b29725fb9a6a04fff604bf215bbd4618b25cecc23062ac341b0ca5e7834"
+    },
+    {
+      "name": "04-Six-Steps",
+      "nca_settings": {
+        "warmup_steps": 0,
+        "steps_per_bar": 6,
+        "readout": "bar"
+      },
+      "lead_notes": 83,
+      "pitch_changes_from_reference": 73,
+      "distinct_lead_pitches": 23,
+      "most_used_pitch_count": 11,
+      "frames": 5149862,
+      "master_peak": 0.9414778351783752,
+      "master_rms_dbfs": -13.52591270659622,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "score_sha256": "f2368fdcf9960592c2a918e52dd77ef5ccda9db8e66e96f0a2dde62d6ef260c9",
+      "master_sha256": "b53c027f73d14b99da8324c430ccc69f66ba3bb39eb3f440f958634b4eb53ae7",
+      "listening_gain_db": -0.00279755611038901,
+      "listening_rms_dbfs": -13.52871040883998,
+      "flac_sha256": "4ab5a28c3636cfee456fa7ed9104d2f27d8ca44ce7ff634633690cbcaf95f3c8"
+    }
+  ]
+}

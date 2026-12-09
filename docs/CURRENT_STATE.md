@@ -49,8 +49,11 @@ liked the long bass and tentatively preferred the combined version in the
 
 The `nca` composer uses a 16-cell recurrent network to shape lead pitches and
 accents over an Afterhours backing. An optional section reset enables a
-matched comparison of persistent and reset state.
-[NCA audition](experiments/nca-01.md)
+matched comparison of persistent and reset state. The listener favored
+keeping the composer. It now supports silent warmup, bounded pre-generation,
+a configurable update count per bar, and a readout that changes within the bar.
+`nca-trace` exports the cell states for inspecting those controls.
+[NCA audition](experiments/nca-01.md) · [Step controls](experiments/nca-steps-01.md)
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

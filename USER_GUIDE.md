@@ -69,6 +69,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
 | `vary` | Write a variation of a saved score and print a recall report |
+| `nca-trace` | Export the NCA's warmup and song states from a saved score |
 | `instruments` | Print versioned factory presets for all 27 voice kernels |
 | `genome` | Export founding `ComposerGenotype`s (`founders`), execute (`compose`/`render`), or evolve (`evolve`) composers |
 
@@ -87,7 +88,11 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `afterhours-legacy`, `colossus`, `nca` |
 | `--memory` | Off except in Afterhours | Recall earlier lead figures |
 | `--long-bass` | Off except in Afterhours | Tune existing sub impacts and add a held rumble in a suitable quiet passage |
-| `--nca-reset-sections` | Off | Reset the automaton at each section when using `--composer nca` |
+| `--nca-reset-sections` | Off | Reset the automaton to its opening state after warmup at each section boundary |
+| `--nca-warmup-steps <N>` | 0 | Run up to 4,096 silent updates before the song |
+| `--nca-pregen-steps <N>` | 0 | Precompute up to 8,192 song updates. The score is identical to the streamed version |
+| `--nca-steps-per-bar <N>` | 3 | Run 1–32 updates per bar |
+| `--nca-readout <MODE>` | `bar` | `bar` uses the final state of each bar. `step` uses the state for each note's onset |
 | `--seed <SEED>` | `1729` | Deterministic SplitMix64 master seed |
 | `--bars <BARS>` | `16` | Score length (`1..=256` bars) |
 | `--genre <BLEND>` | `cinematic:0.8,hyperpop:0.6` | Weighted genre blend (`id:weight,...`) |
@@ -352,6 +357,21 @@ compose and render with memory and long bass in one step. Select
 `afterhours-legacy` to recover an earlier seed or add just one edit.
 The same flags work with `compose`. Use `--composer nca --long-bass` for
 the recurrent melody and the new bass arrangement together.
+
+### Inspecting NCA steps
+
+```sh
+bangerlab compose --composer nca --bars 16 --nca-warmup-steps 24 \
+  --nca-pregen-steps 25 --nca-readout step --out runs/nca-lead.json
+bangerlab nca-trace runs/nca-lead.json --nca-warmup-steps 24 \
+  --nca-pregen-steps 25 --nca-readout step --steps 48 --out runs/nca-trace.json
+```
+
+Pass the same NCA settings to the trace command. The score supplies the
+seed, timing, form, and harmony. The trace lists the initial ring, every
+warmup update, and up to `--steps` song updates, with the bar and step
+numbers for each. A requested pre-generation count is clipped at the end
+of the song. [Step controls and experiments](docs/experiments/nca-steps-01.md)
 
 ### A. Modern Non-VGM Electronic Track + FLAC Listening Export
 
