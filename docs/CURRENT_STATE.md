@@ -9,9 +9,10 @@ a bounded independent signal patch runner, evolutionary patch & structural compo
 mathematical synthesis studies, `ORACLE` automated evaluation and active audition
 curation, `FOUNDRY` provenance-tracked synthetic & counterfactual datasets, and
 `ATLAS` inverse spectral synthesis and graph-Laplacian topology.
-Eight composers are selectable with `--composer`: `phrase` (default, with
-expressive gates), `phrase-legacy` (Genesis replay), and the Atlas forms
-`slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, and `colossus`.
+Ten choices are available under `--composer`, including `phrase` (the default),
+`phrase-legacy` for Genesis replay, the Atlas forms `slingshot`, `nocturne`,
+`kinetic`, `monolith`, `afterhours`, and `colossus`, `afterhours-legacy`
+for studio replay, and the recurrent `nca` melody composer.
 
 The 24-bar **Glass Meridian** and 16-bar **Iron Aurora** were rendered at 48 kHz
 as stereo float32. Glass Meridian has nine aligned stems, including a
@@ -41,10 +42,15 @@ Schema 2 scores can select and shape the shared room independently of master
 glue. Four level-matched Afterhours variants exercise both controls.
 [Replay and listening comparison](experiments/room-01.md)
 
-`bangerlab vary` can recall earlier figures or introduce long bass gestures in
-a saved score. A 48-bar Afterhours comparison isolates both edits, and a
-mixed-meter Nocturne pair tests whether musical memory transfers to a sparser
-arrangement. [Musical memory experiment](experiments/musical-memory-01.md)
+Afterhours now applies musical memory and long bass by default. The listener
+liked the long bass and tentatively preferred the combined version in the
+48-bar comparison. The edits are available in `compose`, `generate`, and
+`vary`. [Musical memory experiment and listening notes](experiments/musical-memory-01.md)
+
+The `nca` composer uses a 16-cell recurrent network to shape lead pitches and
+accents over an Afterhours backing. An optional section reset enables a
+matched comparison of persistent and reset state.
+[NCA audition](experiments/nca-01.md)
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

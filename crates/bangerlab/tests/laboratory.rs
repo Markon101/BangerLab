@@ -686,19 +686,18 @@ fn studio_voices_are_finite_non_silent_and_block_invariant() {
 
 #[test]
 fn musical_memory_and_long_bass_are_replayable_independent_score_edits() {
-    let baseline = Atlas::Afterhours
-        .compose(ComposeOptions {
-            seed: 12101,
-            bars: 48,
-            genre: bangerlab::music::blend(
-                "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
-                None,
-            )
-            .unwrap(),
-            creativity: 0.76,
-            root: Some(37),
-        })
-        .unwrap();
+    let options = || ComposeOptions {
+        seed: 12101,
+        bars: 48,
+        genre: bangerlab::music::blend(
+            "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+            None,
+        )
+        .unwrap(),
+        creativity: 0.76,
+        root: Some(37),
+    };
+    let baseline = Atlas::AfterhoursLegacy.compose(options()).unwrap();
     let (memory, report) = variation::apply(&baseline, true, false).unwrap();
     let (again, _) = variation::apply(&baseline, true, false).unwrap();
     assert_eq!(
@@ -741,6 +740,11 @@ fn musical_memory_and_long_bass_are_replayable_independent_score_edits() {
 
     let (bass, bass_report) = variation::apply(&baseline, false, true).unwrap();
     let (both, both_report) = variation::apply(&baseline, true, true).unwrap();
+    let promoted = Atlas::Afterhours.compose(options()).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&promoted).unwrap(),
+        serde_json::to_vec(&both).unwrap()
+    );
     assert!(bass_report.tuned_drops > 0);
     assert!(bass_report.rumble_bars.is_some());
     assert_eq!(both_report.rumble_bars, bass_report.rumble_bars);
@@ -760,6 +764,73 @@ fn musical_memory_and_long_bass_are_replayable_independent_score_edits() {
     assert_eq!(
         serde_json::to_value(&both.tracks[1..]).unwrap(),
         serde_json::to_value(&bass.tracks[1..]).unwrap()
+    );
+}
+
+#[test]
+fn nca_carries_state_across_sections_with_the_same_backing_and_articulation() {
+    use bangerlab::music::nca::Nca;
+
+    let options = || ComposeOptions {
+        seed: 12101,
+        bars: 48,
+        genre: bangerlab::music::blend(
+            "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+            None,
+        )
+        .unwrap(),
+        creativity: 0.76,
+        root: Some(37),
+    };
+    let carry = Nca::Carry.compose(options()).unwrap();
+    let reset = Nca::ResetSections.compose(options()).unwrap();
+    let again = Nca::Carry.compose(options()).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&carry).unwrap(),
+        serde_json::to_vec(&again).unwrap()
+    );
+
+    let backing = Atlas::AfterhoursLegacy.compose(options()).unwrap();
+    assert_eq!(carry.total_ticks(), backing.total_ticks());
+    for variant in [&carry, &reset] {
+        assert_eq!(
+            serde_json::to_value(&variant.tracks[1..]).unwrap(),
+            serde_json::to_value(&backing.tracks[1..]).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&variant.harmony).unwrap(),
+            serde_json::to_value(&backing.harmony).unwrap()
+        );
+        let gates = |score: &Score| {
+            score.tracks[0]
+                .notes
+                .iter()
+                .map(|n| (n.tick, n.duration))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(gates(variant), gates(&backing));
+    }
+
+    let boundary = carry.sections[1].start_bar * 4 * PPQ;
+    let first = carry.tracks[0].notes.partition_point(|n| n.tick < boundary);
+    assert!(first > 0);
+    assert_eq!(
+        serde_json::to_value(&carry.tracks[0].notes[..first]).unwrap(),
+        serde_json::to_value(&reset.tracks[0].notes[..first]).unwrap()
+    );
+    assert!(carry.tracks[0].notes[first..]
+        .iter()
+        .zip(&reset.tracks[0].notes[first..])
+        .any(|(a, b)| a.pitch.midi != b.pitch.midi));
+    let mut pitches = [0; 128];
+    for note in &carry.tracks[0].notes {
+        pitches[usize::from(note.pitch.midi)] += 1;
+    }
+    assert!(
+        pitches
+            .into_iter()
+            .all(|count| count * 2 < carry.tracks[0].notes.len()),
+        "carried state collapsed most lead events onto one pitch in the audition seed"
     );
 }
 

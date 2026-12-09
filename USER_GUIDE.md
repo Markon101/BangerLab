@@ -4,7 +4,7 @@
 
 BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates five research and production subsystems in a single binary (`bangerlab`):
 
-- **GENESIS**: Deterministic multi-track procedural composition (`phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `colossus`), 27 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
+- **GENESIS**: Deterministic multi-track procedural composition, 27 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
 - **GENOME**: Hierarchical `ComposerGenotype` representation (`bangerlab genome`) with configurable grounding (`grounded`, `adaptive`, `exploratory`, `frontier`), structural mutation, cross-lineage subsystem crossover, and 4-archive evolutionary search.
 - **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`) and a typed register VM with MAP-Elites equation evolution.
 - **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
@@ -84,7 +84,10 @@ bangerlab generate [OPTIONS] --out <OUT>
 
 | Option | Default | Description |
 |---|---|---|
-| `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `colossus` |
+| `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `afterhours-legacy`, `colossus`, `nca` |
+| `--memory` | Off except in Afterhours | Recall earlier lead figures |
+| `--long-bass` | Off except in Afterhours | Tune existing sub impacts and add a held rumble in a suitable quiet passage |
+| `--nca-reset-sections` | Off | Reset the automaton at each section when using `--composer nca` |
 | `--seed <SEED>` | `1729` | Deterministic SplitMix64 master seed |
 | `--bars <BARS>` | `16` | Score length (`1..=256` bars) |
 | `--genre <BLEND>` | `cinematic:0.8,hyperpop:0.6` | Weighted genre blend (`id:weight,...`) |
@@ -110,7 +113,9 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `nocturne` | 2 | Slower `6/8`, `5/4`, `4/4` harmonic drift with common tones sustained across barlines |
 | `kinetic` | 2 | High-energy mixed-meter form (`7/8` intro, `4/4` drops, `5/4` break, `6/8` coda), risers, crashes, pitch glides, `tone`/`motion` automation, and `+2` semitone key lift |
 | `monolith` | 2 | Lower-register (`D2..C3`) modern electronic arrangement: rest-driven `Cascade` hooks, sidechained 48-partial `SpectralPad`, `WavePacket` impacts, `Reese` sub/unison bass, `PunchKick`, `CrispSnare`, swung microtimed hats, track `drive`, 2-beat pre-drop silence breath, and a 1-bar false drop + key lift |
-| `afterhours` | 2 | 15-track studio synth-R&B / dark-electronic architecture (`master_glue: true`, frequency-carved `hpf_hz`/`air`/`chorus`/`delay` staging, `AirChoir` + `AnalogBrass` + `SpectralPad` + `Orbit` + `PulseBass` + `GatedSnare` + `SubBoom`) |
+| `afterhours` | 2 | Dark electronic studio arrangement with musical memory, tuned drops, and held rumble where there is space |
+| `afterhours-legacy` | 2 | Original Afterhours arrangement for replay and for applying one variation at a time |
+| `nca` | 2 | A persistent neural cellular automaton sets lead pitches and accents over an Afterhours backing |
 | `colossus` | 2 | 14-track widescreen orchestral/hybrid cinematic architecture (`master_glue: true`, `4/4->6/8->5/4->4/4` transitions, `AnalogBrass` braaams, `AirChoir`+`Formant`, `Cascade`, `Orbit`, `SubBoom`) |
 
 ### `genome` (Emergent Evolutionary Composition)
@@ -341,6 +346,12 @@ SubBoom impacts and add a held rumble where a suitable quiet break or coda
 exists. Combine both flags to hear the edits together. Start each comparison
 from the same score. The report gives an empty list or zero count when a
 score has no suitable notes or sections.
+
+Use `bangerlab generate --composer afterhours --out runs/studio-take` to
+compose and render with memory and long bass in one step. Select
+`afterhours-legacy` to recover an earlier seed or add just one edit.
+The same flags work with `compose`. Use `--composer nca --long-bass` for
+the recurrent melody and the new bass arrangement together.
 
 ### A. Modern Non-VGM Electronic Track + FLAC Listening Export
 

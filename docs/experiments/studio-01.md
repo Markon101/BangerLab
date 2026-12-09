@@ -18,7 +18,7 @@ Use each entry's `source`, `seed`, `bars`, `root`, `genre` and `creativity`
 from the evidence file. This command replays Afterhours Neon Confession.
 
 ```sh
-bangerlab generate --composer afterhours --bars 128 --root 'C#2' --seed 12101 \
+bangerlab generate --composer afterhours-legacy --bars 128 --root 'C#2' --seed 12101 \
   --genre cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10 \
   --creativity 0.76 --rate 48000 --threads 4 --memory-mib 256 \
   --no-stems --out runs/studio-replay
@@ -26,9 +26,11 @@ python scripts/verify-bundle.py runs/studio-replay
 bangerlab oracle evaluate runs/studio-replay/master.wav
 ```
 
-Run the corresponding evolution search to reproduce the two audition
+For the historic `afterhours` entries in the evidence file, select
+`afterhours-legacy` with a current build. Run the corresponding evolution
+search to reproduce the two audition
 genotypes. Use `genome render <genotype-path>` in place of
-`generate --composer afterhours` with that audition's arguments.
+`generate` with that audition's arguments.
 
 ```sh
 bangerlab genome evolve --mode adaptive --seed 202612 --generations 4 \

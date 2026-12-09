@@ -7,7 +7,7 @@ use bangerlab::{
     frontier,
     graph::Patch,
     load_json,
-    music::{self, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    music::{self, nca::Nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
@@ -400,9 +400,18 @@ struct CompositionArgs {
     gates: GateArgs,
     #[arg(long, value_enum, default_value_t = Method::Phrase)]
     composer: Method,
+    /// Recall earlier melody figures. Enabled by default for Afterhours.
+    #[arg(long)]
+    memory: bool,
+    /// Tune existing sub impacts and add a held rumble where the score has room for it.
+    #[arg(long)]
+    long_bass: bool,
+    /// Reset NCA state at section boundaries for a matched control.
+    #[arg(long)]
+    nca_reset_sections: bool,
 }
 
-#[derive(Clone, Copy, clap::ValueEnum)]
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 enum Method {
     Phrase,
     PhraseLegacy,
@@ -411,7 +420,9 @@ enum Method {
     Kinetic,
     Monolith,
     Afterhours,
+    AfterhoursLegacy,
     Colossus,
+    Nca,
 }
 
 #[derive(Args)]
@@ -447,6 +458,10 @@ impl From<RenderArgs> for render::Options {
 }
 impl CompositionArgs {
     fn score(&self) -> Result<Score> {
+        require(
+            !self.nca_reset_sections || self.composer == Method::Nca,
+            "--nca-reset-sections requires --composer nca",
+        )?;
         let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
         let root = self.root.as_deref().map(parse_note).transpose()?;
         let options = ComposeOptions {
@@ -464,8 +479,14 @@ impl CompositionArgs {
             Method::Kinetic => music::atlas::Atlas::Kinetic.compose(options)?,
             Method::Monolith => music::atlas::Atlas::Monolith.compose(options)?,
             Method::Afterhours => music::atlas::Atlas::Afterhours.compose(options)?,
+            Method::AfterhoursLegacy => music::atlas::Atlas::AfterhoursLegacy.compose(options)?,
             Method::Colossus => music::atlas::Atlas::Colossus.compose(options)?,
+            Method::Nca if self.nca_reset_sections => Nca::ResetSections.compose(options)?,
+            Method::Nca => Nca::Carry.compose(options)?,
         };
+        if self.composer != Method::Afterhours && (self.memory || self.long_bass) {
+            score = variation::apply(&score, self.memory, self.long_bass)?.0;
+        }
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
         Ok(score)
     }

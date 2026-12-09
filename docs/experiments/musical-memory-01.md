@@ -5,8 +5,17 @@ musical-memory and long-bass edits. A 101.91-second pair made with Nocturne
 tests the memory edit on a sparse melody in mixed meter. The listening
 copies are 48 kHz stereo 24-bit FLAC, gain-matched by RMS within each set.
 All six masters passed the independent bundle verifier and ORACLE's
-technical checks. Listening preference is open.
+technical checks.
 [Measurements and checksums](musical-memory-01.json)
+
+## Listening feedback
+
+The listener heard all four Afterhours versions. They liked the long bass,
+found the memory edit promising, and tentatively preferred the combined
+version. They also heard occasional off-key-sounding background notes and
+wanted to keep the variety those departures can provide. Their comments
+did not identify a specific track or timestamp. The Nocturne pair has no
+recorded preference.
 
 ## What to listen for
 
@@ -59,7 +68,7 @@ master, score, MIDI and stems.
 ## Replay
 
 ```sh
-bangerlab compose --composer afterhours --bars 48 --seed 12101 --root 'C#2' \
+bangerlab compose --composer afterhours-legacy --bars 48 --seed 12101 --root 'C#2' \
   --genre cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10 \
   --creativity 0.76 --out runs/mem-control.json
 bangerlab vary runs/mem-control.json --memory --out runs/mem-memory.json
@@ -76,3 +85,4 @@ For the sparse transfer check, compose 32 bars with `--composer nocturne
 --seed 26209 --root D3 --genre ambient:0.65,cinematic:0.35` and default
 creativity. Use the original score and one derived with `vary --memory`.
 The original Afterhours control used the frozen `5c27c7c` executable.
+Current `--composer afterhours` applies both edits directly.

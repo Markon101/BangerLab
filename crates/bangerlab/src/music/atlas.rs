@@ -9,6 +9,7 @@ pub enum Atlas {
     Kinetic,
     Monolith,
     Afterhours,
+    AfterhoursLegacy,
     Colossus,
 }
 
@@ -47,11 +48,11 @@ impl Atlas {
             (Self::Monolith, Break) => ([5, 4], 0.90 - 0.05 * u),
             (Self::Monolith, Return) => ([4, 4], 1.04),
             (Self::Monolith, Coda) => ([6, 8], 0.90 - 0.18 * u),
-            (Self::Afterhours, Intro | Theme) => ([4, 4], 0.98),
-            (Self::Afterhours, Build) => ([4, 4], 0.99 + 0.03 * u),
-            (Self::Afterhours, Peak | Return) => ([4, 4], 1.02),
-            (Self::Afterhours, Break) => ([4, 4], 0.94),
-            (Self::Afterhours, Coda) => ([4, 4], 0.94 - 0.16 * u),
+            (Self::Afterhours | Self::AfterhoursLegacy, Intro | Theme) => ([4, 4], 0.98),
+            (Self::Afterhours | Self::AfterhoursLegacy, Build) => ([4, 4], 0.99 + 0.03 * u),
+            (Self::Afterhours | Self::AfterhoursLegacy, Peak | Return) => ([4, 4], 1.02),
+            (Self::Afterhours | Self::AfterhoursLegacy, Break) => ([4, 4], 0.94),
+            (Self::Afterhours | Self::AfterhoursLegacy, Coda) => ([4, 4], 0.94 - 0.16 * u),
             (Self::Colossus, Intro) => ([4, 4], 0.88),
             (Self::Colossus, Theme) => ([6, 8], 0.95 + 0.04 * u),
             (Self::Colossus, Build) => ([4, 4], 0.96 + 0.08 * u),
@@ -869,7 +870,7 @@ fn compose_afterhours(o: ComposeOptions) -> Result<Score> {
         });
         for offset in 0..section.bars {
             let bar = section.start_bar + offset;
-            let clock = Atlas::Afterhours.clock(section, bar, bpm);
+            let clock = Atlas::AfterhoursLegacy.clock(section, bar, bpm);
             let length = clock.bar_ticks();
             if timing.last().is_none_or(|prev: &TimingChange| {
                 prev.tempo_us != clock.tempo_us || prev.meter != clock.meter
@@ -2582,6 +2583,10 @@ impl Composer for Atlas {
             return compose_monolith(o);
         }
         if *self == Self::Afterhours {
+            let score = compose_afterhours(o)?;
+            return Ok(variation::apply(&score, true, true)?.0);
+        }
+        if *self == Self::AfterhoursLegacy {
             return compose_afterhours(o);
         }
         if *self == Self::Colossus {

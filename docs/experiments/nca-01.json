@@ -1,0 +1,230 @@
+{
+  "workload": {
+    "bars": 48,
+    "seed": 12101,
+    "root": "C#2",
+    "genre": "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+    "creativity": 0.76,
+    "rate": 48000,
+    "threads": 4,
+    "slab": 8192,
+    "stems": false
+  },
+  "fixed_weight_nca": {
+    "cells": 16,
+    "channels": 4,
+    "updates_per_bar": 3
+  },
+  "scout_discarded": {
+    "carry_lead": {
+      "notes": 83,
+      "unique_midi": 12,
+      "most_used_midi": 78,
+      "most_used_count": 48,
+      "outside_natural_minor_and_active_chord": 3
+    },
+    "reason": "Repeated one pitch for a majority of notes. Changed recurrent weights and added a rotating seeded cue."
+  },
+  "comparisons": {
+    "afterhours_promotion": "Matches the GEN-10 combined score byte for byte",
+    "afterhours_legacy": "Matches the GEN-10 control score byte for byte",
+    "nca_unchanged": "Harmony, conductor, master glue, non-lead tracks and lead note timing matched between the two state modes",
+    "nca_pitch_differences": 77,
+    "earliest_different_lead_event_s": 13.4265893625,
+    "matching_master_prefix_frames": 644476,
+    "sections": [
+      {
+        "section": "intro",
+        "start_s": 0.0,
+        "lead_notes": 1,
+        "pitch_differences": 0
+      },
+      {
+        "section": "theme",
+        "start_s": 12.639888,
+        "lead_notes": 13,
+        "pitch_differences": 13
+      },
+      {
+        "section": "build",
+        "start_s": 25.279776,
+        "lead_notes": 12,
+        "pitch_differences": 12
+      },
+      {
+        "section": "peak",
+        "start_s": 39.660916,
+        "lead_notes": 15,
+        "pitch_differences": 13
+      },
+      {
+        "section": "break",
+        "start_s": 53.829168,
+        "lead_notes": 16,
+        "pitch_differences": 15
+      },
+      {
+        "section": "return",
+        "start_s": 71.399504,
+        "lead_notes": 18,
+        "pitch_differences": 16
+      },
+      {
+        "section": "coda",
+        "start_s": 91.639864,
+        "lead_notes": 8,
+        "pitch_differences": 8
+      }
+    ]
+  },
+  "listening_target_rms_dbfs": -13.528710262706609,
+  "auditions": [
+    {
+      "name": "01-Afterhours",
+      "score_sha256": "56394885d71a3b56231c97a835162f0777dbcd736b619255bd8d66f6073c6cdc",
+      "master_sha256": "93b56f6f28321f6d42171157bfba8f31e827bb02aefe7905d3f268b1859133b3",
+      "master_rms_dbfs": -13.493784697306593,
+      "frames": 5149862,
+      "peak": 0.9401979446411133,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "lead": {
+        "notes": 83,
+        "unique_midi": 12,
+        "most_used_midi": 73,
+        "most_used_count": 17,
+        "outside_natural_minor_and_active_chord": 2
+      },
+      "listening_gain_db": -0.03492556540001601,
+      "listening_rms_dbfs": -13.528710290788467,
+      "flac_sha256": "f0d594b1910b110f95f162d57f4dca0ad050c66f9cbc5e1c10a0ad4e759d827d"
+    },
+    {
+      "name": "02-NCA-Carry",
+      "score_sha256": "3876c3116502549bc8903eb041fa6c0757937791fe437bb4a712f5d6e6a4d045",
+      "master_sha256": "a1a654ce6b27350a761d5a90d77b6df592c6d0e790546a3b4655f131a32b0fb3",
+      "master_rms_dbfs": -13.528710262706609,
+      "frames": 5149862,
+      "peak": 0.9407147169113159,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "lead": {
+        "notes": 83,
+        "unique_midi": 23,
+        "most_used_midi": 54,
+        "most_used_count": 10,
+        "outside_natural_minor_and_active_chord": 15
+      },
+      "listening_gain_db": 0.0,
+      "listening_rms_dbfs": -13.528710277159535,
+      "flac_sha256": "f85a70fc64a7cda8aefee777d5dfcea57776318940b1f59bfe769890fe889be8"
+    },
+    {
+      "name": "03-NCA-Reset",
+      "score_sha256": "b490b026cdd6e3716f8600c1879968aeb685371d3f803b0803e9063b5249189e",
+      "master_sha256": "14402008f3f0ad7d543c381dde1f03dff2c37a0ae16d5796367919e4c89fe925",
+      "master_rms_dbfs": -13.506908172561293,
+      "frames": 5149862,
+      "peak": 0.9355001449584961,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "lead": {
+        "notes": 83,
+        "unique_midi": 22,
+        "most_used_midi": 60,
+        "most_used_count": 9,
+        "outside_natural_minor_and_active_chord": 12
+      },
+      "listening_gain_db": -0.0218020901453162,
+      "listening_rms_dbfs": -13.528710285579791,
+      "flac_sha256": "e74799e64ba8605d10442200c59d4655b10605a21f519e9a007dc55c518405f0"
+    }
+  ],
+  "legacy_audio_replay": {
+    "bars": 8,
+    "seed": 1729,
+    "matched_export_files": 20,
+    "reference_digests": "../benchmarks/oryon-studio-dsp.json"
+  },
+  "score_only_sweep": [
+    {
+      "bars": 1,
+      "seed": 1,
+      "genre": "cinematic",
+      "lead_notes": 3,
+      "unique_midi": 3,
+      "most_used_pitch_count": 1
+    },
+    {
+      "bars": 8,
+      "seed": 2,
+      "genre": "ambient",
+      "lead_notes": 17,
+      "unique_midi": 11,
+      "most_used_pitch_count": 3
+    },
+    {
+      "bars": 16,
+      "seed": 3,
+      "genre": "industrial",
+      "lead_notes": 28,
+      "unique_midi": 15,
+      "most_used_pitch_count": 5
+    },
+    {
+      "bars": 32,
+      "seed": 4,
+      "genre": "hyperpop",
+      "lead_notes": 55,
+      "unique_midi": 20,
+      "most_used_pitch_count": 8
+    },
+    {
+      "bars": 48,
+      "seed": 41,
+      "genre": "ambient:0.6,cinematic:0.4",
+      "lead_notes": 83,
+      "unique_midi": 23,
+      "most_used_pitch_count": 9
+    },
+    {
+      "bars": 64,
+      "seed": 65,
+      "genre": "progressive",
+      "lead_notes": 113,
+      "unique_midi": 24,
+      "most_used_pitch_count": 11
+    },
+    {
+      "bars": 48,
+      "seed": 199,
+      "genre": "hyperpop:0.6,industrial:0.4",
+      "lead_notes": 83,
+      "unique_midi": 23,
+      "most_used_pitch_count": 12
+    },
+    {
+      "bars": 256,
+      "seed": 1731,
+      "genre": "progressive:0.7,hyperpop:0.3",
+      "lead_notes": 448,
+      "unique_midi": 25,
+      "most_used_pitch_count": 40
+    }
+  ]
+}

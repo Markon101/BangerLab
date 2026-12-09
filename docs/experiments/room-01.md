@@ -26,7 +26,7 @@ original gain. Human listening preferences are pending.
 Create the shared score with the same composition settings.
 
 ```sh
-bangerlab compose --composer afterhours --bars 16 --root 'C#2' --seed 12101 \
+bangerlab compose --composer afterhours-legacy --bars 16 --root 'C#2' --seed 12101 \
   --genre cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10 \
   --creativity 0.76 --out runs/room-score.json
 ```

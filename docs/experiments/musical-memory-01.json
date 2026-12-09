@@ -255,5 +255,13 @@
     "afterhours_recalls": 1,
     "nocturne_recalls": 0,
     "disposition": "Expanded phrase windows to one through four bars. Scout scores were retained locally."
+  },
+  "listener_feedback": {
+    "set": "Afterhours",
+    "heard_all_four": true,
+    "long_bass": "liked",
+    "memory": "positive",
+    "combined": "tentatively preferred",
+    "background": "Some notes sounded a little off-key. The listener wanted to keep the variety. No track or timestamp was specified."
   }
 }

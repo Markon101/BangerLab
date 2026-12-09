@@ -94,6 +94,9 @@ Build the reference at `fccc2c9` and save its executable as
 For the other workloads, use the seeds, bar counts, and affinity recorded in
 the evidence file.
 
+The command below uses the names at the benchmark revision. With a current
+build, use `--composer afterhours-legacy` to select the same workload.
+
 ```sh
 trial=0
 for variant in reference candidate candidate reference; do
