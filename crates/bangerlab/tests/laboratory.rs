@@ -10,7 +10,9 @@ use bangerlab::{
         primitives::{modular_bootstrap_lambda, SpectralCurve},
     },
     load_json,
-    music::{atlas::Atlas, ComposeOptions, Composer, PhraseSearch, Room, RoomMode, Score},
+    music::{
+        atlas::Atlas, variation, ComposeOptions, Composer, PhraseSearch, Room, RoomMode, Score, PPQ,
+    },
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Options, Sink},
     rng::Rng,
@@ -646,6 +648,8 @@ fn studio_voices_are_finite_non_silent_and_block_invariant() {
         Kind::GatedSnare,
         Kind::AirChoir,
         Kind::SubBoom,
+        Kind::TunedDrop,
+        Kind::Rumble,
     ] {
         let inst = Instrument::preset(kind);
         let make = || Voice::new(inst, rate, 110.0, 0, 24_000, 112, 7711);
@@ -678,6 +682,85 @@ fn studio_voices_are_finite_non_silent_and_block_invariant() {
             "unexpected peak {peak} for {kind:?}"
         );
     }
+}
+
+#[test]
+fn musical_memory_and_long_bass_are_replayable_independent_score_edits() {
+    let baseline = Atlas::Afterhours
+        .compose(ComposeOptions {
+            seed: 12101,
+            bars: 48,
+            genre: bangerlab::music::blend(
+                "cinematic:0.40,ambient:0.25,hyperpop:0.25,industrial:0.10",
+                None,
+            )
+            .unwrap(),
+            creativity: 0.76,
+            root: Some(37),
+        })
+        .unwrap();
+    let (memory, report) = variation::apply(&baseline, true, false).unwrap();
+    let (again, _) = variation::apply(&baseline, true, false).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&memory).unwrap(),
+        serde_json::to_vec(&again).unwrap()
+    );
+    assert_eq!(report.recalls.len(), 2);
+    assert_eq!(memory.total_ticks(), baseline.total_ticks());
+    let original = &baseline.tracks[0].notes;
+    let varied = &memory.tracks[0].notes;
+    assert_eq!(original.len(), varied.len());
+    for recall in &report.recalls {
+        let pitches_in = |notes: &[bangerlab::music::Note], bar, bars| {
+            let start = (bar - 1) * PPQ * 4;
+            notes
+                .iter()
+                .filter(|n| (start..start + bars * PPQ * 4).contains(&n.tick))
+                .take(recall.notes)
+                .map(|n| i16::from(n.pitch.midi))
+                .collect::<Vec<_>>()
+        };
+        let source = pitches_in(original, recall.source_bar, recall.source_bars);
+        let returned = pitches_in(varied, recall.return_bar, recall.return_bars);
+        assert!(recall.source_bar + 4 <= recall.return_bar);
+        assert_eq!(source.len(), recall.notes);
+        assert_eq!(
+            source
+                .into_iter()
+                .map(|pitch| pitch + recall.transposition)
+                .collect::<Vec<_>>(),
+            returned
+        );
+    }
+    for (base, edited) in baseline.tracks[1..].iter().zip(&memory.tracks[1..]) {
+        assert_eq!(
+            serde_json::to_value(base).unwrap(),
+            serde_json::to_value(edited).unwrap()
+        );
+    }
+
+    let (bass, bass_report) = variation::apply(&baseline, false, true).unwrap();
+    let (both, both_report) = variation::apply(&baseline, true, true).unwrap();
+    assert!(bass_report.tuned_drops > 0);
+    assert!(bass_report.rumble_bars.is_some());
+    assert_eq!(both_report.rumble_bars, bass_report.rumble_bars);
+    assert_eq!(bass.total_ticks(), baseline.total_ticks());
+    let rumble = bass.tracks.last().unwrap();
+    assert_eq!(rumble.instrument.kind, Kind::Rumble);
+    assert_eq!(rumble.notes.len(), 1);
+    assert!(rumble.notes[0].duration >= 2 * PPQ * 4);
+    assert_eq!(
+        serde_json::to_value(&bass.tracks[0]).unwrap(),
+        serde_json::to_value(&baseline.tracks[0]).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&both.tracks[0]).unwrap(),
+        serde_json::to_value(&memory.tracks[0]).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&both.tracks[1..]).unwrap(),
+        serde_json::to_value(&bass.tracks[1..]).unwrap()
+    );
 }
 
 #[test]

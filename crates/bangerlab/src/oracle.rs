@@ -589,21 +589,6 @@ fn primary_melodic_track(score: &Score) -> Option<&Track> {
         })
 }
 
-fn bar_boundaries(score: &Score) -> Vec<u32> {
-    let mut bounds = Vec::with_capacity(score.bars as usize + 1);
-    let mut segs: Vec<(u32, u32, u32)> = Vec::new();
-    for (at, change) in score.conductor() {
-        segs.push((change.bar, at, change.bar_ticks()));
-    }
-    for bar in 0..score.bars {
-        let idx = segs.partition_point(|&(b, _, _)| b <= bar) - 1;
-        let (seg_bar, seg_tick, bar_ticks) = segs[idx];
-        bounds.push(seg_tick + (bar - seg_bar) * bar_ticks);
-    }
-    bounds.push(score.total_ticks());
-    bounds
-}
-
 fn bar_repeat_ratio(track: &Track, bounds: &[u32]) -> f64 {
     let bars = bounds.len().saturating_sub(1);
     if bars < 3 {
@@ -635,7 +620,7 @@ fn bar_repeat_ratio(track: &Track, bounds: &[u32]) -> f64 {
 
 pub fn evaluate_score(score: &Score) -> Result<ScoreEvaluation> {
     score.validate()?;
-    let bounds = bar_boundaries(score);
+    let bounds = score.bar_boundaries();
     let bars = score.bars as usize;
 
     let mut total_notes = 0usize;

@@ -2,8 +2,8 @@
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-twenty-five differentiated voice kernels (including `analog_brass`, `pulse_bass`,
-`gated_snare`, `air_choir`, and `sub_boom`), per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
+twenty-seven differentiated voice kernels (including `tuned_drop` and
+`rumble`), per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
 processing, modulated `HallReverb` and `MasterGlue` (`master_glue`),
 a bounded independent signal patch runner, evolutionary patch & structural composer search (`bangerlab genome`), Frontier v1/v2
 mathematical synthesis studies, `ORACLE` automated evaluation and active audition
@@ -40,6 +40,11 @@ Five composer replays matched the reference build byte for byte.
 Schema 2 scores can select and shape the shared room independently of master
 glue. Four level-matched Afterhours variants exercise both controls.
 [Replay and listening comparison](experiments/room-01.md)
+
+`bangerlab vary` can recall earlier figures or introduce long bass gestures in
+a saved score. A 48-bar Afterhours comparison isolates both edits, and a
+mixed-meter Nocturne pair tests whether musical memory transfers to a sparser
+arrangement. [Musical memory experiment](experiments/musical-memory-01.md)
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

@@ -7,7 +7,7 @@ use bangerlab::{
     frontier,
     graph::Patch,
     load_json,
-    music::{self, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    music::{self, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
@@ -44,6 +44,16 @@ enum Command {
     Compose {
         #[command(flatten)]
         compose: CompositionArgs,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Recall earlier phrases or add long bass gestures to a saved score.
+    Vary {
+        score: PathBuf,
+        #[arg(long, required_unless_present = "long_bass")]
+        memory: bool,
+        #[arg(long)]
+        long_bass: bool,
         #[arg(long)]
         out: PathBuf,
     },
@@ -491,7 +501,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 25] = [
+const KINDS: [Kind; 27] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -517,6 +527,8 @@ const KINDS: [Kind; 25] = [
     Kind::GatedSnare,
     Kind::AirChoir,
     Kind::SubBoom,
+    Kind::TunedDrop,
+    Kind::Rumble,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -701,6 +713,17 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Vary {
+            score,
+            memory,
+            long_bass,
+            out,
+        } => {
+            let score = load_json::<Score>(&score)?;
+            let (varied, report) = variation::apply(&score, memory, long_bass)?;
+            save_json(&out, &varied)?;
+            print_json(&report)
+        }
         Command::Render {
             score,
             gates,

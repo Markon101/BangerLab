@@ -39,6 +39,8 @@ pub enum Kind {
     GatedSnare,
     AirChoir,
     SubBoom,
+    TunedDrop,
+    Rumble,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -95,6 +97,8 @@ impl Instrument {
             Kind::GatedSnare => (0.001, 0.34, 0.62, 0.58),
             Kind::AirChoir => (0.11, 0.72, 0.54, 0.68),
             Kind::SubBoom => (0.002, 1.85, 0.46, 0.58),
+            Kind::TunedDrop => (0.025, 1.15, 0.42, 0.57),
+            Kind::Rumble => (0.52, 1.2, 0.53, 0.53),
         };
         Self {
             schema: SCHEMA,
@@ -1413,6 +1417,43 @@ impl Voice {
                     let n = self.rng.signed();
                     let low_air = self.lowpass(0, n) * (-t * 8.5).exp() * (0.28 + 0.22 * tone);
                     [sub + shell + low_air, sub + shell - low_air * 0.65]
+                }
+                Kind::TunedDrop => {
+                    let fall = 1.0 - smooth(t / (0.25 + 1.15 * motion));
+                    let f = (hz * (1.0 + 0.85 * fall)).min(self.max_hz);
+                    let phase = self.advance(0, f);
+                    let body = 0.73 * wave(phase);
+                    let edge = if 2.0 * f < self.max_hz {
+                        (0.07 + 0.20 * tone) * (0.42 + 0.58 * fall) * wave(2.0 * phase)
+                    } else {
+                        0.0
+                    };
+                    let bloom = smooth(t * 4.0);
+                    let contour = (0.64 + 0.36 * bloom) * (1.0 - 0.54 * smooth(age / gate_len));
+                    [(body + edge) * contour; 2]
+                }
+                Kind::Rumble => {
+                    let phase = self.advance(0, hz);
+                    let grow = smooth(t * 0.45);
+                    let drift = wave(t * (0.11 + 0.19 * motion) + self.seed_phase);
+                    let center = 115.0 + 180.0 * tone + 65.0 * motion * drift;
+                    let spread = 38.0 + 65.0 * tone;
+                    let mut mid = 0.69 * wave(phase);
+                    let mut side = 0.0;
+                    for harmonic in 2..=8 {
+                        let n = harmonic as f32;
+                        let f = hz * n;
+                        if f >= self.max_hz {
+                            break;
+                        }
+                        let distance = (f - center) / spread;
+                        let weight = (0.10 + 0.34 * tone) * grow / (1.0 + distance * distance) / n;
+                        mid += weight * wave(phase * n);
+                        if f >= 120.0 {
+                            side += weight * 0.22 * motion * wave(phase * n + 0.25);
+                        }
+                    }
+                    [mid + side, mid - side]
                 }
             };
             let frame = &mut out[rel];

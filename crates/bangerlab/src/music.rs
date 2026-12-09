@@ -1,5 +1,6 @@
 //! Symbolic score, editable genre priors and the first phrase-search composer.
 pub mod atlas;
+pub mod variation;
 use crate::{
     dsp::{Instrument, Kind},
     load_json, require,
@@ -222,6 +223,21 @@ impl Score {
                 *state = (at, next);
                 Some(*state)
             })
+    }
+
+    pub(crate) fn bar_boundaries(&self) -> Vec<u32> {
+        let mut bounds = Vec::with_capacity(self.bars as usize + 1);
+        let mut segs: Vec<(u32, u32, u32)> = Vec::new();
+        for (at, change) in self.conductor() {
+            segs.push((change.bar, at, change.bar_ticks()));
+        }
+        for bar in 0..self.bars {
+            let idx = segs.partition_point(|&(b, _, _)| b <= bar) - 1;
+            let (seg_bar, seg_tick, bar_ticks) = segs[idx];
+            bounds.push(seg_tick + (bar - seg_bar) * bar_ticks);
+        }
+        bounds.push(self.total_ticks());
+        bounds
     }
 
     pub fn total_ticks(&self) -> u32 {

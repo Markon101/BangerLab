@@ -569,7 +569,7 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         .filter(|t| {
             matches!(
                 t.instrument.kind,
-                Kind::Kick | Kind::PunchKick | Kind::SubBoom
+                Kind::Kick | Kind::PunchKick | Kind::SubBoom | Kind::TunedDrop
             )
         })
         .flat_map(|t| t.notes.iter().map(|n| score.frame(n.tick, opt.rate)))

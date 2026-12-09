@@ -1,0 +1,259 @@
+{
+  "portable_reference": "5c27c7c545c1b164ce772f3ec6252f0c2297e0fb",
+  "render": {
+    "rate": 48000,
+    "workers": 4,
+    "slab": 8192,
+    "stems": false
+  },
+  "isolated_voices": {
+    "sample_rate": 48000,
+    "midi": 25,
+    "target_hz": 34.64782887210901,
+    "tuned_drop_early_hz": 56.54140239860021,
+    "tuned_drop_settled_hz": 34.64753311243306,
+    "rumble_held_hz": 34.64753311341799,
+    "rumble_early_partial_share": 0.006608904474377081,
+    "rumble_late_partial_share": 0.017790025377109636,
+    "pitch_method": "mean interval between interpolated positive-going zero crossings of stereo mid",
+    "pitch_windows_s": {
+      "tuned_drop_early": [
+        0.18,
+        0.42
+      ],
+      "tuned_drop_settled": [
+        2,
+        4
+      ],
+      "rumble_held": [
+        3,
+        5
+      ]
+    },
+    "partial_method": "project stereo mid onto harmonic frequencies 1\u20138; sum powers of harmonics 2\u20138 divided by total",
+    "partial_windows_s": {
+      "early": [
+        0.8,
+        1.8
+      ],
+      "late": [
+        3,
+        4
+      ]
+    }
+  },
+  "afterhours_trace": {
+    "recalls": [
+      {
+        "track": "lead",
+        "source_bar": 20,
+        "source_bars": 2,
+        "return_bar": 27,
+        "return_bars": 1,
+        "notes": 3,
+        "transposition": -4,
+        "source_window_start_s": 39.660916,
+        "return_window_start_s": 53.829168
+      },
+      {
+        "track": "lead",
+        "source_bar": 16,
+        "source_bars": 2,
+        "return_bar": 35,
+        "return_bars": 2,
+        "notes": 2,
+        "transposition": 2,
+        "source_window_start_s": 31.504552,
+        "return_window_start_s": 71.399504
+      }
+    ],
+    "tuned_drops": 4,
+    "rumble_bars": [
+      27,
+      30
+    ],
+    "rumble_gate_s": [
+      53.829168,
+      62.614336
+    ]
+  },
+  "nocturne_trace": {
+    "recalls": [
+      {
+        "track": "pilot",
+        "source_bar": 5,
+        "source_bars": 3,
+        "return_bar": 19,
+        "return_bars": 4,
+        "notes": 2,
+        "transposition": -4,
+        "source_window_start_s": 9.524052,
+        "return_window_start_s": 51.623801
+      },
+      {
+        "track": "pilot",
+        "source_bar": 13,
+        "source_bars": 3,
+        "return_bar": 23,
+        "return_bars": 3,
+        "notes": 3,
+        "transposition": -4,
+        "source_window_start_s": 34.464029,
+        "return_window_start_s": 67.039726
+      }
+    ],
+    "tuned_drops": 0,
+    "rumble_bars": null
+  },
+  "auditions": {
+    "Afterhours": {
+      "listening_target_rms_dbfs": -13.800011060113707,
+      "conditions": [
+        {
+          "name": "01-Control",
+          "condition": "control",
+          "frames": 5149862,
+          "master_rms_dbfs": -13.799867138448114,
+          "peak": 0.9310325384140015,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "5d2388a53ecf3553d1e598f3ce5cce04d80f6b7205adadd348106d4335569e6e",
+          "motif_recurrence": 0.35798547130113006,
+          "long_range_coherence": 0.30807223815159346,
+          "melodic_stagnation_index": 0.052430197444831586,
+          "listening_gain_db": -0.00014392166559318298,
+          "listening_rms_dbfs": -13.80001108169268,
+          "flac_sha256": "39e1490ee7a4f8813c6825389d19a602055e1e6953515573e868c9a0241e20dc"
+        },
+        {
+          "name": "02-Memory",
+          "condition": "memory",
+          "frames": 5149862,
+          "master_rms_dbfs": -13.800011060113707,
+          "peak": 0.9310325384140015,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "e0e0698f851b8336c1598722113ed02c994d261015e86b464dde2dc72538b4ce",
+          "motif_recurrence": 0.34891973088300576,
+          "long_range_coherence": 0.2998393777976221,
+          "melodic_stagnation_index": 0.04816190476190476,
+          "listening_gain_db": 0.0,
+          "listening_rms_dbfs": -13.800011076523957,
+          "flac_sha256": "9eef2532df1d1438d092d1d291df5075a44e5540c69d328b252a569431a8a701"
+        },
+        {
+          "name": "03-Long-Bass",
+          "condition": "long-bass",
+          "frames": 5149862,
+          "master_rms_dbfs": -13.493761897516547,
+          "peak": 0.9401478171348572,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "76c675c1cce9729b2a2ad4684f8291236460039191e5ea0ee838bdb3748cdc2f",
+          "motif_recurrence": 0.3556884937693841,
+          "long_range_coherence": 0.30681646457582745,
+          "melodic_stagnation_index": 0.04440321331784746,
+          "listening_gain_db": -0.30624916259715995,
+          "listening_rms_dbfs": -13.800010903956135,
+          "flac_sha256": "67a4a3d6fb39f9b9ffd1bf68549b1fe6b15914b64e7395d9c0f5ddf84e20d0dc"
+        },
+        {
+          "name": "04-Memory-and-Long-Bass",
+          "condition": "combined",
+          "frames": 5149862,
+          "master_rms_dbfs": -13.493784697306593,
+          "peak": 0.9401979446411133,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "56394885d71a3b56231c97a835162f0777dbcd736b619255bd8d66f6073c6cdc",
+          "motif_recurrence": 0.34739675304580236,
+          "long_range_coherence": 0.29944734283373414,
+          "melodic_stagnation_index": 0.040134920634920634,
+          "listening_gain_db": -0.3062263628071147,
+          "listening_rms_dbfs": -13.800011179372014,
+          "flac_sha256": "578216a87cef3cb2c5b7701f02427b54290f7dcef97874e36bb6ad61f079e2bb"
+        }
+      ]
+    },
+    "Nocturne": {
+      "listening_target_rms_dbfs": -17.398282548823914,
+      "conditions": [
+        {
+          "name": "01-Control",
+          "condition": "nocturne",
+          "frames": 4891901,
+          "master_rms_dbfs": -17.28404644819907,
+          "peak": 0.8594802021980286,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "c1e71bb474373db76e54f8ed09766d3489ce0ed2c4a11552461ac1572ce29704",
+          "motif_recurrence": 0.3872300266466075,
+          "long_range_coherence": 0.40145646174554717,
+          "melodic_stagnation_index": 0.09545454545454544,
+          "listening_gain_db": -0.11423610062484357,
+          "listening_rms_dbfs": -17.398282604731467,
+          "flac_sha256": "9c8626f000f26ca490ff00fca5e26b03493a6d4cadab3c7ebe5f7bec937c9780"
+        },
+        {
+          "name": "02-Memory",
+          "condition": "nocturne-memory",
+          "frames": 4891901,
+          "master_rms_dbfs": -17.398282548823914,
+          "peak": 0.8594802021980286,
+          "technical": {
+            "finite": true,
+            "zero_clip": true,
+            "low_dc": true,
+            "non_silent": true,
+            "passed": true
+          },
+          "score_sha256": "c6fc31a358d2382963e0ee7825b7225395a4ebe2ec5e489802de9668393f847d",
+          "motif_recurrence": 0.4016161504678766,
+          "long_range_coherence": 0.40838282795508135,
+          "melodic_stagnation_index": 0.07954545454545454,
+          "listening_gain_db": 0.0,
+          "listening_rms_dbfs": -17.398282547251302,
+          "flac_sha256": "05406298ab41c7c8acfd8b1d58d6f3ab9679b0185284c2293c4fe4eebd32c03c"
+        }
+      ]
+    }
+  },
+  "default_replay": {
+    "composer": "afterhours",
+    "bars": 8,
+    "seed": 1729,
+    "matched_files": 20,
+    "reference_digests": "../benchmarks/oryon-studio-dsp.json"
+  },
+  "scout": {
+    "memory_window_bars": 1,
+    "afterhours_recalls": 1,
+    "nocturne_recalls": 0,
+    "disposition": "Expanded phrase windows to one through four bars. Scout scores were retained locally."
+  }
+}

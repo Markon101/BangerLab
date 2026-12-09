@@ -19,7 +19,7 @@ Each genotype decomposes a composer into independently evolvable modules:
 1. **`GroundingProfile`**: `mode` (`grounded`, `adaptive`, `exploratory`, `frontier`), per-dimension priors (`harmony`, `rhythm`, `arrangement`, `synthesis` in `[0, 1]`), and `adaptive_arc` (`-1.0..=1.0`) modulating grounding across composition sections.
 2. **`TemporalProgram`**: `bpm_min`, `bpm_max`, and ordered `SectionNode` entries (`kind`, `weight`, `meter`, `tempo_start`, `tempo_end`, `transpose`, `energy`, `brightness`, `pre_drop_breath`, `false_drop_tease`).
 3. **`HarmonicProgram`**: functional `ChordSpec` voicings, per-section progressions, `motif_intervals`, a chain of `MotifOp` transforms (`Identity`, `Invert`, `Retrograde`, `Shift`, `Fragment`), and optional 12-pitch-class `microtonal_cents` detuning offsets.
-4. **`Vec<RoleNode>`**: 5..=16 instrument nodes binding `RoleKind`, `Instrument` (across all 25 synthesis kinds), full `TrackMix` (including `chorus`, `delay`, `hpf_hz`, `air`), `active_sections`, `energy_coupling`, and symbolic `PatternOp` operators (`SustainedChord`, `VocalPhrase`, `ArpStream`, `EuclideanPulse`, `StabSyncopation`, `ImpactMarker`, `DrumPattern`).
+4. **`Vec<RoleNode>`**: 5..=16 instrument nodes binding `RoleKind`, `Instrument` (with 25 instrument kinds in the default mutation pool), full `TrackMix` (including `chorus`, `delay`, `hpf_hz`, `air`), `active_sections`, `energy_coupling`, and symbolic `PatternOp` operators (`SustainedChord`, `VocalPhrase`, `ArpStream`, `EuclideanPulse`, `StabSyncopation`, `ImpactMarker`, `DrumPattern`).
 5. **`ProductionPolicy`**: `master_glue`, `reverb_scale`, `drive_scale`, and `chorus_scale`.
 
 ## 3. Structural Mutation, Cross-Lineage Crossover & Four Separate Archives
