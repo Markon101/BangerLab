@@ -19,6 +19,7 @@
 | GEN-13 | Exploratory search on Prism Overdrive | An 18-trial score search yielded one full render. Key strength and lead glides were varied with the opening and note timing fixed. [Study](prism-overdrive-search.md) |
 | GEN-14 | Grand piano and pipe organ | Two new kernels, dry preset searches with matched budgets, and three level-matched duet renders. [Grand Keys](grand-keys.md), [measurements](grand-keys.json) |
 | GEN-15 | Wind-driven flue organ | A separate jet-and-bore voice, dry pitch probes, and a matched comparison with the original pipe organ. [Model and audition](flue-organ-01.md), [measurements](flue-organ-01.json) |
+| GEN-16 | Concert Grand voicing and evolution | A sample-free grand with coupled unisons and shared soundboard, fitted and tested against Yamaha C5 strikes, with a separate novelty search. [Study and audition](concert-grand-01.md), [measurements](concert-grand-01.json) |
 
 See also [GEN-04, Prism Relay](prism-relay.md), the first arrangement using the Orbit voice, [GEN-05, Atlas conductor](atlas-timing.md): Gravity Assist and The Long Parallax with tempo and meter changes, sustained common tones, and the formant and cross-PM voices ([ML-01](machine-listening-01.md) records a validated multimodal machine listening pass: form and timbre critique usable, tempo/meter perception not), and [GEN-06 & ML-02, Chromashift](kinetic-expression.md): shared stereo FDN reverb bus, `crash` and `riser` transitions, pitch glides, `tone`/`motion`/`gain` automation, and `Atlas::Kinetic`.
 

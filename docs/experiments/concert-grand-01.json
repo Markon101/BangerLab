@@ -1,0 +1,241 @@
+{
+  "source": "Kite Circuit melody with rewritten single-piano accompaniment",
+  "duration_seconds": 50.38364583333333,
+  "listening": [
+    {
+      "name": "01-Original-Pluck",
+      "preset": "legacy",
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "peak": 0.2937237322330475,
+      "master_rms_dbfs": -28.023113574175124,
+      "listening_gain_db": 0.0,
+      "flac_sha256": "51ff8cf96d396289e09de08c72cd6de3e133e978def0af5129757555c869b980"
+    },
+    {
+      "name": "02-Concert-Factory",
+      "preset": "factory",
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "peak": 0.4192965030670166,
+      "master_rms_dbfs": -26.36096450225847,
+      "listening_gain_db": -1.6621490719166552,
+      "flac_sha256": "49a29b4ec58efd2272662d49ee277ed731ff748e51f7ee20a11cacec0ce459d4"
+    },
+    {
+      "name": "03-Acoustic-Evolved",
+      "preset": "acoustic",
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "peak": 0.467650443315506,
+      "master_rms_dbfs": -24.385566404419187,
+      "listening_gain_db": -3.637547169755937,
+      "flac_sha256": "452084c8bc4da79baa09b12155841d780d8e04a752ab355d72654737ab3a0262"
+    },
+    {
+      "name": "04-Random-Control",
+      "preset": "random",
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "peak": 0.5120565295219421,
+      "master_rms_dbfs": -23.706558492668584,
+      "listening_gain_db": -4.316555081506539,
+      "flac_sha256": "05cebfe5cd2fed181a30291a9dea9e023c113d7807e3420a5b902ec396ab9685"
+    },
+    {
+      "name": "05-Wild-Evolved",
+      "preset": "wild",
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "peak": 0.36961862444877625,
+      "master_rms_dbfs": -25.72867905819019,
+      "listening_gain_db": -2.2944345159849355,
+      "flac_sha256": "15daa82c5c3ec3699cec8e0fae77a84c25198ba371ea746deb2afe13a85bb297"
+    }
+  ],
+  "search_seed": 302617,
+  "reference_sha256": {
+    "C3v4": "172b7e9fe81980ddb64334477459ea91e039b3c083f76a022682182be3482660",
+    "C3v8": "b9200830cdef54fe0eb92db928dea161cd26d1faf31c7a08a4f51c97549e05bf",
+    "C3v13": "9ac83c8ca65ed68f5eb87029581741c25e0249674e20e792e778393e602e7b03",
+    "A4v8": "59529694455698d7fd212cde8eec4029eaae8e5e6d454bb48bf36428eaa8009b",
+    "C5v8": "f663242a552aad54113f186a6dd90c907c81d1f6374887a23179814544f78d79",
+    "C2v8": "2fae21e19a214aeecd527a2235b106f66030df6ff51cfa789a5b4c6feb3d7357",
+    "F#4v8": "be2dc339e8cec5f2f1da4ff583672dbc518bf5319547a08901b094617ac6998e"
+  },
+  "reference_profiles": {
+    "C3v4": {
+      "attack_dbfs": -18.759871224740582,
+      "early_decay_db": -6.092500523128647,
+      "late_decay_db": -16.14973635899117,
+      "tail_db": -21.58927434263324,
+      "upper_partial_db": -14.851479213150682
+    },
+    "C3v8": {
+      "attack_dbfs": -15.39732537236457,
+      "early_decay_db": -5.816652018442856,
+      "late_decay_db": -15.414630120177677,
+      "tail_db": -20.971878609207902,
+      "upper_partial_db": -14.191672766173793
+    },
+    "C3v13": {
+      "attack_dbfs": -12.391331549083338,
+      "early_decay_db": -5.849799960281636,
+      "late_decay_db": -15.014139419906765,
+      "tail_db": -20.40084105240893,
+      "upper_partial_db": -13.937059698869836
+    },
+    "A4v8": {
+      "attack_dbfs": -20.101484181843755,
+      "early_decay_db": -4.922976209260596,
+      "late_decay_db": -29.055211712786875,
+      "tail_db": -32.89276988210411,
+      "upper_partial_db": -24.074563118532527
+    },
+    "C5v8": {
+      "attack_dbfs": -26.50454448424316,
+      "early_decay_db": -1.9830730419698366,
+      "late_decay_db": -20.421186234408847,
+      "tail_db": -21.048695463426842,
+      "upper_partial_db": -12.340009102420746
+    },
+    "C2v8": {
+      "attack_dbfs": -17.589251704515654,
+      "early_decay_db": -2.7477311936821716,
+      "late_decay_db": -15.548738240571145,
+      "tail_db": -20.526670255831995,
+      "upper_partial_db": -6.459982355001119
+    },
+    "F#4v8": {
+      "attack_dbfs": -17.88584541428068,
+      "early_decay_db": -3.4718445659934267,
+      "late_decay_db": -17.40593703464331,
+      "tail_db": -23.73009439544704,
+      "upper_partial_db": -19.2012419250767
+    }
+  },
+  "fit": {
+    "legacy": {
+      "train": 8.16217834335742,
+      "held_out": 4.6261376204652755,
+      "preset": {
+        "schema": 1,
+        "kind": "grand_piano",
+        "attack_s": 0.003,
+        "release_s": 0.31,
+        "tone": 0.57,
+        "motion": 0.41
+      }
+    },
+    "factory": {
+      "train": 5.782025862506739,
+      "held_out": 3.5876932727830186,
+      "preset": {
+        "schema": 1,
+        "kind": "concert_grand",
+        "attack_s": 0.008,
+        "release_s": 0.44,
+        "tone": 0.5,
+        "motion": 0.44,
+        "piano_model": {
+          "hammer_hardness": 0.45,
+          "strike_position": 0.23,
+          "string_stiffness": 0.21,
+          "unison_spread": 0.3,
+          "bridge_coupling": 0.46,
+          "soundboard": 0.54
+        }
+      }
+    },
+    "random": {
+      "train": 4.099448562389968,
+      "held_out": 2.9662383312163065,
+      "preset": {
+        "schema": 1,
+        "kind": "concert_grand",
+        "attack_s": 0.008,
+        "release_s": 0.44,
+        "tone": 0.5,
+        "motion": 0.44,
+        "piano_model": {
+          "hammer_hardness": 0.28133726893664845,
+          "strike_position": 0.12185134190985776,
+          "string_stiffness": 0.16318070124439688,
+          "unison_spread": 0.224815938700968,
+          "bridge_coupling": 0.1589864846600218,
+          "soundboard": 0.21930908016881
+        }
+      }
+    },
+    "acoustic": {
+      "train": 3.9627002188418943,
+      "held_out": 3.226121811173358,
+      "preset": {
+        "schema": 1,
+        "kind": "concert_grand",
+        "attack_s": 0.008,
+        "release_s": 0.44,
+        "tone": 0.5,
+        "motion": 0.44,
+        "piano_model": {
+          "hammer_hardness": 0.4347921242398385,
+          "strike_position": 0.35483935454262117,
+          "string_stiffness": 0.23402040544353164,
+          "unison_spread": 0.2159655424777051,
+          "bridge_coupling": 0.2247119235755726,
+          "soundboard": 0.26765527033506775
+        }
+      }
+    },
+    "wild": {
+      "train": 14.304414410246853,
+      "held_out": 11.376742044232229,
+      "preset": {
+        "schema": 1,
+        "kind": "concert_grand",
+        "attack_s": 0.008,
+        "release_s": 0.44,
+        "tone": 0.5,
+        "motion": 0.44,
+        "piano_model": {
+          "hammer_hardness": 0.08860927179030181,
+          "strike_position": 0.7625308995967107,
+          "string_stiffness": 0.9815908733906968,
+          "unison_spread": 0.7996419227308365,
+          "bridge_coupling": 0.0,
+          "soundboard": 0.0
+        }
+      }
+    }
+  }
+}

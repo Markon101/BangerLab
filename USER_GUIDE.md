@@ -4,7 +4,7 @@
 
 BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates five research and production subsystems in a single binary (`bangerlab`):
 
-- **GENESIS**: Deterministic multi-track procedural composition, 30 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
+- **GENESIS**: Deterministic multi-track procedural composition, 31 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
 - **GENOME**: Hierarchical `ComposerGenotype` representation (`bangerlab genome`) with configurable grounding (`grounded`, `adaptive`, `exploratory`, `frontier`), structural mutation, cross-lineage subsystem crossover, and 4-archive evolutionary search.
 - **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`) and a typed register VM with MAP-Elites equation evolution.
 - **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
@@ -70,7 +70,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `genres` | Print bundled genre IDs |
 | `vary` | Write a variation of a saved score and print a recall report |
 | `nca-trace` | Export the NCA's warmup and song states from a saved score |
-| `instruments` | Print versioned factory presets for all 30 voice kernels |
+| `instruments` | Print versioned factory presets for all 31 voice kernels |
 | `genome` | Export founding `ComposerGenotype`s (`founders`), execute (`compose`/`render`), or evolve (`evolve`) composers |
 
 ---
@@ -185,7 +185,7 @@ Every `generate` or `render` directory contains:
 
 ```sh
 bangerlab genres       # Lists: ambient, cinematic, hyperpop, industrial, progressive
-bangerlab instruments  # Prints JSON presets for all 30 built-in voice kinds
+bangerlab instruments  # Prints JSON presets for all 31 built-in voice kinds
 ```
 
 ### Built-In Voice Kernels (`Kind`)
@@ -220,7 +220,25 @@ bangerlab instruments  # Prints JSON presets for all 30 built-in voice kinds
 | | `rumble` | 0.52 / 1.20 | 0.53 / 0.53 | Held center sub with slowly moving spectral emphasis in its harmonics |
 | | `pipe_organ` | 0.045 / 0.32 | 0.58 / 0.32 | Cathedral-style pedal and principal ranks with a wind swell |
 | | `flue_organ` | 0.022 / 0.28 | 0.52 / 0.56 | Wind pressure, delayed jet flow, speaking chiff, and three resonant pipe ranks |
+| | `concert_grand` | 0.008 / 0.44 | 0.50 / 0.44 | Velocity-sensitive hammer, coupled unison strings, and shared modal soundboard |
 | | `grand_piano` | 0.003 / 0.31 | 0.57 / 0.41 | Velocity-shaped strike with stretched string partials and unison beating |
+
+### Concert Grand voicing
+
+Put the six normalized physical controls under `instrument.piano_model`.
+The factory preset from `bangerlab instruments` supplies all six. Use
+`synth --instrument concert_grand --note C3 --velocity 48` for a softer
+strike and change the velocity to 104 for a harder one. An editable
+preset can be supplied in place of the instrument name.
+
+```sh
+python scripts/evolve-concert-grand.py --refs runs/piano-references --out runs/concert-search
+```
+
+The search fits an acoustic branch to recorded-note features, compares
+an equal-budget random sample, and searches a wider range for a novel
+voicing. The exported presets work in `synth` and score tracks. See the
+[recording names and comparison method](docs/experiments/concert-grand-01.md).
 
 ### Keyboard preset search
 
@@ -244,7 +262,7 @@ bangerlab synth --instrument reese --note D2 --cents -15 --duration 4 --out runs
 bangerlab synth --patch presets/graphs/arc-echo.json --duration 6 --out runs/arc-echo.wav
 ```
 
-Options: `--instrument <KIND_OR_JSON>` (conflicts with `--patch`), `--patch <PATH>`, `--note <NOTE>` (default `A3`), `--cents <-1200..=1200>` (default `0`), `--duration <0.02..=600>` (default `3`), `--rate` (default `48000`), `--seed` (default `1729`), `--out <WAV>`.
+Options: `--instrument <KIND_OR_JSON>` (conflicts with `--patch`), `--patch <PATH>`, `--note <NOTE>` (default `A3`), `--velocity <1..127>` (default `111`), `--cents <-1200..=1200>` (default `0`), `--duration <0.02..=600>` (default `3`), `--rate` (default `48000`), `--seed` (default `1729`), `--out <WAV>`.
 
 ### `patch validate` & `patch inspect`
 

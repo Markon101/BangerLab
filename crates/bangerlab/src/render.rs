@@ -2,10 +2,11 @@
 use crate::{
     check_rate,
     dsp::{
-        analog_brass_voice_bytes, cascade_voice_bytes, flue_organ_voice_bytes,
-        grand_piano_voice_bytes, pan, pulse_bass_voice_bytes, reese_voice_bytes, smooth,
-        spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf, Chorus, HallReverb, Kind,
-        MasterGlue, PingPongDelay, Reverb, Stereo, TrackHpf, Voice,
+        analog_brass_voice_bytes, cascade_voice_bytes, concert_grand_voice_bytes,
+        flue_organ_voice_bytes, grand_piano_voice_bytes, pan, pulse_bass_voice_bytes,
+        reese_voice_bytes, smooth, spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf,
+        Chorus, HallReverb, Kind, MasterGlue, PianoBoard, PingPongDelay, Reverb, Stereo, TrackHpf,
+        Voice,
     },
     music::{ControlTarget, RoomMode, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
@@ -82,6 +83,7 @@ struct TrackState<'a> {
     chorus: Option<Chorus>,
     delay_fx: Option<PingPongDelay>,
     air_shelf: Option<AirShelf>,
+    piano_board: Option<PianoBoard>,
 }
 
 fn delays(score: &Score, rate: u32) -> (usize, usize) {
@@ -167,6 +169,7 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
                 Kind::AnalogBrass => analog_brass_voice_bytes() as isize,
                 Kind::PulseBass => pulse_bass_voice_bytes() as isize,
                 Kind::GrandPiano => grand_piano_voice_bytes() as isize,
+                Kind::ConcertGrand => concert_grand_voice_bytes() as isize,
                 Kind::FlueOrgan => flue_organ_voice_bytes(opt.rate, hz) as isize,
                 _ => 0,
             };
@@ -273,6 +276,12 @@ impl<'a> TrackState<'a> {
             delay_fx: (track.delay > 0.0)
                 .then(|| PingPongDelay::new(rate, score.tempo_us, track.delay)),
             air_shelf: (track.air > 0.0).then(|| AirShelf::new(rate, track.air)),
+            piano_board: (track.instrument.kind == Kind::ConcertGrand).then(|| {
+                PianoBoard::new(
+                    rate,
+                    track.instrument.piano_model.unwrap_or_default().soundboard,
+                )
+            }),
         }
     }
 
@@ -319,6 +328,11 @@ impl<'a> TrackState<'a> {
             voice.render_controlled(start, out, self.gain, bank, controls);
             if voice.end > stop {
                 self.voices.push(voice);
+            }
+        }
+        if let Some(board) = &mut self.piano_board {
+            for sample in out.iter_mut() {
+                board.process(sample);
             }
         }
         let len = self.ring.len();

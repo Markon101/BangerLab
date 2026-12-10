@@ -65,10 +65,15 @@ With `room` omitted, the established render uses the stock hall when
 leave `room` absent by default. Older binaries reject score files containing
 the new field.
 
-The `tuned_drop`, `rumble`, `pipe_organ`, `flue_organ`, and `grand_piano` instrument kinds
+The `tuned_drop`, `rumble`, `pipe_organ`, `flue_organ`, `grand_piano`, and `concert_grand` instrument kinds
 use the existing instrument fields and note format. All are pitched.
 `tuned_drop` also triggers ducking at its onset, as `sub_boom` does.
 Older binaries require an upgrade to read scores with these kind names.
+Only `concert_grand` accepts an optional `piano_model` object. It holds
+normalized `hammer_hardness`, `strike_position`, `string_stiffness`,
+`unison_spread`, `bridge_coupling`, and `soundboard` controls, each finite
+and in `[0, 1]`. Missing values use the factory model. The renderer sums
+the track's string voices into one soundboard before track effects.
 The `vary` command writes ordinary score files, and reports phrase
 recall provenance separately on standard output.
 

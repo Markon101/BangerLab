@@ -1,5 +1,7 @@
 //! Prepared voice kernels. State belongs to a voice and never crosses track workers.
+mod concert;
 mod flue;
+pub use concert::{PianoBoard, PianoModel};
 mod keyboards;
 
 use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
@@ -47,6 +49,7 @@ pub enum Kind {
     PipeOrgan,
     GrandPiano,
     FlueOrgan,
+    ConcertGrand,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -73,6 +76,8 @@ pub struct Instrument {
     pub release_s: f32,
     pub tone: f32,
     pub motion: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub piano_model: Option<PianoModel>,
 }
 
 impl Instrument {
@@ -108,6 +113,7 @@ impl Instrument {
             Kind::PipeOrgan => (0.045, 0.32, 0.58, 0.32),
             Kind::GrandPiano => (0.003, 0.31, 0.57, 0.41),
             Kind::FlueOrgan => (0.022, 0.28, 0.52, 0.56),
+            Kind::ConcertGrand => (0.008, 0.44, 0.50, 0.44),
         };
         Self {
             schema: SCHEMA,
@@ -116,6 +122,7 @@ impl Instrument {
             release_s,
             tone,
             motion,
+            piano_model: (kind == Kind::ConcertGrand).then(PianoModel::default),
         }
     }
 
@@ -125,7 +132,10 @@ impl Instrument {
                 && (0.0005..=5.0).contains(&self.attack_s)
                 && (0.005..=5.0).contains(&self.release_s)
                 && (0.0..=1.0).contains(&self.tone)
-                && (0.0..=1.0).contains(&self.motion),
+                && (0.0..=1.0).contains(&self.motion)
+                && self
+                    .piano_model
+                    .is_none_or(|m| self.kind == Kind::ConcertGrand && m.valid()),
             "invalid instrument parameters",
         )
     }
@@ -314,11 +324,16 @@ pub struct Voice {
     analog_brass: Option<Box<AnalogBrassState>>,
     pulse_bass: Option<Box<PulseBassState>>,
     piano: Option<Box<keyboards::Piano>>,
+    concert: Option<Box<concert::ConcertGrand>>,
     flue: Option<Box<flue::Flue>>,
 }
 
 pub(crate) fn flue_organ_voice_bytes(rate: u32, hz: f32) -> usize {
     flue::Flue::memory_bytes(rate, hz)
+}
+
+pub(crate) fn concert_grand_voice_bytes() -> usize {
+    std::mem::size_of::<concert::ConcertGrand>()
 }
 
 pub(crate) fn grand_piano_voice_bytes() -> usize {
@@ -955,7 +970,11 @@ impl Voice {
             rate: sr,
             inverse_rate: 1.0 / sr,
             max_hz,
-            amplitude: (f32::from(velocity) / 127.0).powf(1.35),
+            amplitude: (f32::from(velocity) / 127.0).powf(if kind == Kind::ConcertGrand {
+                0.68
+            } else {
+                1.35
+            }),
             hz,
             glide_cents: 0.0,
             glide_frames: 0.0,
@@ -993,6 +1012,14 @@ impl Voice {
                 .then(|| Box::new(PulseBassState::new(seed_phase))),
             piano: (kind == Kind::GrandPiano)
                 .then(|| Box::new(keyboards::Piano::new(sr, hz, velocity, instrument.motion))),
+            concert: (kind == Kind::ConcertGrand).then(|| {
+                Box::new(concert::ConcertGrand::new(
+                    hz,
+                    sr,
+                    velocity,
+                    instrument.piano_model.unwrap_or_default(),
+                ))
+            }),
             flue: (kind == Kind::FlueOrgan).then(|| Box::new(flue::Flue::new(sr, hz, seed_phase))),
         }
     }
@@ -1469,6 +1496,11 @@ impl Voice {
                     let phase = self.advance(0, hz * 0.25);
                     keyboards::organ(phase, hz, self.max_hz, t, tone, motion)
                 }
+                Kind::ConcertGrand => self
+                    .concert
+                    .as_mut()
+                    .expect("prepared concert piano")
+                    .process(hz, self.inverse_rate, self.max_hz, tone),
                 Kind::GrandPiano => {
                     let mut x = self.piano.as_mut().expect("prepared piano state").process(
                         hz,

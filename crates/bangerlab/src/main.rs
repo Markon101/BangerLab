@@ -92,6 +92,9 @@ enum Command {
         note: String,
         #[arg(long, default_value_t = 0)]
         cents: i16,
+        /// Strike velocity for a pitched voice.
+        #[arg(long, default_value_t = 111, value_parser = clap::value_parser!(u8).range(1..=127), conflicts_with = "patch")]
+        velocity: u8,
         #[arg(long, default_value_t = 3.0)]
         duration: f32,
         #[arg(long, default_value_t = 48000)]
@@ -595,7 +598,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 30] = [
+const KINDS: [Kind; 31] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -626,6 +629,7 @@ const KINDS: [Kind; 30] = [
     Kind::PipeOrgan,
     Kind::GrandPiano,
     Kind::FlueOrgan,
+    Kind::ConcertGrand,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -673,6 +677,7 @@ fn synth(
     rate: u32,
     duration: f32,
     seed: u64,
+    velocity: u8,
 ) -> Result<()> {
     check_rate(rate)?;
     require(
@@ -685,6 +690,7 @@ fn synth(
         .filter(|(i, _)| i.kind == Kind::Neural)
         .map(|_| WaveBank::bake(&Model::fit(seed).0, rate));
     let mut player = None;
+    let mut board = None;
     if let Some((program, pitch)) = voice {
         let hz = pitch.hz();
         require(
@@ -698,9 +704,15 @@ fn synth(
             hz,
             0,
             frames - release,
-            111,
+            velocity,
             seed,
         ));
+        if program.kind == Kind::ConcertGrand {
+            board = Some(bangerlab::dsp::PianoBoard::new(
+                rate,
+                program.piano_model.unwrap_or_default().soundboard,
+            ));
+        }
     }
     let mut wav = export::float_wav(out, rate)?;
     let mut samples = [[0.0; 2]; 1024];
@@ -717,6 +729,11 @@ fn synth(
         }
         if let Some(v) = &mut player {
             v.render(start, data, [0.8; 2], bank.as_ref());
+        }
+        if let Some(board) = &mut board {
+            for sample in data.iter_mut() {
+                board.process(sample);
+            }
         }
         let fade = (rate as usize / 50).min(frames / 2).max(1);
         for (i, frame) in data.iter_mut().enumerate() {
@@ -860,6 +877,7 @@ fn run(cli: Cli) -> Result<()> {
             patch,
             note,
             cents,
+            velocity,
             duration,
             rate,
             seed,
@@ -881,7 +899,7 @@ fn run(cli: Cli) -> Result<()> {
             } else {
                 None
             };
-            synth(&out, patch, voice, rate, duration, seed)
+            synth(&out, patch, voice, rate, duration, seed, velocity)
         }
         Command::Patch { action } => {
             let (path, rate, inspect) = match action {
