@@ -2,7 +2,7 @@
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-twenty-nine voice kernels (including `pipe_organ` and `grand_piano`),
+thirty voice kernels (including `pipe_organ`, `flue_organ`, and `grand_piano`),
 per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
 processing, modulated `HallReverb` and `MasterGlue` (`master_glue`),
 a bounded independent signal patch runner, evolutionary patch & structural composer search (`bangerlab genome`), Frontier v1/v2
@@ -64,6 +64,11 @@ The keyboard study added sample-free organ and piano voices, and an
 optional preset search with an equal-budget random control. Its two-track
 Kite Circuit audition holds the score and mix fixed across presets.
 [Keyboard audition and checks](experiments/grand-keys.md)
+
+`flue_organ` adds a separate wind-driven organ voice. Delayed jet flow
+excites three ranks of resonant pipes. The audition compares the original
+organ, the new preset, and a stronger wind setting in the same duet.
+[Flue organ experiment](experiments/flue-organ-01.md)
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

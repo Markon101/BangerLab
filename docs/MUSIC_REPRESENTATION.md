@@ -65,7 +65,7 @@ With `room` omitted, the established render uses the stock hall when
 leave `room` absent by default. Older binaries reject score files containing
 the new field.
 
-The `tuned_drop`, `rumble`, `pipe_organ`, and `grand_piano` instrument kinds
+The `tuned_drop`, `rumble`, `pipe_organ`, `flue_organ`, and `grand_piano` instrument kinds
 use the existing instrument fields and note format. All are pitched.
 `tuned_drop` also triggers ducking at its onset, as `sub_boom` does.
 Older binaries require an upgrade to read scores with these kind names.

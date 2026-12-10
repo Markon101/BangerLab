@@ -205,5 +205,9 @@
         "loss": 0.09381213213987738
       }
     }
+  },
+  "listener_feedback": {
+    "pipe_organ": "Liked the sound of the original organ and requested a separate, more physical model.",
+    "grand_piano": "Pleasant sharp pluck with a string-and-mallet character. Piano identity remains a design target."
   }
 }

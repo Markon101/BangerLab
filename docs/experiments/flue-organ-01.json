@@ -1,0 +1,159 @@
+{
+  "replay_baseline": "5a7c9fc",
+  "legacy_probe_files_identical": 2,
+  "duration_seconds": 50.38364583333333,
+  "duet": [
+    {
+      "name": "01-Pipe-Organ",
+      "preset": {
+        "schema": 1,
+        "kind": "pipe_organ",
+        "attack_s": 0.045,
+        "release_s": 0.32,
+        "tone": 0.58,
+        "motion": 0.32
+      },
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "rms_dbfs": -18.89633513723945,
+      "master_peak": 0.7025962471961975,
+      "flac_sha256": "fc83660c4c8009b9432c168749d844f792d618416e19b1cd7cbcd528a4bedecc",
+      "listening_rms_dbfs": -18.89633513105128
+    },
+    {
+      "name": "02-Flue-Organ",
+      "preset": {
+        "schema": 1,
+        "kind": "flue_organ",
+        "attack_s": 0.022,
+        "release_s": 0.28,
+        "tone": 0.52,
+        "motion": 0.56
+      },
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "rms_dbfs": -15.978851372703529,
+      "master_peak": 0.8747926354408264,
+      "flac_sha256": "d9cacdc8b81e65b1ea148e05966d92655e1fc81a06f2d216ab9e99fcc5edd434",
+      "listening_rms_dbfs": -18.89633536299589
+    },
+    {
+      "name": "03-Flue-Organ-Driven",
+      "preset": {
+        "schema": 1,
+        "kind": "flue_organ",
+        "attack_s": 0.022,
+        "release_s": 0.28,
+        "tone": 0.87,
+        "motion": 0.91
+      },
+      "frames": 2418415,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      },
+      "rms_dbfs": -15.728771025456457,
+      "master_peak": 0.8857323527336121,
+      "flac_sha256": "5769876629ad0d578f95f630f28f9834e88e22aa00cd0c0024b44b0f1d4cbab6",
+      "listening_rms_dbfs": -18.896335063423923
+    }
+  ],
+  "dry_flue_probes": [
+    {
+      "rate": 48000,
+      "note": "C2",
+      "estimated_pitch_error_cents": 0,
+      "early_rms": 0.00728334878470926,
+      "held_rms": 0.32782774184572033,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      }
+    },
+    {
+      "rate": 48000,
+      "note": "C3",
+      "estimated_pitch_error_cents": 0,
+      "early_rms": 0.007293221667571159,
+      "held_rms": 0.32844419036437894,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      }
+    },
+    {
+      "rate": 48000,
+      "note": "A4",
+      "estimated_pitch_error_cents": 0,
+      "early_rms": 0.01530322824789174,
+      "held_rms": 0.32853469125792895,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      }
+    },
+    {
+      "rate": 8000,
+      "note": "A4",
+      "estimated_pitch_error_cents": 0,
+      "early_rms": 0.02755543398700456,
+      "held_rms": 0.33092317443726543,
+      "technical": {
+        "finite": true,
+        "zero_clip": true,
+        "low_dc": true,
+        "non_silent": true,
+        "passed": true
+      }
+    }
+  ],
+  "compact_model": "three flue ranks, delayed jet flow, nonlinear edge, modal bore, chest pressure and chiff",
+  "dry_listening": [
+    {
+      "name": "Dry-C3-Original",
+      "gain_db": 0.0,
+      "held_rms_dbfs": -13.584762802285574,
+      "flac_sha256": "8eaa0b46e1f3de3d0f8de587aedccc3523a0bad47a01d4cf277c28e5fd45a033"
+    },
+    {
+      "name": "Dry-C3-Flue",
+      "gain_db": -4.014256780148026,
+      "held_rms_dbfs": -13.584762725225094,
+      "flac_sha256": "b32f225e997d05d06519a39df743350aaafbe332a23a3ee21b38f3280ed5f14b"
+    }
+  ],
+  "dry_matching_window_s": [
+    0.75,
+    1.75
+  ],
+  "legacy_duet_exports_identical": [
+    "raw.wav",
+    "master.wav",
+    "score.json",
+    "score.mid"
+  ]
+}

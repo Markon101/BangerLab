@@ -1,8 +1,8 @@
 # Roadmap and research questions
 
 The 64-voice catalog direction starts with conventional instrument families
-and clear audition roles for each new kernel. Grand piano and pipe organ
-bring the built-in count to 29. The keyboard preset study supplies a
+and clear audition roles for each new kernel. Grand piano, pipe organ, and flue organ
+bring the built-in count to 30. The keyboard preset study supplies a
 factory, random, and evolutionary comparison for adding future voices.
 [Grand Keys](experiments/grand-keys.md)
 

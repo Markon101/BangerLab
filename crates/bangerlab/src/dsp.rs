@@ -1,4 +1,5 @@
 //! Prepared voice kernels. State belongs to a voice and never crosses track workers.
+mod flue;
 mod keyboards;
 
 use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
@@ -45,6 +46,7 @@ pub enum Kind {
     Rumble,
     PipeOrgan,
     GrandPiano,
+    FlueOrgan,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -105,6 +107,7 @@ impl Instrument {
             Kind::Rumble => (0.52, 1.2, 0.53, 0.53),
             Kind::PipeOrgan => (0.045, 0.32, 0.58, 0.32),
             Kind::GrandPiano => (0.003, 0.31, 0.57, 0.41),
+            Kind::FlueOrgan => (0.022, 0.28, 0.52, 0.56),
         };
         Self {
             schema: SCHEMA,
@@ -311,6 +314,11 @@ pub struct Voice {
     analog_brass: Option<Box<AnalogBrassState>>,
     pulse_bass: Option<Box<PulseBassState>>,
     piano: Option<Box<keyboards::Piano>>,
+    flue: Option<Box<flue::Flue>>,
+}
+
+pub(crate) fn flue_organ_voice_bytes(rate: u32, hz: f32) -> usize {
+    flue::Flue::memory_bytes(rate, hz)
 }
 
 pub(crate) fn grand_piano_voice_bytes() -> usize {
@@ -985,6 +993,7 @@ impl Voice {
                 .then(|| Box::new(PulseBassState::new(seed_phase))),
             piano: (kind == Kind::GrandPiano)
                 .then(|| Box::new(keyboards::Piano::new(sr, hz, velocity, instrument.motion))),
+            flue: (kind == Kind::FlueOrgan).then(|| Box::new(flue::Flue::new(sr, hz, seed_phase))),
         }
     }
 
@@ -1445,6 +1454,16 @@ impl Voice {
                     let bloom = smooth(t * 4.0);
                     let contour = (0.64 + 0.36 * bloom) * (1.0 - 0.54 * smooth(age / gate_len));
                     [(body + edge) * contour; 2]
+                }
+                Kind::FlueOrgan => {
+                    let air = self.rng.signed();
+                    self.flue.as_mut().expect("prepared flue state").process(
+                        hz,
+                        sample < self.gate,
+                        tone,
+                        motion,
+                        air,
+                    )
                 }
                 Kind::PipeOrgan => {
                     let phase = self.advance(0, hz * 0.25);

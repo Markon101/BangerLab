@@ -4,7 +4,7 @@
 
 BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates five research and production subsystems in a single binary (`bangerlab`):
 
-- **GENESIS**: Deterministic multi-track procedural composition, 29 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
+- **GENESIS**: Deterministic multi-track procedural composition, 30 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
 - **GENOME**: Hierarchical `ComposerGenotype` representation (`bangerlab genome`) with configurable grounding (`grounded`, `adaptive`, `exploratory`, `frontier`), structural mutation, cross-lineage subsystem crossover, and 4-archive evolutionary search.
 - **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`) and a typed register VM with MAP-Elites equation evolution.
 - **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
@@ -70,7 +70,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `genres` | Print bundled genre IDs |
 | `vary` | Write a variation of a saved score and print a recall report |
 | `nca-trace` | Export the NCA's warmup and song states from a saved score |
-| `instruments` | Print versioned factory presets for all 29 voice kernels |
+| `instruments` | Print versioned factory presets for all 30 voice kernels |
 | `genome` | Export founding `ComposerGenotype`s (`founders`), execute (`compose`/`render`), or evolve (`evolve`) composers |
 
 ---
@@ -185,7 +185,7 @@ Every `generate` or `render` directory contains:
 
 ```sh
 bangerlab genres       # Lists: ambient, cinematic, hyperpop, industrial, progressive
-bangerlab instruments  # Prints JSON presets for all 29 built-in voice kinds
+bangerlab instruments  # Prints JSON presets for all 30 built-in voice kinds
 ```
 
 ### Built-In Voice Kernels (`Kind`)
@@ -219,6 +219,7 @@ bangerlab instruments  # Prints JSON presets for all 29 built-in voice kinds
 | | `tuned_drop` | 0.025 / 1.15 | 0.42 / 0.57 | Descending mono impact that settles on the note pitch |
 | | `rumble` | 0.52 / 1.20 | 0.53 / 0.53 | Held center sub with slowly moving spectral emphasis in its harmonics |
 | | `pipe_organ` | 0.045 / 0.32 | 0.58 / 0.32 | Cathedral-style pedal and principal ranks with a wind swell |
+| | `flue_organ` | 0.022 / 0.28 | 0.52 / 0.56 | Wind pressure, delayed jet flow, speaking chiff, and three resonant pipe ranks |
 | | `grand_piano` | 0.003 / 0.31 | 0.57 / 0.41 | Velocity-shaped strike with stretched string partials and unison beating |
 
 ### Keyboard preset search

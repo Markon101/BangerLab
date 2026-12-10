@@ -32,7 +32,12 @@ use the same lead and pad notes from Kite Circuit as a two-keyboard duet.
 They hold note timing, dynamics, and hall settings fixed and use gain-only
 RMS matching. All three passed the independent bundle and ORACLE checks.
 The evolved presets also passed technical checks at C2 for organ and A4
-for piano at 48 kHz. No listening preference has been recorded.
+for piano at 48 kHz.
+
+The listener liked the pipe organ and requested a separate, more physical
+organ model. They described the modeled piano as a pleasant sharp pluck
+with a string-and-mallet character. A fuller piano identity remains a
+design target.
 [Measurements](grand-keys.json)
 
 The prior 8-bar Afterhours replay matched all 20 archived score, audio,

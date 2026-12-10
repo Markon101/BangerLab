@@ -2,10 +2,10 @@
 use crate::{
     check_rate,
     dsp::{
-        analog_brass_voice_bytes, cascade_voice_bytes, grand_piano_voice_bytes, pan,
-        pulse_bass_voice_bytes, reese_voice_bytes, smooth, spectral_pad_voice_bytes,
-        wave_packet_voice_bytes, AirShelf, Chorus, HallReverb, Kind, MasterGlue, PingPongDelay,
-        Reverb, Stereo, TrackHpf, Voice,
+        analog_brass_voice_bytes, cascade_voice_bytes, flue_organ_voice_bytes,
+        grand_piano_voice_bytes, pan, pulse_bass_voice_bytes, reese_voice_bytes, smooth,
+        spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf, Chorus, HallReverb, Kind,
+        MasterGlue, PingPongDelay, Reverb, Stereo, TrackHpf, Voice,
     },
     music::{ControlTarget, RoomMode, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
@@ -167,6 +167,7 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
                 Kind::AnalogBrass => analog_brass_voice_bytes() as isize,
                 Kind::PulseBass => pulse_bass_voice_bytes() as isize,
                 Kind::GrandPiano => grand_piano_voice_bytes() as isize,
+                Kind::FlueOrgan => flue_organ_voice_bytes(opt.rate, hz) as isize,
                 _ => 0,
             };
             endpoints.extend([(start, 1, guide), (gate + tail, -1, -guide)]);
