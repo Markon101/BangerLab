@@ -65,10 +65,11 @@ With `room` omitted, the established render uses the stock hall when
 leave `room` absent by default. Older binaries reject score files containing
 the new field.
 
-The `tuned_drop` and `rumble` instrument kinds use the existing instrument
-fields and note format. Both are pitched. `tuned_drop` also triggers ducking
-at its onset, as `sub_boom` does. Older binaries do not recognize the two new
-kind names. The `vary` command writes ordinary score files, and reports phrase
+The `tuned_drop`, `rumble`, `pipe_organ`, and `grand_piano` instrument kinds
+use the existing instrument fields and note format. All are pitched.
+`tuned_drop` also triggers ducking at its onset, as `sub_boom` does.
+Older binaries require an upgrade to read scores with these kind names.
+The `vary` command writes ordinary score files, and reports phrase
 recall provenance separately on standard output.
 
 A genre profile contains BPM and scalar priors in `[0,1]` for darkness,

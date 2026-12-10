@@ -650,6 +650,8 @@ fn studio_voices_are_finite_non_silent_and_block_invariant() {
         Kind::SubBoom,
         Kind::TunedDrop,
         Kind::Rumble,
+        Kind::PipeOrgan,
+        Kind::GrandPiano,
     ] {
         let inst = Instrument::preset(kind);
         let make = || Voice::new(inst, rate, 110.0, 0, 24_000, 112, 7711);

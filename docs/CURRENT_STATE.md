@@ -2,8 +2,8 @@
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-twenty-seven differentiated voice kernels (including `tuned_drop` and
-`rumble`), per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
+twenty-nine voice kernels (including `pipe_organ` and `grand_piano`),
+per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
 processing, modulated `HallReverb` and `MasterGlue` (`master_glue`),
 a bounded independent signal patch runner, evolutionary patch & structural composer search (`bangerlab genome`), Frontier v1/v2
 mathematical synthesis studies, `ORACLE` automated evaluation and active audition
@@ -59,6 +59,11 @@ a configurable update count per bar, and a readout that changes within the bar.
 tonic scale and active chord. A three-generation search on the revised
 Prism Overdrive score produced one evolved candidate.
 [Prism Overdrive search](experiments/prism-overdrive-search.md)
+
+The keyboard study added sample-free organ and piano voices, and an
+optional preset search with an equal-budget random control. Its two-track
+Kite Circuit audition holds the score and mix fixed across presets.
+[Keyboard audition and checks](experiments/grand-keys.md)
 
 The checked-in paths target portable Rust with no custom unsafe DSP, host
 plugins, external samples or model-server dependency. The build and tests were

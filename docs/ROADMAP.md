@@ -1,5 +1,11 @@
 # Roadmap and research questions
 
+The 64-voice catalog direction starts with conventional instrument families
+and clear audition roles for each new kernel. Grand piano and pipe organ
+bring the built-in count to 29. The keyboard preset study supplies a
+factory, random, and evolutionary comparison for adding future voices.
+[Grand Keys](experiments/grand-keys.md)
+
 1. Run matched, loudness-controlled listening on the full arrangements and the finite-chain pair. Evaluate motif recurrence, arrangement dynamics, bass weight, depth, and sustained interest separately.
 2. Connect score expression to reusable pitch/gate-aware subgraphs before placing Frontier equations inside multitrack instruments. Compare exact execution with fused render kernels at equal samples and budgets.
 3. Run device-placement-stratified baselines and measure per-track load. Compare contiguous groups against weighted scheduling using deterministic ordered reduction. Test one kernel at a time under native Rust and portable flags.

@@ -595,7 +595,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 27] = [
+const KINDS: [Kind; 29] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -623,6 +623,8 @@ const KINDS: [Kind; 27] = [
     Kind::SubBoom,
     Kind::TunedDrop,
     Kind::Rumble,
+    Kind::PipeOrgan,
+    Kind::GrandPiano,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {

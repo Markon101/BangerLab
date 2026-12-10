@@ -1,4 +1,6 @@
 //! Prepared voice kernels. State belongs to a voice and never crosses track workers.
+mod keyboards;
+
 use crate::{neural::WaveBank, require, rng::Rng, Result, SCHEMA};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
@@ -41,6 +43,8 @@ pub enum Kind {
     SubBoom,
     TunedDrop,
     Rumble,
+    PipeOrgan,
+    GrandPiano,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -99,6 +103,8 @@ impl Instrument {
             Kind::SubBoom => (0.002, 1.85, 0.46, 0.58),
             Kind::TunedDrop => (0.025, 1.15, 0.42, 0.57),
             Kind::Rumble => (0.52, 1.2, 0.53, 0.53),
+            Kind::PipeOrgan => (0.045, 0.32, 0.58, 0.32),
+            Kind::GrandPiano => (0.003, 0.31, 0.57, 0.41),
         };
         Self {
             schema: SCHEMA,
@@ -304,6 +310,11 @@ pub struct Voice {
     wave_packet: Option<Box<WavePacketVoiceState>>,
     analog_brass: Option<Box<AnalogBrassState>>,
     pulse_bass: Option<Box<PulseBassState>>,
+    piano: Option<Box<keyboards::Piano>>,
+}
+
+pub(crate) fn grand_piano_voice_bytes() -> usize {
+    std::mem::size_of::<keyboards::Piano>()
 }
 
 struct ReeseState {
@@ -905,6 +916,7 @@ impl Voice {
                 pole(85.0, sr),
                 0.0,
             ],
+            Kind::GrandPiano => [pole(2400.0, sr), 0.0, 0.0],
             Kind::Snare => [pole(950.0, sr), pole(5500.0, sr), 0.0],
             Kind::Hat => [pole(5300.0 + instrument.tone * 2100.0, sr), 0.0, 0.0],
             Kind::Swell => [pole(260.0, sr), pole(5700.0, sr), 0.0],
@@ -971,6 +983,8 @@ impl Voice {
                 .then(|| Box::new(AnalogBrassState::new(seed_phase))),
             pulse_bass: (kind == Kind::PulseBass)
                 .then(|| Box::new(PulseBassState::new(seed_phase))),
+            piano: (kind == Kind::GrandPiano)
+                .then(|| Box::new(keyboards::Piano::new(sr, hz, velocity, instrument.motion))),
         }
     }
 
@@ -1431,6 +1445,29 @@ impl Voice {
                     let bloom = smooth(t * 4.0);
                     let contour = (0.64 + 0.36 * bloom) * (1.0 - 0.54 * smooth(age / gate_len));
                     [(body + edge) * contour; 2]
+                }
+                Kind::PipeOrgan => {
+                    let phase = self.advance(0, hz * 0.25);
+                    keyboards::organ(phase, hz, self.max_hz, t, tone, motion)
+                }
+                Kind::GrandPiano => {
+                    let mut x = self.piano.as_mut().expect("prepared piano state").process(
+                        hz,
+                        self.inverse_rate,
+                        self.max_hz,
+                        tone,
+                        self.amplitude,
+                    );
+                    if t < 0.036 {
+                        let hit = self.rng.signed();
+                        let strike = self.lowpass(0, hit)
+                            * (1.0 - smooth(t / 0.036))
+                            * (0.09 + 0.17 * self.amplitude)
+                            * (0.55 + 0.45 * tone);
+                        x[0] += strike;
+                        x[1] += strike;
+                    }
+                    x
                 }
                 Kind::Rumble => {
                     let phase = self.advance(0, hz);
