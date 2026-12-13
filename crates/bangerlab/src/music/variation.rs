@@ -53,7 +53,7 @@ pub fn apply(score: &Score, memory: bool, long_bass: bool) -> Result<(Score, Rep
     ))
 }
 
-fn harmony_at(score: &Score, tick: u32) -> (u8, [u8; 4]) {
+pub(super) fn harmony_at(score: &Score, tick: u32) -> (u8, [u8; 4]) {
     score
         .harmony
         .partition_point(|chord| chord.tick <= tick)

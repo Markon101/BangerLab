@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| DIA-01 | [Two-player motif exchange](dialogue-01.md) | Prism Relay, 18 exchanges at default density and 38 at full density. Shorter figures and waiting for a return improved turn-taking. |
 | ENS-01 | [Ensemble dynamics](ensemble-01.md) | Five Prism Relay mixes. Zero strength reproduced the control master exactly. Chord stabs yielded on 211 notes and came forward on 184. |
 | ORB-01 | [Orbit replies](orbit-reply.md) | Prism Relay control, 64-note answer and 44-note section-aware answer. Machine listening favored preserving the stops. Human preference pending. |
 | GEN-01 | Arrangement and export | Glass Meridian, 24 bars, seed 1729, 50.411 s. Iron Aurora, 16 bars, seed 6053, 47.802 s. Both 48 kHz stereo with zero clipped samples. Glass Meridian's 8-worker/8,192-slab render and 1-worker/517-slab replay produced byte-identical raw WAV, master WAV and MIDI. [Commands, digests and format checks](genesis-exports.json) |

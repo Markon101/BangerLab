@@ -47,6 +47,19 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Trade three-note motifs and compose pickups between two players.
+    Dialogue {
+        score: PathBuf,
+        #[arg(long)]
+        lead: String,
+        #[arg(long)]
+        partner: String,
+        /// Probability of trying an exchange per bar.
+        #[arg(long, default_value_t = 0.4)]
+        density: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Shape ensemble dynamics around a lead and a responding player.
     Ensemble {
         score: PathBuf,
@@ -845,6 +858,18 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Dialogue {
+            score,
+            lead,
+            partner,
+            density,
+            out,
+        } => {
+            let (arranged, exchanges) =
+                music::dialogue::compose(&load_json(&score)?, &lead, &partner, density)?;
+            save_json(&out, &arranged)?;
+            print_json(&exchanges)
+        }
         Command::Ensemble {
             score,
             lead,

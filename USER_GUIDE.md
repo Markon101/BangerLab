@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `dialogue` | Write three-note exchanges between two existing pitched parts |
 | `ensemble` | Shape note velocities around two named players |
 | `vary` | Write a variation of a saved score and print a recall report |
 | `nca-trace` | Export the NCA's warmup and song states from a saved score |
@@ -393,6 +394,24 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Trade melodic figures
+
+```sh
+mkdir -p runs
+bangerlab dialogue presets/composition/prism-relay.json --lead ribbon --partner answer --density 0.4 --out runs/trading.json > runs/exchanges.json
+bangerlab render runs/trading.json --out runs/trading
+```
+
+Each bar gets a seeded chance to try a response. Density 0 gives a control
+and 1 tries every bar. Both players can initiate a figure. The lead gets
+first choice. Use melodic lines with gaps and a score with written harmony.
+The response fits between existing notes and may become material for the
+next player. A pickup ends just before the receiving player's next written
+entrance. The report lists source and response notes, the requested contour
+inversion, compact rhythms, pickups and how many response notes overlap the
+caller. An empty list means no exchange was written. Start each comparison
+from the same input. Use `ensemble` separately for dynamics.
 
 ### Let two players trade attention
 

@@ -10,7 +10,7 @@ pub struct Changes {
     pub stronger: usize,
 }
 
-fn player(track: &Track) -> bool {
+pub(super) fn player(track: &Track) -> bool {
     let kind = track.instrument.kind;
     !kind.percussion()
         && !matches!(

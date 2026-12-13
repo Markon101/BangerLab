@@ -1266,3 +1266,75 @@ fn ensemble_uses_held_pitches_and_preserves_time_and_rhythm_section() {
     }
     assert_eq!(bytes(&out), bytes(&score));
 }
+
+#[test]
+fn dialogue_trades_motifs_without_overwriting_or_crossing_stops() {
+    use bangerlab::music::{dialogue::compose, BAR};
+    let score: Score = load_json(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../presets/composition/prism-relay.json"),
+    )
+    .unwrap();
+    let run = |density| compose(&score, "ribbon", "answer", density);
+    let bytes = |s: &Score| serde_json::to_vec(s).unwrap();
+    let (control, empty) = run(0.0).unwrap();
+    assert!(empty.is_empty());
+    assert_eq!(bytes(&control), bytes(&score));
+    for bad in [f32::NAN, -0.1, 1.01] {
+        assert!(run(bad).is_err());
+    }
+    for bad in ["kick", "ribbon", "missing"] {
+        assert!(compose(&score, "ribbon", bad, 1.0).is_err());
+    }
+    let (mut output, report) = run(1.0).unwrap();
+    assert_eq!(bytes(&output), bytes(&run(1.0).unwrap().0));
+    assert!(report.iter().any(|x| x.pickup));
+    assert!(report.iter().any(|x| x.simultaneous_notes > 0));
+    for name in ["ribbon", "answer"] {
+        assert!(report.iter().any(|x| x.from == name));
+    }
+    assert!(report.iter().any(|x| x.compact));
+    assert!(report
+        .windows(2)
+        .all(|w| w[0].to != w[1].to
+            || w[1].response[0].tick / BAR >= w[0].response[0].tick / BAR + 3));
+    for x in report {
+        let caller = score.tracks.iter().find(|t| t.name == x.from).unwrap();
+        let track = output.tracks.iter_mut().find(|t| t.name == x.to).unwrap();
+        assert!(x.source[2].tick < x.response[0].tick);
+        let section = score
+            .sections
+            .iter()
+            .rev()
+            .find(|s| s.start_bar * BAR <= x.response[0].tick)
+            .unwrap();
+        for n in x.response {
+            let end = n.tick + n.duration;
+            for held in caller
+                .notes
+                .iter()
+                .filter(|p| p.tick < end && p.tick + p.duration > n.tick)
+            {
+                assert!(matches!(
+                    held.pitch.midi.abs_diff(n.pitch.midi) % 12,
+                    3 | 4 | 5 | 7 | 8 | 9
+                ));
+            }
+            assert!(end + 2 * PPQ <= (section.start_bar + section.bars) * BAR);
+            let chord = score
+                .harmony
+                .iter()
+                .rev()
+                .find(|c| c.tick <= n.tick)
+                .unwrap();
+            assert!(chord.voicing.iter().any(|p| p % 12 == n.pitch.midi % 12));
+            let i = track.notes.iter().position(|p| p.tick == n.tick).unwrap();
+            track.notes.remove(i);
+            assert!(track
+                .notes
+                .iter()
+                .all(|p| p.tick >= end || p.tick + p.duration <= n.tick));
+        }
+    }
+    assert_eq!(bytes(&output), bytes(&score));
+}
