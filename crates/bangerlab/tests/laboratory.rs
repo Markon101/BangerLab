@@ -1209,3 +1209,60 @@ fn replies_respect_overlapping_calls_and_schema() {
     score.tracks[0].notes.truncate(1);
     assert!(variation::reply(&score, &name, 2 * PPQ).is_err());
 }
+
+#[test]
+fn ensemble_uses_held_pitches_and_preserves_time_and_rhythm_section() {
+    use bangerlab::music::ensemble::arrange;
+    let mut score: Score = load_json(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../presets/composition/prism-relay.json")
+            .as_path(),
+    )
+    .unwrap();
+    let mut note = score.tracks[0].notes[0];
+    note.pitch.midi = 65;
+    note.velocity = 80;
+    note.tick = 0;
+    note.duration = PPQ * 2;
+    let mut short = note;
+    short.tick = PPQ / 2;
+    short.duration = PPQ / 4;
+    score.tracks[0].notes = vec![note, short];
+    note.duration = PPQ / 2;
+    let mut far = note;
+    far.pitch.midi = 86;
+    score.tracks[1].notes = vec![note, far];
+    note.tick = PPQ;
+    score.tracks[1].notes.push(note);
+    note.tick = 2 * PPQ;
+    score.tracks[1].notes.push(note);
+    score.tracks[2].notes = vec![note];
+    let bytes = |s: &Score| serde_json::to_vec(s).unwrap();
+    assert_eq!(
+        bytes(&score),
+        bytes(&arrange(&score, "ribbon", "answer", 0.0).unwrap().0)
+    );
+    for bad in [f32::NAN, -0.01, 1.1] {
+        assert!(arrange(&score, "ribbon", "answer", bad).is_err());
+    }
+    for bad in ["kick", "missing", "RIBBON", "rubber"] {
+        assert!(arrange(&score, "ribbon", bad, 1.0).is_err());
+    }
+    let (mut out, _) = arrange(&score, "ribbon", "answer", 1.0).unwrap();
+    let notes = &out.tracks[1].notes;
+    assert!(notes[0].velocity < notes[2].velocity && notes[2].velocity < 80);
+    assert_eq!(notes[1].velocity, 80);
+    assert!(notes[3].velocity > 80);
+    assert!(out.tracks[2].notes[0].velocity < 80);
+    for (a, b) in out.tracks.iter_mut().zip(&score.tracks) {
+        if !matches!(
+            a.name.as_str(),
+            "ribbon" | "rubber" | "kick" | "foil" | "clap" | "lift"
+        ) {
+            for (x, y) in a.notes.iter_mut().zip(&b.notes) {
+                x.velocity = y.velocity;
+            }
+        }
+    }
+    assert_eq!(bytes(&out), bytes(&score));
+}

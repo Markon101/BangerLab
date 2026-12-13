@@ -1,5 +1,6 @@
 //! Symbolic score, editable genre priors and the first phrase-search composer.
 pub mod atlas;
+pub mod ensemble;
 pub mod nca;
 pub mod variation;
 use crate::{

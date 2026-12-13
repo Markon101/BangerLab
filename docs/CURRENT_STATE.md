@@ -1,5 +1,7 @@
 # Current state
 
+The optional [ensemble](experiments/ensemble-01.md) command edits note velocities on a saved score. It follows a lead and a partner and preserves pitches, gates, tracks and event order.
+
 Use `vary SCORE --reply-to TRACK --out NEW_SCORE` for optional [Orbit replies](experiments/orbit-reply.md). The default reserves the final two quarter notes of each section. Automation now searches each active lane once per slab and advances a cursor through its points.
 
 Genesis is a runnable native Termux workspace. The supported offline flow is

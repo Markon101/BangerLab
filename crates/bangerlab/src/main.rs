@@ -47,6 +47,18 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Shape ensemble dynamics around a lead and a responding player.
+    Ensemble {
+        score: PathBuf,
+        #[arg(long)]
+        lead: String,
+        #[arg(long)]
+        partner: String,
+        #[arg(long, default_value_t = 0.75)]
+        strength: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Add melodic replies, phrase recalls or long bass gestures to a saved score.
     Vary {
         score: PathBuf,
@@ -833,6 +845,18 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Ensemble {
+            score,
+            lead,
+            partner,
+            strength,
+            out,
+        } => {
+            let (arranged, changes) =
+                music::ensemble::arrange(&load_json(&score)?, &lead, &partner, strength)?;
+            save_json(&out, &arranged)?;
+            print_json(&changes)
+        }
         Command::Vary {
             score,
             reply_to,

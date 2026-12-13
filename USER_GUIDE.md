@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `ensemble` | Shape note velocities around two named players |
 | `vary` | Write a variation of a saved score and print a recall report |
 | `nca-trace` | Export the NCA's warmup and song states from a saved score |
 | `instruments` | Print versioned factory presets for all 31 voice kernels |
@@ -392,6 +393,23 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Let two players trade attention
+
+```sh
+mkdir -p runs
+bangerlab ensemble presets/composition/prism-relay.json --lead ribbon --partner prism-stabs --strength 0.75 --out runs/dialogue.json
+bangerlab render runs/dialogue.json --out runs/dialogue
+```
+
+Pick two distinct pitched tracks with notes and positive gain. The lead keeps
+its performance. The partner plays up to 42% stronger during rests after the
+lead enters and up to 38% softer near held lead pitches. Other accompaniment
+backs off by up to 36% near either player. Those limits apply at full strength.
+Velocity rounds to a whole number from 1 to 127. Strength ranges from 0
+(unchanged) to 1, with 0.75 as the default. Start each comparison from the
+same source score because successive passes compound. The report counts
+changed notes per track. See the [listening study](docs/experiments/ensemble-01.md).
 
 ### Varying an arrangement you like
 

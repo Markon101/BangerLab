@@ -1,5 +1,7 @@
 # Known issues
 
+- Ensemble dynamics use target pitches and written gates at each onset. They ignore glide trajectories, gain automation, sustain after release and acoustic masking. A long rest can promote the partner for the entire passage. Strength differences can be subtle in dense mixes.
+
 - Orbit replies use the selected track’s gates. They can compete with other countermelodies and leave effect tails in rests. Without harmony they use root octaves. Dense passages may have no eligible gaps. The automation cursor has correctness coverage but no measured speedup.
 
 - Composition has a phrase engine and six hand-structured Atlas forms. Their harmonic palettes, track roles, and section shapes give them recognizable biases. Production quality and genre fidelity require listening.
