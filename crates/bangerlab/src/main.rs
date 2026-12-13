@@ -47,11 +47,17 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Recall earlier phrases or add long bass gestures to a saved score.
+    /// Add melodic replies, phrase recalls or long bass gestures to a saved score.
     Vary {
         score: PathBuf,
-        #[arg(long, required_unless_present_any = ["long_bass", "key_strength"])]
+        #[arg(long, required_unless_present_any = ["long_bass", "key_strength", "reply_to"])]
         memory: bool,
+        /// Add Orbit replies inside rests of this pitched track.
+        #[arg(long)]
+        reply_to: Option<String>,
+        /// Ticks to leave free of reply gates before each section ends (960 per quarter).
+        #[arg(long, requires = "reply_to", default_value_t = 1920)]
+        reply_reserve: u32,
         #[arg(long)]
         long_bass: bool,
         #[command(flatten)]
@@ -829,6 +835,8 @@ fn run(cli: Cli) -> Result<()> {
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
         Command::Vary {
             score,
+            reply_to,
+            reply_reserve,
             memory,
             long_bass,
             key,
@@ -843,6 +851,13 @@ fn run(cli: Cli) -> Result<()> {
                 None
             };
             let adjusted = key.apply(&mut score)?;
+            if let Some(source) = reply_to {
+                let varied = variation::reply(&score, &source, reply_reserve)?;
+                save_json(&out, &varied)?;
+                return print_json(
+                    &serde_json::json!({"reply_to":source,"reply_notes":varied.tracks.last().unwrap().notes.len(),"variation":report,"key_adjusted_notes":adjusted}),
+                );
+            }
             save_json(&out, &score)?;
             if key.key_strength.is_some() {
                 print_json(

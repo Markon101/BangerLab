@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| ORB-01 | [Orbit replies](orbit-reply.md) | Prism Relay control, 64-note answer and 44-note section-aware answer. Machine listening favored preserving the stops. Human preference pending. |
 | GEN-01 | Arrangement and export | Glass Meridian, 24 bars, seed 1729, 50.411 s. Iron Aurora, 16 bars, seed 6053, 47.802 s. Both 48 kHz stereo with zero clipped samples. Glass Meridian's 8-worker/8,192-slab render and 1-worker/517-slab replay produced byte-identical raw WAV, master WAV and MIDI. [Commands, digests and format checks](genesis-exports.json) |
 | GEN-02 | Fitted neural waveshape | At seed 1729, validation MSE 0.00743 versus 0.05892 for the fundamental and 0.34732 for zero readout. The A2 bake-to-live probe MSE was 0.00001345 after removing live DC. These are synthetic targets and numerical results. [Neural controls](neural-1729.json) |
 | GEN-03 | Oryon thread and slab sweep | A 64-bar release workload ran through 1, 2, 4, 6 and 8 workers. The larger slab sweep changed Android placement and does not isolate a slab effect. [Method and timings](../PERFORMANCE.md) |

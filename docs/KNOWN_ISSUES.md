@@ -1,5 +1,7 @@
 # Known issues
 
+- Orbit replies use the selected track’s gates. They can compete with other countermelodies and leave effect tails in rests. Without harmony they use root octaves. Dense passages may have no eligible gaps. The automation cursor has correctness coverage but no measured speedup.
+
 - Composition has a phrase engine and six hand-structured Atlas forms. Their harmonic palettes, track roles, and section shapes give them recognizable biases. Production quality and genre fidelity require listening.
 - Composer evolution uses a fixed pattern operator catalog and fitness proxies measured at 16 bars and 16 kHz. Founder parity with hand-written composers, listener calibration, and cross-run reuse of learned compositional structure remain open.
 - Musical memory recalls figures within one named melody track and one piece. Cross-instrument handoffs and coordinated spectral motion across tracks remain open.

@@ -406,3 +406,97 @@ pub fn adjust_key(score: &mut Score, strength: f32, names: &[String]) -> Result<
     }
     Ok(changed)
 }
+
+/// Reflect the last melodic interval into a short chord-tone answer.
+pub fn reply(score: &Score, source: &str, reserve_ticks: u32) -> Result<Score> {
+    use super::{ControlPoint, ControlTarget, PPQ};
+    score.validate()?;
+    let lead = score
+        .tracks
+        .iter()
+        .find(|t| t.name.eq_ignore_ascii_case(source));
+    let Some(lead) = lead else {
+        return Err(format!("unknown reply source {source}").into());
+    };
+    require(
+        !lead.instrument.kind.percussion(),
+        "choose a pitched reply source",
+    )?;
+    let mut part = super::track("orbit-reply", Kind::Orbit, 81, 0.19, -0.32, 0.16, 0.12);
+    let mut held_until = 0;
+    let end = score.total_ticks();
+    let bounds = score.bar_boundaries();
+    for (i, call) in lead.notes.iter().enumerate() {
+        held_until = held_until.max(call.tick + call.duration);
+        let next = lead.notes.get(i + 1).map_or(end, |n| n.tick);
+        if i == 0 || call.tick <= lead.notes[i - 1].tick {
+            continue;
+        }
+        // Keep whole answers together and preserve stops before section changes.
+        let section = score
+            .sections
+            .partition_point(|s| bounds[s.start_bar as usize] <= call.tick);
+        let boundary = score
+            .sections
+            .get(section)
+            .map_or(end, |s| bounds[s.start_bar as usize]);
+        let next = if reserve_ticks == 0 {
+            next
+        } else {
+            next.min(boundary.saturating_sub(reserve_ticks))
+        };
+        if next.saturating_sub(held_until) < PPQ {
+            continue;
+        }
+        let interval = i16::from(lead.notes[i - 1].pitch.midi) - i16::from(call.pitch.midi);
+        let step = if interval == 0 {
+            -4
+        } else {
+            interval.clamp(-7, 7)
+        };
+        let start = held_until + PPQ / 4;
+        let mut pitch = i16::from(call.pitch.midi);
+        let count = if next - start >= PPQ * 3 / 2 { 3 } else { 2 };
+        for j in 0..count {
+            let tick = start + j * (next - start).min(PPQ * 2) / count;
+            let (_, chord) = harmony_at(score, tick);
+            let target = (pitch + if j == 2 { -step } else { step }).clamp(55, 84);
+            let previous = pitch;
+            pitch = (52i16..=88)
+                .filter(|p| chord.iter().any(|c| c % 12 == (*p % 12) as u8))
+                .min_by_key(|p| ((*p == previous), (*p - target).abs()))
+                .unwrap();
+            let glide = if score.schema == 2 && j > 0 {
+                (previous - pitch).clamp(-2, 2) * 100
+            } else {
+                0
+            };
+            part.notes.push(Note {
+                tick,
+                duration: (next - start).min(PPQ * 2) / count * 3 / 4,
+                pitch: Pitch {
+                    midi: pitch as u8,
+                    cents: 0,
+                },
+                velocity: (call.velocity.saturating_sub(12 * j as u8)).max(1),
+                glide_cents: glide,
+                glide_ms: if glide == 0 { 0 } else { 65 },
+            });
+            if score.schema == 2 {
+                part.automation.push(ControlPoint {
+                    tick,
+                    target: ControlTarget::Tone,
+                    value: if j == 0 { 0.72 } else { 0.29 },
+                });
+            }
+        }
+    }
+    require(
+        !part.notes.is_empty(),
+        "no eligible melodic rests of at least one quarter note",
+    )?;
+    let mut varied = score.clone();
+    varied.tracks.push(part);
+    varied.validate()?;
+    Ok(varied)
+}

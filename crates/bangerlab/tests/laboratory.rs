@@ -1162,3 +1162,50 @@ fn bounded_composer_evolution_populates_four_archives_and_ledger() {
         loaded.validate().unwrap();
     }
 }
+
+#[test]
+fn replies_respect_overlapping_calls_and_schema() {
+    let mut score = PhraseSearch
+        .compose(ComposeOptions {
+            seed: 103,
+            bars: 8,
+            genre: bangerlab::music::blend("cinematic", None).unwrap(),
+            creativity: 0.65,
+            root: None,
+        })
+        .unwrap();
+    score
+        .tracks
+        .retain(|t| !t.instrument.kind.percussion() && !t.notes.is_empty());
+    score.tracks.truncate(1);
+    score.sections.truncate(1);
+    score.sections[0].bars = score.bars;
+    let lead = &mut score.tracks[0];
+    let name = lead.name.clone();
+    let mut n = lead.notes[0];
+    n.tick = 0;
+    n.duration = PPQ * 5;
+    n.pitch.midi = 64;
+    lead.notes = vec![n];
+    n.tick = PPQ;
+    n.duration = PPQ;
+    n.pitch.midi = 69;
+    lead.notes.push(n);
+    for schema in [1, 2] {
+        score.schema = schema;
+        let varied = variation::reply(&score, &name, 2 * PPQ).unwrap();
+        let part = &varied.tracks[1];
+        assert_eq!(part.notes.len(), 3);
+        assert_eq!(part.notes[0].tick, 5 * PPQ + PPQ / 4);
+        assert!(part.notes[0].pitch.midi < 69);
+        assert_eq!(part.automation.is_empty(), schema == 1);
+        assert_eq!(part.notes[1].glide_ms > 0, schema == 2);
+        assert_eq!(
+            serde_json::to_vec(&varied.tracks[0]).unwrap(),
+            serde_json::to_vec(&score.tracks[0]).unwrap()
+        );
+    }
+    assert!(variation::reply(&score, &name, score.total_ticks()).is_err());
+    score.tracks[0].notes.truncate(1);
+    assert!(variation::reply(&score, &name, 2 * PPQ).is_err());
+}

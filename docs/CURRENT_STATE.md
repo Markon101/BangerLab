@@ -1,5 +1,7 @@
 # Current state
 
+Use `vary SCORE --reply-to TRACK --out NEW_SCORE` for optional [Orbit replies](experiments/orbit-reply.md). The default reserves the final two quarter notes of each section. Automation now searches each active lane once per slab and advances a cursor through its points.
+
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
 thirty-one voice kernels (including `flue_organ`, `grand_piano`, and `concert_grand`),
