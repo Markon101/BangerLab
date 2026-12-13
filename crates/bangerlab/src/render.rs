@@ -199,11 +199,15 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
     Ok((frames, bytes))
 }
 
-fn eval_lane(lane: &[(usize, f32)], frame: usize, fallback: f32) -> f32 {
+fn eval_lane(cursor: &mut usize, lane: &[(usize, f32)], frame: usize, fallback: f32) -> f32 {
     if lane.is_empty() {
         return fallback;
     }
-    let idx = lane.partition_point(|&(f, _)| f <= frame);
+    // Each slab visits frames in order. Consume all points rounded to this frame.
+    while *cursor < lane.len() && lane[*cursor].0 <= frame {
+        *cursor += 1;
+    }
+    let idx = *cursor;
     if idx == 0 {
         lane[0].1
     } else if idx == lane.len() {
@@ -294,11 +298,22 @@ impl<'a> TrackState<'a> {
                 self.tone_buf.resize(len, 0.0);
                 self.motion_buf.resize(len, 0.0);
             }
+            let mut tone = self.tone_lane.partition_point(|p| p.0 < start);
+            let mut motion = self.motion_lane.partition_point(|p| p.0 < start);
             for i in 0..len {
                 let frame = start + i;
-                self.tone_buf[i] = eval_lane(&self.tone_lane, frame, self.track.instrument.tone);
-                self.motion_buf[i] =
-                    eval_lane(&self.motion_lane, frame, self.track.instrument.motion);
+                self.tone_buf[i] = eval_lane(
+                    &mut tone,
+                    &self.tone_lane,
+                    frame,
+                    self.track.instrument.tone,
+                );
+                self.motion_buf[i] = eval_lane(
+                    &mut motion,
+                    &self.motion_lane,
+                    frame,
+                    self.track.instrument.motion,
+                );
             }
         }
         let controls = has_controls.then(|| {
@@ -340,6 +355,7 @@ impl<'a> TrackState<'a> {
         let duck = self.track.duck;
         let drive = self.track.drive;
         let space = self.track.space;
+        let mut gain_cursor = self.gain_lane.partition_point(|p| p.0 < start);
         let has_gain = !self.gain_lane.is_empty();
         let inv_attack = 1.0 / (self.rate as f32 * 0.005);
         let inv_recovery = 1.0 / (self.rate as f32 * 0.265);
@@ -349,7 +365,7 @@ impl<'a> TrackState<'a> {
         for (i, sample) in out.iter_mut().enumerate() {
             let frame = start + i;
             if has_gain {
-                let g = eval_lane(&self.gain_lane, frame, 1.0);
+                let g = eval_lane(&mut gain_cursor, &self.gain_lane, frame, 1.0);
                 sample[0] *= g;
                 sample[1] *= g;
             }
@@ -697,4 +713,28 @@ pub fn process(score: &Score, opt: Options, sink: &mut impl Sink) -> Result<Repo
         master_peak: mixer.master_peak,
         neural,
     })
+}
+
+#[test]
+fn lane_cursor_matches_random_access() {
+    let points = [(2, 0.1f32), (9, 0.7), (9, 0.2), (23, 0.9)];
+    for start in 0..30 {
+        let mut cursor = points.partition_point(|p| p.0 < start);
+        for frame in start..32 {
+            let idx = points.partition_point(|p| p.0 <= frame);
+            let expected = match idx {
+                0 => points[0].1,
+                4 => points[3].1,
+                _ => {
+                    let (a, x) = points[idx - 1];
+                    let (b, y) = points[idx];
+                    x + (y - x) * ((frame - a) as f32 / (b - a) as f32)
+                }
+            };
+            assert_eq!(
+                eval_lane(&mut cursor, &points, frame, 0.0).to_bits(),
+                expected.to_bits()
+            );
+        }
+    }
 }
