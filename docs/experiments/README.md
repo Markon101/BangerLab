@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| REP-01 | [Cross-instrument reprise](reprise-01.md) | The opening octave and 17-semitone drop return at three speeds. Machine listening favored formant with a half-speed bridge. |
 | DIA-01 | [Two-player motif exchange](dialogue-01.md) | Prism Relay, 18 exchanges at default density and 38 at full density. Shorter figures and waiting for a return improved turn-taking. |
 | ENS-01 | [Ensemble dynamics](ensemble-01.md) | Five Prism Relay mixes. Zero strength reproduced the control master exactly. Chord stabs yielded on 211 notes and came forward on 184. |
 | ORB-01 | [Orbit replies](orbit-reply.md) | Prism Relay control, 64-note answer and 44-note section-aware answer. Machine listening favored preserving the stops. Human preference pending. |

@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `reprise` | Bring an earlier motif back in another instrument at later peaks and returns |
 | `dialogue` | Write three-note exchanges between two existing pitched parts |
 | `ensemble` | Shape note velocities around two named players |
 | `vary` | Write a variation of a saved score and print a recall report |
@@ -394,6 +395,28 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Bring back a theme in another voice
+
+```sh
+mkdir -p runs
+bangerlab reprise presets/composition/prism-relay.json --source ribbon --bridge --out runs/recall.json > runs/recall-report.json
+bangerlab render runs/recall.json --out runs/recall
+```
+
+The default window starts at bar 0 and lasts two bars. Set `--start-bar`
+and `--bars` to choose a different phrase. Pick 3–16 melodic notes with
+distinct onsets and at least two pitches. Notes starting inside the window
+keep their independent durations, even if they cross its end.
+
+Choose a pitched instrument with `--voice` (a kind or instrument JSON path)
+and a track gain from 0 to 1 with `--gain`. The defaults are `formant` and
+0.68. An early peak hints at the theme at double speed. `--bridge` also
+plays it at half speed during eligible breaks. A later return brings back
+the original rhythm with a single transposition for the entire motif.
+The JSON report records the source, section placements, pitch shifts and
+actual notes. All bar numbers are zero-based. Keep the original for
+comparison and run each variant from it.
 
 ### Trade melodic figures
 

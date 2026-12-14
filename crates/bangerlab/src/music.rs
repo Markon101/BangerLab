@@ -3,6 +3,7 @@ pub mod atlas;
 pub mod dialogue;
 pub mod ensemble;
 pub mod nca;
+pub mod reprise;
 pub mod variation;
 use crate::{
     dsp::{Instrument, Kind},

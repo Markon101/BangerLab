@@ -1338,3 +1338,94 @@ fn dialogue_trades_motifs_without_overwriting_or_crossing_stops() {
     }
     assert_eq!(bytes(&output), bytes(&score));
 }
+
+#[test]
+fn reprise_transfers_intervals_and_keeps_original_performances() {
+    use bangerlab::music::{reprise::compose, SectionKind, BAR};
+    let score: Score = load_json(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../presets/composition/prism-relay.json"),
+    )
+    .unwrap();
+    let piano = Instrument::preset(Kind::ConcertGrand);
+    let run = |s: &Score| compose(s, "ribbon", 0, 2, piano, 0.45, false);
+    let (mut output, memory) = run(&score).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&output).unwrap(),
+        serde_json::to_vec(&run(&score).unwrap().0).unwrap()
+    );
+    let added = output.tracks.pop().unwrap();
+    assert_eq!(
+        serde_json::to_vec(&output).unwrap(),
+        serde_json::to_vec(&score).unwrap()
+    );
+    assert_eq!(added.instrument.kind, Kind::ConcertGrand);
+    assert_eq!(memory.motif.len(), 3);
+    assert_eq!(memory.recalls.len(), 3);
+    assert_eq!(added.notes.len(), 9);
+    assert_eq!(memory.recalls[0].bar, 16);
+    assert!(memory.recalls[0].compressed);
+    assert_eq!(memory.recalls[1].bar, 44);
+    assert!(!memory.recalls[1].compressed);
+    for recall in memory.recalls {
+        let divisor = if recall.compressed { 2 } else { 1 };
+        for (old, new) in memory.motif.iter().zip(&recall.notes) {
+            assert_eq!(new.tick, recall.bar * BAR + old.tick / divisor);
+            assert_eq!(new.duration, old.duration / divisor);
+            assert_eq!(
+                i16::from(new.pitch.midi) - i16::from(old.pitch.midi),
+                recall.transposition
+            );
+        }
+    }
+    for (name, start, bars) in [
+        ("kick", 0, 2),
+        ("ribbon", 0, 0),
+        ("ribbon", 64, 2),
+        ("missing", 0, 2),
+        ("ribbon", 0, u32::MAX),
+    ] {
+        assert!(compose(&score, name, start, bars, piano, 0.4, false).is_err());
+    }
+    assert!(compose(&score, "ribbon", 0, 2, piano, f32::NAN, false).is_err());
+    assert!(compose(
+        &score,
+        "ribbon",
+        0,
+        2,
+        Instrument::preset(Kind::Kick),
+        0.4,
+        false
+    )
+    .is_err());
+    let (_, expanded) = compose(&score, "ribbon", 0, 2, piano, 0.45, true).unwrap();
+    let bridge = expanded
+        .recalls
+        .iter()
+        .find(|r| r.section == SectionKind::Break)
+        .unwrap();
+    for (old, new) in expanded.motif.iter().zip(&bridge.notes) {
+        assert_eq!(new.tick, bridge.bar * BAR + 2 * old.tick);
+        assert_eq!(new.duration, 2 * old.duration);
+    }
+    // One shorter bar before the peak and one longer bar after it
+    // shift the preview but leave the total length and return unchanged.
+    let mut mixed = score.clone();
+    mixed.schema = 2;
+    mixed.timing = [(15, 3), (16, 5), (17, 4)]
+        .into_iter()
+        .map(|(bar, beats)| bangerlab::music::TimingChange {
+            bar,
+            meter: [beats, 4],
+            tempo_us: 500_000,
+        })
+        .collect();
+    let (_, changed) = run(&mixed).unwrap();
+    assert_eq!(changed.recalls[0].notes[0].tick, 16 * BAR - PPQ + 120);
+    assert_eq!(changed.recalls[1].notes[0].tick, 44 * BAR + 240);
+    let mut no_peak = score.clone();
+    for section in &mut no_peak.sections {
+        section.kind = SectionKind::Theme;
+    }
+    assert!(run(&no_peak).is_err());
+}

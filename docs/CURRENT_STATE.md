@@ -1,5 +1,7 @@
 # Current state
 
+Use [reprise](experiments/reprise-01.md) to transfer a remembered motif to a new instrument across peaks, optional breaks and returns. The source tracks stay intact.
+
 Use [dialogue](experiments/dialogue-01.md) to add chord-aware three-note exchanges, pickups and overlapping responses between two pitched tracks. It is independent of the ensemble dynamics pass.
 
 The optional [ensemble](experiments/ensemble-01.md) command edits note velocities on a saved score. It follows a lead and a partner and preserves pitches, gates, tracks and event order.

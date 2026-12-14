@@ -47,6 +47,27 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Recall an earlier motif in another voice at later peaks and returns.
+    Reprise {
+        score: PathBuf,
+        #[arg(long)]
+        source: String,
+        /// First source bar, counting from zero.
+        #[arg(long, default_value_t = 0)]
+        start_bar: u32,
+        #[arg(long, default_value_t = 2)]
+        bars: u32,
+        /// Instrument kind or preset JSON path.
+        #[arg(long, default_value = "formant")]
+        voice: String,
+        /// Also recall the theme at half speed during breaks before the climax.
+        #[arg(long)]
+        bridge: bool,
+        #[arg(long, default_value_t = 0.68)]
+        gain: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Trade three-note motifs and compose pickups between two players.
     Dialogue {
         score: PathBuf,
@@ -858,6 +879,28 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Reprise {
+            score,
+            source,
+            start_bar,
+            bars,
+            voice,
+            bridge,
+            gain,
+            out,
+        } => {
+            let (arranged, report) = music::reprise::compose(
+                &load_json(&score)?,
+                &source,
+                start_bar,
+                bars,
+                instrument(&voice)?,
+                gain,
+                bridge,
+            )?;
+            save_json(&out, &arranged)?;
+            print_json(&report)
+        }
         Command::Dialogue {
             score,
             lead,
