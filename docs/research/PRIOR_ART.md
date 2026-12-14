@@ -1,5 +1,7 @@
 # Prior art
 
+2026-12-14 addendum — [Harmonic tension, recent symbolic generation, synthesis and evaluation](HARMONIC_TENSION.md).
+
 Living source survey, 2026-12-06. Performance, audio quality, and implementation
 descriptions below are source-reported unless a BangerLab experiment is linked.
 Repository licenses cover the identified source trees or components. Datasets,

@@ -1,5 +1,7 @@
 # Current state
 
+The optional [tension pass](experiments/tension-01.md) adds six-note approaches to peaks and returns with adjustable harmonic distance and resolution delay. The [research log](research/HARMONIC_TENSION.md) explains the objective and independent verification.
+
 Use [reprise](experiments/reprise-01.md) to transfer a remembered motif to a new instrument across peaks, optional breaks and returns. The source tracks stay intact.
 
 Use [dialogue](experiments/dialogue-01.md) to add chord-aware three-note exchanges, pickups and overlapping responses between two pitched tracks. It is independent of the ensemble dynamics pass.

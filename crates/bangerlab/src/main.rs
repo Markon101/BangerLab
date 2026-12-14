@@ -47,6 +47,22 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Write an approach and delayed resolution at peaks and returns.
+    Tension {
+        score: PathBuf,
+        /// Target height from 0 (chord tones only) to 1.
+        #[arg(long, default_value_t = 0.75)]
+        amount: f32,
+        /// Resolution delay in ticks after arrival (240..=1440).
+        #[arg(long, default_value_t = 720)]
+        delay: u32,
+        #[arg(long, default_value = "flue_organ")]
+        voice: String,
+        #[arg(long, default_value_t = 0.48)]
+        gain: f32,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Recall an earlier motif in another voice at later peaks and returns.
     Reprise {
         score: PathBuf,
@@ -879,6 +895,24 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Tension {
+            score,
+            amount,
+            delay,
+            voice,
+            gain,
+            out,
+        } => {
+            let (arranged, report) = music::tension::compose(
+                &load_json(&score)?,
+                instrument(&voice)?,
+                gain,
+                amount,
+                delay,
+            )?;
+            save_json(&out, &arranged)?;
+            print_json(&report)
+        }
         Command::Reprise {
             score,
             source,

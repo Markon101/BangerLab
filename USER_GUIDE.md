@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `tension` | Add a controlled approach and delayed resolution over the existing harmony |
 | `reprise` | Bring an earlier motif back in another instrument at later peaks and returns |
 | `dialogue` | Write three-note exchanges between two existing pitched parts |
 | `ensemble` | Shape note velocities around two named players |
@@ -395,6 +396,27 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Build tension before the theme returns
+
+Use a fresh directory. This example works with the checked-in score.
+
+```sh
+d=/sdcard/Download/BangerLab/My-Tension
+mkdir -p "$d"
+bangerlab tension presets/composition/prism-relay.json --amount 0.75 --delay 720 --out "$d/score.json" > "$d/paths.json"
+bangerlab render "$d/score.json" --no-stems --out "$d/mix"
+python scripts/verify-tension.py presets/composition/prism-relay.json "$d/paths.json" 0.75 720
+```
+
+Compare `--amount 0` (chord tones only), 0.75 (default) and 1 (strongest
+target). Keep the original score as the no-layer control. At 0.5 and
+above a non-chord tone lands on the section boundary and resolves by one
+or two semitones. Set `--delay` from 240 to 1440 ticks (960 per quarter).
+The default is 720. The default `--voice flue_organ` and `--gain 0.48`
+can be changed independently. A voice can also be a preset JSON path.
+Use a fresh input for each pass. The printed report records each chosen
+path with six notes, targets, distances and cost. See [TEN-01](docs/experiments/tension-01.md).
 
 ### Bring back a theme in another voice
 

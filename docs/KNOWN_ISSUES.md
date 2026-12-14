@@ -1,5 +1,7 @@
 # Known issues
 
+- Tension needs written harmony, eligible sections, an available track slot and an unused `tension` name. The metric uses chord symbols at onsets and can miss competing voices, pitch bends or chord changes under a held note. The target need not be reached or rise monotonically. The long-delay trials D and F exceeded unity in the raw float mix. Check headroom before integer conversion.
+
 - Reprise requires written harmony, a free track slot and an unused `reprise` name, and enough space at a later Peak or Return. It preserves intervals, so some notes may fall outside a target chord. It scores MIDI pitches at onsets and ignores bends, cents, release tails and competing voices. Check headroom when adding a new part.
 
 - Dialogue needs a harmonic timeline and melodic source notes with distinct onsets. Its interval checks use MIDI targets and written gates of two players. They ignore cents, glides, release tails and other voices. Inserting notes shifts later event indices on those tracks, which can change seeded timbres. The two-quarter section reserve can exclude short sections.

@@ -1429,3 +1429,54 @@ fn reprise_transfers_intervals_and_keeps_original_performances() {
     }
     assert!(run(&no_peak).is_err());
 }
+
+#[test]
+fn tension_preserves_the_control_and_resolves_by_step() {
+    use bangerlab::music::tension::compose;
+    let score: Score = load_json(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../presets/composition/prism-relay.json"),
+    )
+    .unwrap();
+    let organ = Instrument::preset(Kind::FlueOrgan);
+    let run = |amount, delay| compose(&score, organ, 0.48, amount, delay);
+    let (_, plain) = run(0., 720).unwrap();
+    let (mut out, arcs) = run(0.75, 720).unwrap();
+    assert_eq!(arcs.len(), 2);
+    assert_eq!(plain.len(), arcs.len());
+    assert_eq!(
+        serde_json::to_vec(&out).unwrap(),
+        serde_json::to_vec(&run(0.75, 720).unwrap().0).unwrap()
+    );
+    assert_eq!(out.tracks.pop().unwrap().notes.len(), 12);
+    assert_eq!(
+        serde_json::to_vec(&out).unwrap(),
+        serde_json::to_vec(&score).unwrap()
+    );
+    for (a, b) in arcs.iter().zip(plain) {
+        assert!(a.total_cost.is_finite());
+        assert_eq!(b.distance, [0.; 6]);
+        assert_eq!(a.distance[0], 0.);
+        assert!(a.distance[4] > 0.);
+        assert_eq!(a.distance[5], 0.);
+        assert!((1..=2).contains(&a.notes[4].pitch.midi.abs_diff(a.notes[5].pitch.midi)));
+        assert!(a.notes[3].tick + a.notes[3].duration <= a.arrival_tick - 2 * PPQ);
+        assert_eq!(a.notes[5].tick, a.arrival_tick + 720);
+        for (n, m) in a.notes.iter().zip(b.notes) {
+            assert_eq!(
+                (n.tick, n.duration, n.velocity),
+                (m.tick, m.duration, m.velocity)
+            );
+        }
+    }
+    for bad in [f32::NAN, -0.1, 1.1] {
+        assert!(run(bad, 720).is_err());
+    }
+    for bad in [0, 239, 1441, u32::MAX] {
+        assert!(run(0.75, bad).is_err());
+    }
+    for delay in [240, 1440] {
+        assert_eq!(run(1., delay).unwrap().1.len(), 2);
+    }
+    assert!(compose(&score, Instrument::preset(Kind::Kick), 0.5, 0.5, 720).is_err());
+}
