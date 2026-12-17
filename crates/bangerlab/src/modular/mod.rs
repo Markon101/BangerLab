@@ -2,6 +2,7 @@
 
 pub mod adapters;
 pub mod contract;
+pub mod ember;
 pub mod graph;
 pub mod harness;
 pub mod library;

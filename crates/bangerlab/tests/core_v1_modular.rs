@@ -148,7 +148,7 @@ impl Module for NanEmitter {
 fn catalog_exposes_all_registered_introspectable_modules() {
     let reg = default_registry();
     let descs = reg.descriptors();
-    assert_eq!(descs.len(), 67);
+    assert_eq!(descs.len(), 69);
     for d in &descs {
         assert!(!d.kind.is_empty());
         assert!(!d.outputs.is_empty());

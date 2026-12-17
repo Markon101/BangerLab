@@ -317,6 +317,29 @@ enum ModularAction {
         #[command(subcommand)]
         action: WorldAction,
     },
+    /// Project Ember (Phase 2): reservoirs, 64-partial network, tiny JEPA predictor, evolution & 5-condition study.
+    Ember {
+        #[command(subcommand)]
+        action: EmberAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum EmberAction {
+    /// Run the full 5-condition (+ diagnostic 4b & matched-budget random control 5b) Project Ember study.
+    Study {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 16.0)]
+        seconds: f64,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        /// Equal evaluation budget for evolutionary search and random-topology control.
+        #[arg(long, default_value_t = 14)]
+        budget: usize,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1620,6 +1643,34 @@ fn run(cli: Cli) -> Result<()> {
                     WorldAction::Status { dir } => {
                         let world = PersistentWorld::open(&dir)?;
                         print_json(&world.status(&registry)?)
+                    }
+                },
+                ModularAction::Ember { action } => match action {
+                    EmberAction::Study {
+                        out,
+                        rate,
+                        seconds,
+                        seed,
+                        budget,
+                    } => {
+                        let mut evo_cfg = modular::ember::evolution::EvolutionConfig::default();
+                        evo_cfg.candidate_budget = budget;
+                        let report =
+                            modular::ember::study::run_ember_study(&out, rate, seconds, seed, evo_cfg)?;
+                        print_json(&serde_json::json!({
+                            "schema": report.schema,
+                            "out": out.display().to_string(),
+                            "shared_excitation_digest": report.shared_excitation_digest,
+                            "jepa_trainable_params": report.jepa_trainable_params,
+                            "hard_gates": report.hard_gates,
+                            "replay_verification": report.replay_verification,
+                            "memory_reactivation_probe": report.memory_reactivation_probe,
+                            "jepa_collapse_in_dist": report.jepa_collapse_diagnostics_in_dist,
+                            "jepa_collapse_unseen": report.jepa_collapse_diagnostics_unseen_topology,
+                            "evolved_winner_score": report.evolution_comparison.evolved_winner.scalar_score,
+                            "random_winner_score": report.evolution_comparison.random_winner.scalar_score,
+                            "conditions": report.conditions.len(),
+                        }))
                     }
                 },
             }

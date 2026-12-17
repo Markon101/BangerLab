@@ -1838,12 +1838,14 @@ pub fn register_foundational_modules(reg: &mut ModuleRegistry) -> Result<()> {
     Ok(())
 }
 
-/// Build the default registry containing foundational + adapter modules.
+/// Build the default registry containing foundational + adapter + Ember modules.
 pub fn default_registry() -> ModuleRegistry {
     let mut reg = ModuleRegistry::new();
     register_foundational_modules(&mut reg)
         .expect("foundational module registration must succeed");
     crate::modular::adapters::register_adapters(&mut reg)
         .expect("adapter module registration must succeed");
+    crate::modular::ember::register_ember_modules(&mut reg)
+        .expect("ember module registration must succeed");
     reg
 }
