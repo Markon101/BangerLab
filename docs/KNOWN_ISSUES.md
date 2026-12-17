@@ -1,5 +1,7 @@
 # Known issues
 
+- Story is a specific composition based on the bundled Prism Relay. Its seed varies exchanges and seeded timbres within a fixed form. MIDI omits the gain automation that withholds the first drop. Compare WAVs or render the saved scores.
+
 - Orchestration expects the six-note layout from `tension`. Tone has different effects across instruments. Existing lanes are preserved and long gates keep their duration, but automation can color held notes. Added percussion stops two quarters before the entrance. Release tails may continue. The pass can change the mix peak.
 
 - Tension needs written harmony, eligible sections, an available track slot and an unused `tension` name. The metric uses chord symbols at onsets and can miss competing voices, pitch bends or chord changes under a held note. The target need not be reached or rise monotonically. The long-delay trials D and F exceeded unity in the raw float mix. Check headroom before integer conversion.

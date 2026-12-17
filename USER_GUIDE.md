@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `story` | Compose Borrowed Light, a 128-bar development of Prism Relay |
 | `orchestrate` | Shape timbre, gates, stereo motion and rhythmic density around tension arcs |
 | `tension` | Add a controlled approach and delayed resolution over the existing harmony |
 | `reprise` | Bring an earlier motif back in another instrument at later peaks and returns |
@@ -397,6 +398,26 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Listen to a complete story
+
+```sh
+set -e
+d=/sdcard/Download/BangerLab/My-Story
+mkdir "$d"
+bangerlab story --out "$d/score.json" > "$d/chapters.json"
+bangerlab render "$d/score.json" --no-stems --out "$d/mix"
+python scripts/verify-bundle.py "$d/mix"
+```
+
+*Borrowed Light* uses a fixed arrangement of the bundled Prism Relay
+with a new piano and choir waltz. The default seed is 8173. Change
+`--seed` to vary the dialogue and seeded sounds within that form. Use
+`--full-first` on a second run with a fresh output path to hear the band
+enter at the first apparent drop. Use the WAVs to compare the two
+arrangements because the MIDI export omits track gain automation.
+The JSON report includes a chapter index in seconds, exchanged motifs,
+recalls and tension paths. See [STO-01](docs/experiments/story-01.md).
 
 ### Orchestrate the buildup
 

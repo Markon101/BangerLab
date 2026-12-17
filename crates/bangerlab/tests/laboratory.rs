@@ -1575,3 +1575,55 @@ fn orchestration_separates_expression_and_rhythm_and_protects_stops() {
     input.tracks.last_mut().unwrap().notes.pop();
     assert!(apply(&input, 1., 1., false).is_err());
 }
+
+#[test]
+fn borrowed_light_keeps_the_control_local_and_the_waltz_in_time() {
+    use bangerlab::music::{story::compose, BAR};
+    let (story, report) = compose(8173, false).unwrap();
+    let (mut control, baseline) = compose(8173, true).unwrap();
+    let bytes = |s: &Score| serde_json::to_vec(s).unwrap();
+    assert_eq!(story.bars, 128);
+    assert_eq!(story.total_ticks(), 112 * BAR + 16 * 3 * PPQ);
+    assert_eq!(
+        story.frame(48 * BAR - 16 * PPQ, 48000) - story.frame(32 * BAR, 48000),
+        30 * 48000
+    );
+    assert!(report.withheld > 0);
+    assert_eq!(baseline.withheld, 0);
+    assert_eq!(report.arcs.len(), report.gestures.len());
+    assert!(report.exchanges.len() > 1 && report.memory.recalls.len() > 1);
+    let mut count = 0;
+    for track in &mut control.tracks {
+        if matches!(
+            track.name.as_str(),
+            "kick" | "rubber" | "clap" | "foil" | "prism-stabs"
+        ) {
+            let edited = story.tracks.iter().find(|t| t.name == track.name).unwrap();
+            count += track
+                .notes
+                .iter()
+                .filter(|n| (16 * BAR..24 * BAR).contains(&n.tick))
+                .count();
+            let gain = |t: &bangerlab::music::Track| {
+                t.automation
+                    .iter()
+                    .filter(|p| {
+                        p.target == bangerlab::music::ControlTarget::Gain && p.tick == 16 * BAR
+                    })
+                    .map(|p| p.value)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(gain(edited), vec![0.]);
+            assert!(!gain(track).contains(&0.));
+            track.automation = edited.automation.clone();
+        }
+    }
+    assert_eq!(count, report.withheld);
+    assert_eq!(bytes(&control), bytes(&story));
+    assert_eq!(bytes(&story), bytes(&compose(8173, false).unwrap().0));
+    let (other, _) = compose(23, false).unwrap();
+    assert_ne!(
+        serde_json::to_vec(&story.tracks).unwrap(),
+        serde_json::to_vec(&other.tracks).unwrap()
+    );
+}

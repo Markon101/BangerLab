@@ -29,6 +29,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Compose Borrowed Light, a 128-bar narrative variation on Prism Relay.
+    Story {
+        #[arg(long, default_value_t = 8173)]
+        seed: u64,
+        /// Restore the rhythm section at the first apparent climax.
+        #[arg(long)]
+        full_first: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Compose, render, and export a new score bundle.
     Generate {
         #[command(flatten)]
@@ -896,6 +906,15 @@ fn collect_candidates(pool: &Path) -> Result<Vec<CandidateItem>> {
 
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Story {
+            seed,
+            full_first,
+            out,
+        } => {
+            let (score, report) = music::story::compose(seed, full_first)?;
+            save_json(&out, &score)?;
+            print_json(&report)
+        }
         Command::Generate {
             compose,
             render,

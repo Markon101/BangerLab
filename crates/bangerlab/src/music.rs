@@ -5,6 +5,7 @@ pub mod ensemble;
 pub mod nca;
 pub mod orchestration;
 pub mod reprise;
+pub mod story;
 pub mod tension;
 pub mod variation;
 use crate::{

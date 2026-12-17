@@ -1,5 +1,7 @@
 # Current state
 
+[Borrowed Light](experiments/story-01.md) combines dynamics, dialogue, reprise, tension and orchestration in one 128-bar score with a matched first-drop control. Use `story` to write it before rendering.
+
 [Orchestration](experiments/orchestration-01.md) is an optional follow-up to tension. The ensemble shapes the buildup together and releases its automation at the written resolution.
 
 The optional [tension pass](experiments/tension-01.md) adds six-note approaches to peaks and returns with adjustable harmonic distance and resolution delay. The [research log](research/HARMONIC_TENSION.md) explains the objective and independent verification.
