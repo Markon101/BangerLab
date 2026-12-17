@@ -258,6 +258,40 @@ impl Program {
         }
         Ok(())
     }
+
+    pub(crate) fn set_root(&mut self, root_hz: f64) -> Result<()> {
+        require(
+            (8.0..self.rate * 0.44).contains(&root_hz),
+            "equation root out of guard band",
+        )?;
+        self.root = root_hz;
+        Ok(())
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f64_bits, f64_vec_bits};
+        serde_json::json!({
+            "root_bits": f64_bits(self.root),
+            "frame": self.frame,
+            "values_bits": f64_vec_bits(&self.values),
+            "state_bits": f64_vec_bits(&self.state),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f64_from_bits_field, f64_vec_from_bits_field, u64_field};
+        self.root = f64_from_bits_field(v, "root_bits")?;
+        self.frame = u64_field(v, "frame")?;
+        let vals = f64_vec_from_bits_field(v, "values_bits")?;
+        let st = f64_vec_from_bits_field(v, "state_bits")?;
+        require(
+            vals.len() == self.values.len() && st.len() == self.state.len(),
+            "invalid Frontier equation Program snapshot length",
+        )?;
+        self.values = vals;
+        self.state = st;
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

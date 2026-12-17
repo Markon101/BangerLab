@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| ADP-01..05 | [Universal Patch Bay Adapters & Runtime Hardening (`CORE-02`)](adp-01-patch-bay.md) | Hardened modular runtime (`RUNTIME_VERSION = 2`, pure `schedule_event`, canonical `(frame, seq)` journal + `state_digest`, `PortRole`, `ObservationSpec`) and added 44 adapters (31 polyphonic `voice.*`, 4 `frontier.*`, 9 `fx.*`/`stereo.*` → 67 total) with bit-identical mid-polyphony pause/resume and 4-condition *Sympathetic Orbit* audition study. |
 | CORE-01 | [BangerLab Core v1: Modular Runtime & Persistent Harness](core-v1-modular.md) | Extensible `Module` trait + 23 introspectable modules, JSON graphs, `auto-wire`, causal feedback delays, atomic pause/resume checkpoints + live `world control` journaling (bit-identical across 28,000 non-block-aligned frames), and Self-Regulating Evolving Synthesizer + `ember-pulse` audition study. |
 | REF-01 | [Singularity Moment (Udio reference)](reference-01.md) | Read-only 4:21 listening map, recurrence/stereo/tempo/loop-drift measurements, and STO-01 control. Identifies six FERAL-free procedural paths (tail chopping, controlled loop drift, motif role reassignment, telescoped recalls, formant/noise bridging, micro-tempo breathing). |
 | STO-01 | [Borrowed Light](story-01.md) | 128 bars, a 30-second piano waltz and a matched first-drop comparison. The two masters differ only in seconds 25–38. |

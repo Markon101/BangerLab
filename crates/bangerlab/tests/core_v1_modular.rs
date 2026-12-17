@@ -145,10 +145,10 @@ impl Module for NanEmitter {
 }
 
 #[test]
-fn catalog_exposes_all_23_introspectable_modules() {
+fn catalog_exposes_all_registered_introspectable_modules() {
     let reg = default_registry();
     let descs = reg.descriptors();
-    assert_eq!(descs.len(), 23);
+    assert_eq!(descs.len(), 67);
     for d in &descs {
         assert!(!d.kind.is_empty());
         assert!(!d.outputs.is_empty());
@@ -183,11 +183,13 @@ fn custom_module_works_without_modifying_scheduler() {
                 id: "osc".into(),
                 kind: "oscillator".into(),
                 params: BTreeMap::from([("hz".into(), 220.0), ("waveform".into(), 0.0)]),
+                config: Value::Null,
             },
             ModuleNode {
                 id: "inv".into(),
                 kind: "custom_inverter".into(),
                 params: BTreeMap::from([("gain".into(), 0.5)]),
+                config: Value::Null,
             },
         ],
         connections: vec![Connection {
@@ -228,21 +230,25 @@ fn auto_wire_connects_compatible_typed_modules_cleanly() {
                 id: "lfo".into(),
                 kind: "lfo".into(),
                 params: BTreeMap::new(),
+                config: Value::Null,
             },
             ModuleNode {
                 id: "osc".into(),
                 kind: "oscillator".into(),
                 params: BTreeMap::new(),
+                config: Value::Null,
             },
             ModuleNode {
                 id: "flt".into(),
                 kind: "filter".into(),
                 params: BTreeMap::new(),
+                config: Value::Null,
             },
             ModuleNode {
                 id: "sat".into(),
                 kind: "saturation".into(),
                 params: BTreeMap::new(),
+                config: Value::Null,
             },
         ],
         connections: vec![],
@@ -275,8 +281,8 @@ fn rejects_instantaneous_cycles_domain_mismatches_budget_overflow_and_nans() {
         schema: SCHEMA,
         name: "bad-cycle".into(),
         nodes: vec![
-            ModuleNode { id: "a".into(), kind: "add".into(), params: BTreeMap::new() },
-            ModuleNode { id: "f".into(), kind: "filter".into(), params: BTreeMap::new() },
+            ModuleNode { id: "a".into(), kind: "add".into(), params: BTreeMap::new(), config: Value::Null },
+            ModuleNode { id: "f".into(), kind: "filter".into(), params: BTreeMap::new(), config: Value::Null },
         ],
         connections: vec![
             Connection { from_node: "a".into(), from_port: "out".into(), to_node: "f".into(), to_port: "in".into(), gain: 1.0, offset: 0.0 },
@@ -294,8 +300,8 @@ fn rejects_instantaneous_cycles_domain_mismatches_budget_overflow_and_nans() {
         schema: SCHEMA,
         name: "bad-domain".into(),
         nodes: vec![
-            ModuleNode { id: "osc".into(), kind: "oscillator".into(), params: BTreeMap::new() },
-            ModuleNode { id: "flt".into(), kind: "filter".into(), params: BTreeMap::new() },
+            ModuleNode { id: "osc".into(), kind: "oscillator".into(), params: BTreeMap::new(), config: Value::Null },
+            ModuleNode { id: "flt".into(), kind: "filter".into(), params: BTreeMap::new(), config: Value::Null },
         ],
         connections: vec![
             Connection { from_node: "osc".into(), from_port: "out".into(), to_node: "flt".into(), to_port: "in".into(), gain: 1.0, offset: 0.0 },
@@ -316,7 +322,7 @@ fn rejects_instantaneous_cycles_domain_mismatches_budget_overflow_and_nans() {
     let nan_graph = ModularGraph {
         schema: SCHEMA,
         name: "nan-check".into(),
-        nodes: vec![ModuleNode { id: "bad".into(), kind: "nan_emitter".into(), params: BTreeMap::new() }],
+        nodes: vec![ModuleNode { id: "bad".into(), kind: "nan_emitter".into(), params: BTreeMap::new(), config: Value::Null }],
         connections: vec![],
         output: OutputBinding { node: "bad".into(), port: "out".into() },
         right_output: None,

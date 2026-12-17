@@ -54,6 +54,27 @@ impl Hopf {
         let (sin, cos) = phase.sin_cos();
         [radius * cos, radius * sin]
     }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::f64_bits;
+        serde_json::json!({
+            "q_bits": f64_bits(self.q),
+            "phase_bits": f64_bits(self.phase),
+            "growth_bits": f64_bits(self.growth),
+            "increment_bits": f64_bits(self.increment),
+            "shear_bits": f64_bits(self.shear),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::f64_from_bits_field;
+        self.q = f64_from_bits_field(v, "q_bits")?;
+        self.phase = f64_from_bits_field(v, "phase_bits")?;
+        self.growth = f64_from_bits_field(v, "growth_bits")?;
+        self.increment = f64_from_bits_field(v, "increment_bits")?;
+        self.shear = f64_from_bits_field(v, "shear_bits")?;
+        Ok(())
+    }
 }
 
 pub const POLYGON: [[f64; 3]; 5] = [
@@ -587,6 +608,39 @@ impl SpectralCascade {
             }
         }
         [mix[0].tanh() as f32, mix[1].tanh() as f32]
+    }
+
+    pub(crate) fn set_coupling(&mut self, coupling: f64) {
+        self.coupling = coupling.clamp(0.0, 80.0);
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f64_bits, f64_vec_bits};
+        let re: Vec<f64> = self.shells.iter().map(|z| z.re).collect();
+        let im: Vec<f64> = self.shells.iter().map(|z| z.im).collect();
+        serde_json::json!({
+            "re_bits": f64_vec_bits(&re),
+            "im_bits": f64_vec_bits(&im),
+            "phase_bits": f64_vec_bits(&self.phases),
+            "coupling_bits": f64_bits(self.coupling),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f64_from_bits_field, f64_vec_from_bits_field};
+        let re = f64_vec_from_bits_field(v, "re_bits")?;
+        let im = f64_vec_from_bits_field(v, "im_bits")?;
+        let ph = f64_vec_from_bits_field(v, "phase_bits")?;
+        require(
+            re.len() == self.shells.len() && im.len() == self.shells.len() && ph.len() == self.phases.len(),
+            "invalid SpectralCascade snapshot length",
+        )?;
+        for i in 0..self.shells.len() {
+            self.shells[i] = Complex64::new(re[i], im[i]);
+            self.phases[i] = ph[i];
+        }
+        self.coupling = f64_from_bits_field(v, "coupling_bits")?;
+        Ok(())
     }
 }
 

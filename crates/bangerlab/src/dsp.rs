@@ -1760,6 +1760,32 @@ impl TrackHpf {
             sample[ch] = hp;
         }
     }
+
+    pub(crate) fn set_hz(&mut self, hz: f32, rate: u32) {
+        let sr = rate as f32;
+        let cut = hz.clamp(20.0, (sr * 0.42).min(2000.0));
+        self.f = (TAU * cut / sr).min(0.85);
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f32_bits, f32_vec_bits};
+        serde_json::json!({
+            "f_bits": f32_bits(self.f),
+            "lp_bits": f32_vec_bits(&self.lp),
+            "bp_bits": f32_vec_bits(&self.bp),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field};
+        self.f = f32_from_bits_field(v, "f_bits")?;
+        let lp = f32_vec_from_bits_field(v, "lp_bits")?;
+        let bp = f32_vec_from_bits_field(v, "bp_bits")?;
+        require(lp.len() == 2 && bp.len() == 2, "invalid TrackHpf state")?;
+        self.lp = [lp[0], lp[1]];
+        self.bp = [bp[0], bp[1]];
+        Ok(())
+    }
 }
 
 /// Analog BBD-style dual-LFO quadrature modulated stereo ensemble chorus.
@@ -1829,6 +1855,38 @@ impl Chorus {
         if self.cursor == len {
             self.cursor = 0;
         }
+    }
+
+    pub(crate) fn set_amount(&mut self, amount: f32) {
+        self.amount = amount.clamp(0.0, 1.0);
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f32_bits, f32_vec_bits};
+        let flat: Vec<f32> = self.buf.iter().flat_map(|s| [s[0], s[1]]).collect();
+        serde_json::json!({
+            "cursor": self.cursor,
+            "amount_bits": f32_bits(self.amount),
+            "phase_bits": f32_vec_bits(&self.phase),
+            "buf_bits": f32_vec_bits(&flat),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field, usize_field};
+        let cursor = usize_field(v, "cursor")?;
+        require(cursor < self.buf.len(), "Chorus cursor out of bounds")?;
+        let amount = f32_from_bits_field(v, "amount_bits")?;
+        let phase = f32_vec_from_bits_field(v, "phase_bits")?;
+        let flat = f32_vec_from_bits_field(v, "buf_bits")?;
+        require(phase.len() == 2 && flat.len() == self.buf.len() * 2, "invalid Chorus state")?;
+        self.cursor = cursor;
+        self.amount = amount;
+        self.phase = [phase[0], phase[1]];
+        for (dst, pair) in self.buf.iter_mut().zip(flat.chunks_exact(2)) {
+            *dst = [pair[0], pair[1]];
+        }
+        Ok(())
     }
 }
 
@@ -1902,6 +1960,47 @@ impl PingPongDelay {
         sample[0] += self.wet * tap_l;
         sample[1] += self.wet * tap_r;
     }
+
+    pub(crate) fn set_amount(&mut self, amount: f32) {
+        let a = amount.clamp(0.0, 1.0);
+        self.feedback = 0.28 + 0.22 * a;
+        self.wet = 0.44 * a;
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f32_bits, f32_vec_bits};
+        serde_json::json!({
+            "cur_l": self.cur_l,
+            "cur_r": self.cur_r,
+            "hpf_bits": f32_vec_bits(&self.hpf_state),
+            "lpf_bits": f32_vec_bits(&self.lpf_state),
+            "feedback_bits": f32_bits(self.feedback),
+            "wet_bits": f32_bits(self.wet),
+            "buf_l_bits": f32_vec_bits(&self.buf_l),
+            "buf_r_bits": f32_vec_bits(&self.buf_r),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field, usize_field};
+        let cur_l = usize_field(v, "cur_l")?;
+        let cur_r = usize_field(v, "cur_r")?;
+        require(cur_l < self.buf_l.len() && cur_r < self.buf_r.len(), "PingPongDelay cursor out of bounds")?;
+        let hpf = f32_vec_from_bits_field(v, "hpf_bits")?;
+        let lpf = f32_vec_from_bits_field(v, "lpf_bits")?;
+        let bl = f32_vec_from_bits_field(v, "buf_l_bits")?;
+        let br = f32_vec_from_bits_field(v, "buf_r_bits")?;
+        require(hpf.len() == 2 && lpf.len() == 2 && bl.len() == self.buf_l.len() && br.len() == self.buf_r.len(), "invalid PingPongDelay state")?;
+        self.cur_l = cur_l;
+        self.cur_r = cur_r;
+        self.hpf_state = [hpf[0], hpf[1]];
+        self.lpf_state = [lpf[0], lpf[1]];
+        self.feedback = f32_from_bits_field(v, "feedback_bits")?;
+        self.wet = f32_from_bits_field(v, "wet_bits")?;
+        self.buf_l = bl;
+        self.buf_r = br;
+        Ok(())
+    }
 }
 
 /// Smooth 6 kHz high-shelf air shimmer extractor with gentle soft saturation.
@@ -1928,6 +2027,27 @@ impl AirShelf {
             let soft = hi / (1.0 + 0.35 * hi.abs());
             sample[ch] += self.amount * 0.42 * soft;
         }
+    }
+
+    pub(crate) fn set_amount(&mut self, amount: f32) {
+        self.amount = amount.clamp(0.0, 1.0);
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f32_bits, f32_vec_bits};
+        serde_json::json!({
+            "lp_bits": f32_vec_bits(&self.lp),
+            "amount_bits": f32_bits(self.amount),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field};
+        let lp = f32_vec_from_bits_field(v, "lp_bits")?;
+        require(lp.len() == 2, "invalid AirShelf state")?;
+        self.lp = [lp[0], lp[1]];
+        self.amount = f32_from_bits_field(v, "amount_bits")?;
+        Ok(())
     }
 }
 
@@ -2077,6 +2197,71 @@ impl HallReverb {
             dst[1] = 0.28 * (y[1] + y[3] + y[5] + y[7]) + 0.11 * (y[2] - y[6]);
         }
     }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::f32_vec_bits;
+        let diff_bufs: Vec<Vec<u64>> = self
+            .diffusers
+            .iter()
+            .flatten()
+            .map(|a| f32_vec_bits(&a.buf))
+            .collect();
+        let diff_cursors: Vec<usize> = self.diffusers.iter().flatten().map(|a| a.cursor).collect();
+        let line_bufs: Vec<Vec<u64>> = self.lines.iter().map(|l| f32_vec_bits(l)).collect();
+        serde_json::json!({
+            "hpf_bits": f32_vec_bits(&self.hpf_state),
+            "diff_bufs": diff_bufs,
+            "diff_cursors": diff_cursors,
+            "lines": line_bufs,
+            "cursors": self.cursors,
+            "damp_bits": f32_vec_bits(&self.damp_state),
+            "lfo_bits": f32_vec_bits(&self.lfo_phase),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::f32_vec_from_bits_field;
+        let hpf = f32_vec_from_bits_field(v, "hpf_bits")?;
+        let damp = f32_vec_from_bits_field(v, "damp_bits")?;
+        let lfo = f32_vec_from_bits_field(v, "lfo_bits")?;
+        let cursors_arr = v.get("cursors").and_then(|x| x.as_array()).ok_or("missing HallReverb cursors")?;
+        let diff_bufs = v.get("diff_bufs").and_then(|x| x.as_array()).ok_or("missing HallReverb diff_bufs")?;
+        let diff_cur = v.get("diff_cursors").and_then(|x| x.as_array()).ok_or("missing HallReverb diff_cursors")?;
+        let lines_arr = v.get("lines").and_then(|x| x.as_array()).ok_or("missing HallReverb lines")?;
+        require(
+            hpf.len() == 2 && damp.len() == 8 && lfo.len() == 8
+                && cursors_arr.len() == 8 && diff_bufs.len() == 4 && diff_cur.len() == 4 && lines_arr.len() == 8,
+            "invalid HallReverb snapshot dimensions",
+        )?;
+        self.hpf_state = [hpf[0], hpf[1]];
+        for i in 0..8 {
+            self.damp_state[i] = damp[i];
+            self.lfo_phase[i] = lfo[i];
+            let cur = cursors_arr[i].as_u64().ok_or("bad cursor")? as usize;
+            let row = lines_arr[i].as_array().ok_or("bad line array")?;
+            require(row.len() == self.lines[i].len() && cur < self.lines[i].len(), "HallReverb line length mismatch")?;
+            for (dst, item) in self.lines[i].iter_mut().zip(row.iter()) {
+                let raw = item.as_u64().ok_or("bad line sample")?;
+                let x = f32::from_bits(u32::try_from(raw).map_err(|_| "bad f32 bits")?);
+                require(x.is_finite(), "non-finite HallReverb line sample")?;
+                *dst = x;
+            }
+            self.cursors[i] = cur;
+        }
+        for (k, ap) in self.diffusers.iter_mut().flatten().enumerate() {
+            let cur = diff_cur[k].as_u64().ok_or("bad diff cursor")? as usize;
+            let row = diff_bufs[k].as_array().ok_or("bad diff buf")?;
+            require(row.len() == ap.buf.len() && cur < ap.buf.len(), "HallReverb diffuser mismatch")?;
+            for (dst, item) in ap.buf.iter_mut().zip(row.iter()) {
+                let raw = item.as_u64().ok_or("bad diff sample")?;
+                let x = f32::from_bits(u32::try_from(raw).map_err(|_| "bad f32 bits")?);
+                require(x.is_finite(), "non-finite HallReverb diffuser sample")?;
+                *dst = x;
+            }
+            ap.cursor = cur;
+        }
+        Ok(())
+    }
 }
 
 /// Opt-in master bus polish: sub-mono alignment (<120 Hz), VCA RMS glue, and subtle 8 kHz air.
@@ -2154,5 +2339,31 @@ impl MasterGlue {
             x[ch] -= self.dc_lp[ch];
         }
         x
+    }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        use crate::modular::contract::{f32_bits, f32_vec_bits};
+        serde_json::json!({
+            "mid_lp_bits": f32_bits(self.mid_lp),
+            "side_lp_bits": f32_bits(self.side_lp),
+            "rms_sq_bits": f32_bits(self.rms_sq),
+            "gain_env_bits": f32_bits(self.gain_env),
+            "air_lp_bits": f32_vec_bits(&self.air_lp),
+            "dc_lp_bits": f32_vec_bits(&self.dc_lp),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field};
+        self.mid_lp = f32_from_bits_field(v, "mid_lp_bits")?;
+        self.side_lp = f32_from_bits_field(v, "side_lp_bits")?;
+        self.rms_sq = f32_from_bits_field(v, "rms_sq_bits")?;
+        self.gain_env = f32_from_bits_field(v, "gain_env_bits")?;
+        let air = f32_vec_from_bits_field(v, "air_lp_bits")?;
+        let dc = f32_vec_from_bits_field(v, "dc_lp_bits")?;
+        require(air.len() == 2 && dc.len() == 2, "invalid MasterGlue state")?;
+        self.air_lp = [air[0], air[1]];
+        self.dc_lp = [dc[0], dc[1]];
+        Ok(())
     }
 }

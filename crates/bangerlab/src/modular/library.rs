@@ -10,9 +10,11 @@
 
 use crate::{
     modular::contract::{
-        param_or_default, u64_field, usize_field, CostEstimate, ModulationRate, Module,
-        ModuleCategory, ModuleDescriptor, ModuleRegistry, ParamScale, ParamSpec, PortSpec,
-        SignalDomain, MODULAR_BLOCK,
+        f32_bits, f32_from_bits_field, f32_vec_bits, f32_vec_from_bits_field, f64_bits,
+        f64_from_bits_field, param_or_default, u64_field, usize_field, CostEstimate,
+        ModulationRate, Module, ModuleBuildContext, ModuleCategory, ModuleDescriptor,
+        ModuleRegistry, ObservationSpec, ParamScale, ParamSpec, PortRole, PortSpec, SignalDomain,
+        MODULAR_BLOCK,
     },
     require,
     rng::Rng,
@@ -22,50 +24,8 @@ use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     f32::consts::{PI, TAU},
+    sync::OnceLock,
 };
-
-fn f32_bits(x: f32) -> u64 {
-    u64::from(x.to_bits())
-}
-
-fn f32_from_bits_field(val: &Value, key: &str) -> Result<f32> {
-    let bits = u64_field(val, key)? as u32;
-    let x = f32::from_bits(bits);
-    require(x.is_finite(), format!("non-finite f32 bits in '{key}'"))?;
-    Ok(x)
-}
-
-fn f64_bits(x: f64) -> u64 {
-    x.to_bits()
-}
-
-fn f64_from_bits_field(val: &Value, key: &str) -> Result<f64> {
-    let bits = u64_field(val, key)?;
-    let x = f64::from_bits(bits);
-    require(x.is_finite(), format!("non-finite f64 bits in '{key}'"))?;
-    Ok(x)
-}
-
-fn f32_vec_bits(v: &[f32]) -> Vec<u64> {
-    v.iter().map(|&x| f32_bits(x)).collect()
-}
-
-fn f32_vec_from_bits_field(val: &Value, key: &str) -> Result<Vec<f32>> {
-    let arr = val
-        .get(key)
-        .and_then(|v| v.as_array())
-        .ok_or_else(|| format!("missing bits array '{key}'"))?;
-    let mut out = Vec::with_capacity(arr.len());
-    for item in arr {
-        let bits = item
-            .as_u64()
-            .ok_or_else(|| format!("invalid bit element in '{key}'"))? as u32;
-        let x = f32::from_bits(bits);
-        require(x.is_finite(), format!("non-finite sample in '{key}'"))?;
-        out.push(x);
-    }
-    Ok(out)
-}
 
 fn build_params_map(specs: &[ParamSpec], vals: &[f32]) -> BTreeMap<String, f32> {
     specs
@@ -916,7 +876,8 @@ impl Module for RandomWalkModule {
 struct SequencerModule {
     desc: ModuleDescriptor,
     rate: u32,
-    p: [f32; 11], // bpm, steps, slew_ms, step_0..step_7 (in semitones / 12 = octaves)
+    p: [f32; 12], // bpm, steps, slew_ms, step_0..step_7, clock_source (0=auto,1=internal,2=external)
+    clock_connected: bool,
     phase: f64,
     step_idx: usize,
     slewed: f32,
@@ -946,13 +907,22 @@ impl SequencerModule {
                 "Step pitch/control value in octaves",
             ));
         }
+        params.push(ParamSpec::discrete(
+            "clock_source",
+            "enum",
+            0,
+            2,
+            0,
+            false,
+            "0=auto_connected, 1=internal, 2=external",
+        ));
         ModuleDescriptor {
             kind: "sequencer".into(),
             category: ModuleCategory::Controller,
-            description: "8-step musical control sequencer with internal clock or external trigger".into(),
+            description: "8-step musical control sequencer with block-invariant internal or external clock".into(),
             inputs: vec![PortSpec::trigger_in("clock", false, "Optional external clock trigger")],
             outputs: vec![
-                PortSpec::out("cv", SignalDomain::Control, "Slewed step control voltage"),
+                PortSpec::out_role("cv", SignalDomain::Control, PortRole::Normalized, None, "Slewed step control voltage"),
                 PortSpec::out("trig", SignalDomain::Trigger, "Step advance trigger"),
             ],
             params,
@@ -960,16 +930,18 @@ impl SequencerModule {
             is_causal_delay: false,
         }
     }
-    fn create(rate: u32, _seed: u64, params: &BTreeMap<String, f32>) -> Result<Box<dyn Module>> {
+    fn create_ctx(ctx: &ModuleBuildContext<'_>) -> Result<Box<dyn Module>> {
         let desc = Self::desc();
-        let mut p = [0.0; 11];
+        let mut p = [0.0; 12];
         for (idx, spec) in desc.params.iter().enumerate() {
-            p[idx] = param_or_default(params, spec)?;
+            p[idx] = param_or_default(ctx.params, spec)?;
         }
+        let clock_connected = ctx.connected_inputs.first().copied().unwrap_or(false);
         Ok(Box::new(Self {
             desc,
-            rate,
+            rate: ctx.rate,
             p,
+            clock_connected,
             phase: 0.0,
             step_idx: 0,
             slewed: p[3],
@@ -995,14 +967,20 @@ impl Module for SequencerModule {
         } else {
             (1.0 / (self.p[2] * 0.001 * self.rate as f32)).clamp(0.0001, 1.0)
         };
-        let has_ext = clk.iter().any(|&x| x > 0.5);
+        let use_ext = match self.p[11].round() as i32 {
+            1 => false,
+            2 => true,
+            _ => self.clock_connected,
+        };
         for i in 0..len {
             let mut fired = false;
-            if has_ext {
-                if clk[i] > 0.5 && self.prev_clk <= 0.5 {
+            let cur_clk = clk[i];
+            let rising = cur_clk > 0.5 && self.prev_clk <= 0.5;
+            self.prev_clk = cur_clk;
+            if use_ext {
+                if rising {
                     fired = true;
                 }
-                self.prev_clk = clk[i];
             } else {
                 self.phase += dt;
                 if self.phase >= 1.0 {
@@ -1185,6 +1163,12 @@ impl Module for DelayModule {
     fn descriptor(&self) -> ModuleDescriptor { self.desc.clone() }
     fn set_param(&mut self, name: &str, value: f32) -> Result<()> { validate_and_set(&self.desc.params, &mut self.p, name, value) }
     fn params(&self) -> BTreeMap<String, f32> { build_params_map(&self.desc.params, &self.p) }
+    fn runtime_cost(&self) -> CostEstimate {
+        CostEstimate {
+            cpu_units: self.desc.cost.cpu_units,
+            memory_bytes: std::mem::size_of::<Self>() + self.ring.len() * std::mem::size_of::<f32>(),
+        }
+    }
     fn process(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], len: usize) -> Result<()> {
         let (inp, mmod) = (inputs[0], inputs[1]);
         let out = &mut outputs[0][..len];
@@ -1325,6 +1309,15 @@ impl Module for RmsModule {
     fn descriptor(&self) -> ModuleDescriptor { self.desc.clone() }
     fn set_param(&mut self, name: &str, value: f32) -> Result<()> { validate_and_set(&self.desc.params, &mut self.p, name, value) }
     fn params(&self) -> BTreeMap<String, f32> { build_params_map(&self.desc.params, &self.p) }
+    fn observation_spec(&self) -> &[ObservationSpec] {
+        static SPEC: OnceLock<Vec<ObservationSpec>> = OnceLock::new();
+        SPEC.get_or_init(|| vec![ObservationSpec { name: "rms".into(), unit: "norm".into(), min: 0.0, max: 4.0 }])
+    }
+    fn observe(&self, destination: &mut [f32]) {
+        if let Some(slot) = destination.first_mut() {
+            *slot = (self.mean_sq.max(0.0).sqrt() * self.p[1]).clamp(0.0, 4.0);
+        }
+    }
     fn process(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], len: usize) -> Result<()> {
         let inp = inputs[0];
         let out = &mut outputs[0][..len];
@@ -1440,6 +1433,16 @@ impl Module for SpectralEnergyModule {
     fn descriptor(&self) -> ModuleDescriptor { self.desc.clone() }
     fn set_param(&mut self, name: &str, value: f32) -> Result<()> { validate_and_set(&self.desc.params, &mut self.p, name, value) }
     fn params(&self) -> BTreeMap<String, f32> { build_params_map(&self.desc.params, &self.p) }
+    fn observation_spec(&self) -> &[ObservationSpec] {
+        static SPEC: OnceLock<Vec<ObservationSpec>> = OnceLock::new();
+        SPEC.get_or_init(|| vec![ObservationSpec { name: "spectral_brightness".into(), unit: "ratio".into(), min: 0.0, max: 1.0 }])
+    }
+    fn observe(&self, destination: &mut [f32]) {
+        if let Some(slot) = destination.first_mut() {
+            let total = self.low_e + self.high_e + 1e-9;
+            *slot = (self.high_e / total).clamp(0.0, 1.0);
+        }
+    }
     fn process(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], len: usize) -> Result<()> {
         let inp = inputs[0];
         let out = &mut outputs[0][..len];
@@ -1626,6 +1629,12 @@ impl Module for CausalDelayModule {
         Ok(())
     }
     fn params(&self) -> BTreeMap<String, f32> { build_params_map(&self.desc.params, &self.p) }
+    fn runtime_cost(&self) -> CostEstimate {
+        CostEstimate {
+            cpu_units: self.desc.cost.cpu_units,
+            memory_bytes: std::mem::size_of::<Self>() + self.ring.len() * std::mem::size_of::<f32>(),
+        }
+    }
     fn process(&mut self, _inputs: &[&[f32]], outputs: &mut [&mut [f32]], len: usize) -> Result<()> {
         let out = &mut outputs[0][..len];
         let rlen = self.ring.len();
@@ -1650,10 +1659,19 @@ impl Module for CausalDelayModule {
         })
     }
     fn restore_state(&mut self, state: &Value) -> Result<()> {
+        let expected = (self.p[0].round() as usize).clamp(1, 64) * MODULAR_BLOCK;
         let r = f32_vec_from_bits_field(state, "ring_bits")?;
-        require(!r.is_empty(), "empty causal delay ring")?;
+        require(
+            r.len() == expected,
+            format!("causal delay ring size mismatch: expected {expected}, got {}", r.len()),
+        )?;
+        let cursor = usize_field(state, "cursor")?;
+        require(
+            cursor < expected,
+            format!("causal delay cursor {cursor} out of bounds for ring {expected}"),
+        )?;
         self.ring = r;
-        self.cursor = usize_field(state, "cursor")? % self.ring.len();
+        self.cursor = cursor;
         Ok(())
     }
 }
@@ -1706,6 +1724,15 @@ impl Module for RegulatorModule {
     fn descriptor(&self) -> ModuleDescriptor { self.desc.clone() }
     fn set_param(&mut self, name: &str, value: f32) -> Result<()> { validate_and_set(&self.desc.params, &mut self.p, name, value) }
     fn params(&self) -> BTreeMap<String, f32> { build_params_map(&self.desc.params, &self.p) }
+    fn observation_spec(&self) -> &[ObservationSpec] {
+        static SPEC: OnceLock<Vec<ObservationSpec>> = OnceLock::new();
+        SPEC.get_or_init(|| vec![ObservationSpec { name: "regulator_integrator".into(), unit: "norm".into(), min: -4.0, max: 4.0 }])
+    }
+    fn observe(&self, destination: &mut [f32]) {
+        if let Some(slot) = destination.first_mut() {
+            *slot = self.integrator;
+        }
+    }
     fn process(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]], len: usize) -> Result<()> {
         let (measure, explore) = (inputs[0], inputs[1]);
         let (first, rest) = outputs.split_at_mut(1);
@@ -1778,9 +1805,8 @@ impl Module for ControlToAudioModule {
     fn restore_state(&mut self, _state: &Value) -> Result<()> { Ok(()) }
 }
 
-/// Build the default BangerLab Core v1 registry containing all 23 foundational modules.
-pub fn default_registry() -> ModuleRegistry {
-    let mut reg = ModuleRegistry::new();
+/// Register the 23 foundational modules into a `ModuleRegistry`.
+pub fn register_foundational_modules(reg: &mut ModuleRegistry) -> Result<()> {
     let specs: Vec<(ModuleDescriptor, crate::modular::contract::ModuleFactory)> = vec![
         (AddModule::desc(), AddModule::create),
         (MultiplyModule::desc(), MultiplyModule::create),
@@ -1793,7 +1819,6 @@ pub fn default_registry() -> ModuleRegistry {
         (LfoModule::desc(), LfoModule::create),
         (EnvelopeModule::desc(), EnvelopeModule::create),
         (RandomWalkModule::desc(), RandomWalkModule::create),
-        (SequencerModule::desc(), SequencerModule::create),
         (FilterModule::desc(), FilterModule::create),
         (DelayModule::desc(), DelayModule::create),
         (SaturationModule::desc(), SaturationModule::create),
@@ -1807,8 +1832,18 @@ pub fn default_registry() -> ModuleRegistry {
         (ControlToAudioModule::desc(), ControlToAudioModule::create),
     ];
     for (d, f) in specs {
-        reg.register(d, f)
-            .expect("built-in module registration must succeed");
+        reg.register(d, f)?;
     }
+    reg.register_with_context(SequencerModule::desc(), SequencerModule::create_ctx)?;
+    Ok(())
+}
+
+/// Build the default registry containing foundational + adapter modules.
+pub fn default_registry() -> ModuleRegistry {
+    let mut reg = ModuleRegistry::new();
+    register_foundational_modules(&mut reg)
+        .expect("foundational module registration must succeed");
+    crate::modular::adapters::register_adapters(&mut reg)
+        .expect("adapter module registration must succeed");
     reg
 }

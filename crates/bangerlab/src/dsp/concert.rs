@@ -208,4 +208,27 @@ impl PianoBoard {
             sample[ch] = sample[ch] * (1.0 - 0.25 * self.amount) + 0.72 * self.amount * board[ch];
         }
     }
+
+    pub(crate) fn snapshot_json(&self) -> serde_json::Value {
+        let sin_bits: Vec<u64> = self.modes.iter().map(|m| u64::from(m.sin.to_bits())).collect();
+        let cos_bits: Vec<u64> = self.modes.iter().map(|m| u64::from(m.cos.to_bits())).collect();
+        serde_json::json!({
+            "sin_bits": sin_bits,
+            "cos_bits": cos_bits,
+            "amount_bits": u64::from(self.amount.to_bits()),
+        })
+    }
+
+    pub(crate) fn restore_json(&mut self, v: &serde_json::Value) -> crate::Result<()> {
+        use crate::modular::contract::{f32_from_bits_field, f32_vec_from_bits_field};
+        let sins = f32_vec_from_bits_field(v, "sin_bits")?;
+        let coss = f32_vec_from_bits_field(v, "cos_bits")?;
+        crate::require(sins.len() == 9 && coss.len() == 9, "invalid PianoBoard state")?;
+        for i in 0..9 {
+            self.modes[i].sin = sins[i];
+            self.modes[i].cos = coss[i];
+        }
+        self.amount = f32_from_bits_field(v, "amount_bits")?;
+        Ok(())
+    }
 }
