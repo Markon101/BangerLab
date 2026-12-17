@@ -1,5 +1,7 @@
 # Current state
 
+[CORE-01](experiments/core-v1-modular.md) implements **BangerLab Core v1** (`modular/` + `bangerlab modular`), adding a universal `Module` trait and introspectable 23-module library across mathematics, generators, controllers, processing, analysis, and causal routing/regulation, JSON graph validation and `auto-wire`, and a durable persistent controller harness (`world create|run|control|status`) with atomic checkpoints, append-only `events.jsonl` live control journaling, and bit-identical pause/resume. Demonstrated with the Self-Regulating Evolving Synthesizer, matched open-loop control, and dual-regulator `ember-pulse` preset.
+
 [REF-01](experiments/reference-01.md) is a read-only listening and recurrence study of the local Udio reference *Singularity Moment* against [Borrowed Light](experiments/story-01.md) (`STO-01 D`), identifying six FERAL-free procedural paths (tail-to-percussion/counterpoint delay chopping, controlled local loop drift under crisp distant anchors, motif role reassignment, telescoped recalls, formant/noise boundary morphing, and micro-tempo breathing).
 
 [Borrowed Light](experiments/story-01.md) combines dynamics, dialogue, reprise, tension and orchestration in one 128-bar score with a matched first-drop control. Use `story` to write it before rendering.

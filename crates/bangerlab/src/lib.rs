@@ -7,6 +7,7 @@ pub mod export;
 pub mod foundry;
 pub mod frontier;
 pub mod graph;
+pub mod modular;
 pub mod music;
 pub mod neural;
 pub mod oracle;

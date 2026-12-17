@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| CORE-01 | [BangerLab Core v1: Modular Runtime & Persistent Harness](core-v1-modular.md) | Extensible `Module` trait + 23 introspectable modules, JSON graphs, `auto-wire`, causal feedback delays, atomic pause/resume checkpoints + live `world control` journaling (bit-identical across 28,000 non-block-aligned frames), and Self-Regulating Evolving Synthesizer + `ember-pulse` audition study. |
 | REF-01 | [Singularity Moment (Udio reference)](reference-01.md) | Read-only 4:21 listening map, recurrence/stereo/tempo/loop-drift measurements, and STO-01 control. Identifies six FERAL-free procedural paths (tail chopping, controlled loop drift, motif role reassignment, telescoped recalls, formant/noise bridging, micro-tempo breathing). |
 | STO-01 | [Borrowed Light](story-01.md) | 128 bars, a 30-second piano waltz and a matched first-drop comparison. The two masters differ only in seconds 25–38. |
 | ORC-01 | [Orchestrating a delayed resolution](orchestration-01.md) | Ten takes with separate expression and rhythm controls. Machine listening favored the rising bells at 0.75. |

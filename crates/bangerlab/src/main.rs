@@ -7,6 +7,7 @@ use bangerlab::{
     frontier,
     graph::Patch,
     load_json,
+    modular::{self, ModularGraph, PersistentWorld},
     music::{self, nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
@@ -260,6 +261,11 @@ enum Command {
         #[command(subcommand)]
         action: GenomeAction,
     },
+    /// Universal modular runtime, self-describing catalog, and persistent controller worlds (Core v1).
+    Modular {
+        #[command(subcommand)]
+        action: ModularAction,
+    },
     /// List bundled genre IDs.
     Genres,
     /// Print versioned instrument presets.
@@ -278,6 +284,83 @@ enum PatchAction {
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
+}
+
+#[derive(Subcommand)]
+enum ModularAction {
+    /// Print the machine-readable catalog of all registered modules, ports, and parameters.
+    Catalog,
+    /// Export a built-in modular JSON graph preset (`self-reg-synth`, `self-reg-open`, `ember-pulse`).
+    Preset {
+        name: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Validate a modular JSON graph and report execution order, causal delays, and costs.
+    Validate {
+        path: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+    },
+    /// Automatically connect compatible typed module ports and write the wired JSON graph.
+    AutoWire {
+        path: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Create, run, resume, control, and inspect a persistent modular world.
+    World {
+        #[command(subcommand)]
+        action: WorldAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum WorldAction {
+    /// Initialize a persistent modular world from a JSON graph.
+    Create {
+        dir: PathBuf,
+        #[arg(long)]
+        graph: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+    /// Run or resume a persistent modular world deterministically and save an atomic checkpoint.
+    Run {
+        dir: PathBuf,
+        #[arg(long, default_value_t = 6.0)]
+        seconds: f64,
+        /// Exact frame count (overrides --seconds when specified).
+        #[arg(long)]
+        frames: Option<u64>,
+        #[arg(long)]
+        out_wav: Option<PathBuf>,
+    },
+    /// Queue a validated live parameter adjustment into the world's durable event journal.
+    Control {
+        dir: PathBuf,
+        #[arg(long)]
+        node: String,
+        #[arg(long)]
+        param: String,
+        #[arg(long)]
+        value: f32,
+        /// Optional exact frame boundary (>= current world frame; defaults to immediate next block).
+        #[arg(long)]
+        at_frame: Option<u64>,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Inspect persistent world state, frame counter, queued events, and last telemetry.
+    Status { dir: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -1453,6 +1536,94 @@ fn run(cli: Cli) -> Result<()> {
                 seed,
             )?),
         },
+        Command::Modular { action } => {
+            let registry = modular::default_registry();
+            match action {
+                ModularAction::Catalog => print_json(&serde_json::json!({
+                    "schema": SCHEMA,
+                    "count": registry.descriptors().len(),
+                    "modules": registry.descriptors(),
+                })),
+                ModularAction::Preset { name, out } => {
+                    let g = modular::preset_by_name(&name)?;
+                    let compiled = g.compile(&registry, 48_000, 1729)?;
+                    save_json(&out, &g)?;
+                    print_json(compiled.report())
+                }
+                ModularAction::Validate { path, rate, seed } => {
+                    let g: ModularGraph = load_json(&path)?;
+                    let compiled = g.compile(&registry, rate, seed)?;
+                    print_json(compiled.report())
+                }
+                ModularAction::AutoWire { path, rate, out } => {
+                    let g: ModularGraph = load_json(&path)?;
+                    let wired = g.auto_wire(&registry)?;
+                    let compiled = wired.compile(&registry, rate, 1729)?;
+                    save_json(&out, &wired)?;
+                    print_json(compiled.report())
+                }
+                ModularAction::World { action } => match action {
+                    WorldAction::Create {
+                        dir,
+                        graph,
+                        name,
+                        seed,
+                        rate,
+                    } => {
+                        let g: ModularGraph = load_json(&graph)?;
+                        let world_name = name.unwrap_or_else(|| g.name.clone());
+                        let world =
+                            PersistentWorld::create(&dir, world_name, g, &registry, rate, seed)?;
+                        print_json(&world.status(&registry)?)
+                    }
+                    WorldAction::Run {
+                        dir,
+                        seconds,
+                        frames,
+                        out_wav,
+                    } => {
+                        let world = PersistentWorld::open(&dir)?;
+                        let n_frames = match frames {
+                            Some(f) => f,
+                            None => {
+                                require(
+                                    seconds.is_finite() && seconds > 0.0,
+                                    "seconds must be finite and > 0",
+                                )?;
+                                (seconds * f64::from(world.meta.rate)).round() as u64
+                            }
+                        };
+                        let (telemetry, ckpt) =
+                            world.run(&registry, n_frames, out_wav.as_deref())?;
+                        print_json(&serde_json::json!({
+                            "world": world.meta.name,
+                            "frame": ckpt.frame,
+                            "seconds": ckpt.frame as f64 / f64::from(world.meta.rate),
+                            "applied_events": ckpt.applied_events,
+                            "state_digest": ckpt.state_digest,
+                            "out_wav": out_wav.map(|p| p.display().to_string()),
+                            "telemetry": telemetry,
+                        }))
+                    }
+                    WorldAction::Control {
+                        dir,
+                        node,
+                        param,
+                        value,
+                        at_frame,
+                        note,
+                    } => {
+                        let world = PersistentWorld::open(&dir)?;
+                        let ev = world.queue_control(&registry, node, param, value, at_frame, note)?;
+                        print_json(&ev)
+                    }
+                    WorldAction::Status { dir } => {
+                        let world = PersistentWorld::open(&dir)?;
+                        print_json(&world.status(&registry)?)
+                    }
+                },
+            }
+        }
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
         Command::Instruments => print_json(&KINDS.map(Instrument::preset)),
     }
