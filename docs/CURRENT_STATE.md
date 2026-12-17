@@ -1,5 +1,7 @@
 # Current state
 
+[REF-01](experiments/reference-01.md) is a read-only listening and recurrence study of the local Udio reference *Singularity Moment* against [Borrowed Light](experiments/story-01.md) (`STO-01 D`), identifying six FERAL-free procedural paths (tail-to-percussion/counterpoint delay chopping, controlled local loop drift under crisp distant anchors, motif role reassignment, telescoped recalls, formant/noise boundary morphing, and micro-tempo breathing).
+
 [Borrowed Light](experiments/story-01.md) combines dynamics, dialogue, reprise, tension and orchestration in one 128-bar score with a matched first-drop control. Use `story` to write it before rendering.
 
 [Orchestration](experiments/orchestration-01.md) is an optional follow-up to tension. The ensemble shapes the buildup together and releases its automation at the written resolution.

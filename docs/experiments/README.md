@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| REF-01 | [Singularity Moment (Udio reference)](reference-01.md) | Read-only 4:21 listening map, recurrence/stereo/tempo/loop-drift measurements, and STO-01 control. Identifies six FERAL-free procedural paths (tail chopping, controlled loop drift, motif role reassignment, telescoped recalls, formant/noise bridging, micro-tempo breathing). |
 | STO-01 | [Borrowed Light](story-01.md) | 128 bars, a 30-second piano waltz and a matched first-drop comparison. The two masters differ only in seconds 25–38. |
 | ORC-01 | [Orchestrating a delayed resolution](orchestration-01.md) | Ten takes with separate expression and rhythm controls. Machine listening favored the rising bells at 0.75. |
 | TEN-01 | [Harmonic tension](tension-01.md) | Two arrivals, six matched layers plus the original. Exhaustive checks of the selected paths. Rootless upper voicings prompted a scoring correction. |
