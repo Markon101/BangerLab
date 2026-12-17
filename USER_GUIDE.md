@@ -68,6 +68,7 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `foundry` | Generate and replay provenance-tracked synthetic/counterfactual datasets |
 | `atlas` | Inverse `SpectralCurve` fitting (`invert-spectrum`) and score Laplacian `topology` |
 | `genres` | Print bundled genre IDs |
+| `orchestrate` | Shape timbre, gates, stereo motion and rhythmic density around tension arcs |
 | `tension` | Add a controlled approach and delayed resolution over the existing harmony |
 | `reprise` | Bring an earlier motif back in another instrument at later peaks and returns |
 | `dialogue` | Write three-note exchanges between two existing pitched parts |
@@ -396,6 +397,38 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 ---
 
 ## 10. Practical Recipes
+
+### Orchestrate the buildup
+
+Use a fresh directory and a saved score with written harmony, a peak
+or return and enough space for the tension pass.
+
+```sh
+set -e
+d=/sdcard/Download/BangerLab/My-Orchestration
+mkdir "$d"
+bangerlab tension presets/composition/prism-relay.json --out "$d/input.json" > "$d/paths.json"
+bangerlab orchestrate "$d/input.json" --bells --out "$d/score.json" > "$d/gestures.json"
+bangerlab render "$d/score.json" --out "$d/mix" --no-stems
+python scripts/verify-bundle.py "$d/mix"
+```
+
+Use the same tension input for each take. Both controls range from 0 to 1
+and default to 0.75. Set both to zero for a direct control. The optional
+`--bells` switch replaces alternating hats with pitched modal strikes.
+
+- `--expression` shortens eligible gates of at most one quarter note and
+  adjusts gain and tone. Orbit's motion control narrows its stereo component
+  before the entrance and opens it at the arrival. Existing automation
+  lanes take precedence. A score using schema 1 moves to schema 2 when
+  this pass writes automation.
+- `--rhythm` controls the velocity of accelerating left and right hits.
+  Set it to zero to omit both added tracks. Leave two free track slots
+  and the names `rush-left` and `rush-right` available when using percussion.
+
+The JSON report uses ticks for arrival and resolution. The five pressure
+values are harmonic distances for the four approach notes and the arrival.
+The final note sets the reset time. See [ORC-01](docs/experiments/orchestration-01.md).
 
 ### Build tension before the theme returns
 

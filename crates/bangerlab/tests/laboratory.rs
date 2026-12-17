@@ -1480,3 +1480,98 @@ fn tension_preserves_the_control_and_resolves_by_step() {
     }
     assert!(compose(&score, Instrument::preset(Kind::Kick), 0.5, 0.5, 720).is_err());
 }
+
+#[test]
+fn orchestration_separates_expression_and_rhythm_and_protects_stops() {
+    use bangerlab::music::{orchestration::apply, tension, ControlPoint, ControlTarget};
+    let base: Score = load_json(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../presets/composition/prism-relay.json"),
+    )
+    .unwrap();
+    let build = |amount| {
+        tension::compose(
+            &base,
+            Instrument::preset(Kind::FlueOrgan),
+            0.48,
+            amount,
+            720,
+        )
+        .unwrap()
+        .0
+    };
+    let bytes = |s: &Score| serde_json::to_vec(s).unwrap();
+    let flat = build(0.);
+    assert_eq!(bytes(&flat), bytes(&apply(&flat, 1., 1., false).unwrap().0));
+    let mut input = build(0.75);
+    assert!(apply(&base, 1., 1., false).is_err());
+    assert!(apply(&input, f32::NAN, 1., false).is_err());
+    assert!(apply(&input, 1., 1.1, false).is_err());
+    assert_eq!(
+        bytes(&input),
+        bytes(&apply(&input, 0., 0., false).unwrap().0)
+    );
+    let (expressive, _) = apply(&input, 1., 0., false).unwrap();
+    assert_eq!(expressive.schema, 2);
+    assert_eq!(expressive.tracks.len(), input.tracks.len());
+    let (mut rhythm, events) = apply(&input, 0., 1., false).unwrap();
+    let hats = rhythm.tracks.split_off(input.tracks.len());
+    assert_eq!(bytes(&rhythm), bytes(&input));
+    assert_eq!(hats.len(), 2);
+    assert_eq!(events.len(), 2);
+    for n in hats.iter().flat_map(|t| &t.notes) {
+        assert!(events
+            .iter()
+            .any(|a| n.tick >= a.arrival - 8 * PPQ && n.tick + n.duration <= a.arrival - 2 * PPQ));
+    }
+    input.schema = 2;
+    input.tracks[0].automation.push(ControlPoint {
+        tick: 0,
+        target: ControlTarget::Tone,
+        value: 0.2,
+    });
+    let (both, report) = apply(&input, 0.75, 0.75, false).unwrap();
+    assert_eq!(
+        bytes(&both),
+        bytes(&apply(&input, 0.75, 0.75, false).unwrap().0)
+    );
+    assert!(report
+        .iter()
+        .all(|a| a.shortened > 0 && a.pulses > 0 && a.resolution == a.arrival + 720));
+    assert_eq!(
+        both.tracks[0]
+            .automation
+            .iter()
+            .filter(|p| p.target == ControlTarget::Tone)
+            .map(|p| p.value)
+            .collect::<Vec<_>>(),
+        vec![0.2]
+    );
+    for (a, b) in input.tracks.iter().zip(&both.tracks) {
+        assert_eq!(a.notes.len(), b.notes.len());
+        for (n, m) in a.notes.iter().zip(&b.notes) {
+            assert_eq!(
+                (n.tick, n.pitch.midi, n.velocity),
+                (m.tick, m.pitch.midi, m.velocity)
+            );
+            if n.duration > PPQ || a.name == "tension" {
+                assert_eq!(n.duration, m.duration);
+            }
+        }
+    }
+    let (bells, _) = apply(&input, 0., 1., true).unwrap();
+    for part in &bells.tracks[input.tracks.len()..] {
+        assert_eq!(part.instrument.kind, Kind::Modal);
+        for n in &part.notes {
+            let c = input
+                .harmony
+                .iter()
+                .rev()
+                .find(|c| c.tick <= n.tick)
+                .unwrap();
+            assert!(c.voicing.iter().any(|p| p % 12 == n.pitch.midi % 12));
+        }
+    }
+    input.tracks.last_mut().unwrap().notes.pop();
+    assert!(apply(&input, 1., 1., false).is_err());
+}

@@ -1,5 +1,7 @@
 # Known issues
 
+- Orchestration expects the six-note layout from `tension`. Tone has different effects across instruments. Existing lanes are preserved and long gates keep their duration, but automation can color held notes. Added percussion stops two quarters before the entrance. Release tails may continue. The pass can change the mix peak.
+
 - Tension needs written harmony, eligible sections, an available track slot and an unused `tension` name. The metric uses chord symbols at onsets and can miss competing voices, pitch bends or chord changes under a held note. The target need not be reached or rise monotonically. The long-delay trials D and F exceeded unity in the raw float mix. Check headroom before integer conversion.
 
 - Reprise requires written harmony, a free track slot and an unused `reprise` name, and enough space at a later Peak or Return. It preserves intervals, so some notes may fall outside a target chord. It scores MIDI pitches at onsets and ignores bends, cents, release tails and competing voices. Check headroom when adding a new part.

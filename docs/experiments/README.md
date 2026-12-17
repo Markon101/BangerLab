@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| ORC-01 | [Orchestrating a delayed resolution](orchestration-01.md) | Ten takes with separate expression and rhythm controls. Machine listening favored the rising bells at 0.75. |
 | TEN-01 | [Harmonic tension](tension-01.md) | Two arrivals, six matched layers plus the original. Exhaustive checks of the selected paths. Rootless upper voicings prompted a scoring correction. |
 | REP-01 | [Cross-instrument reprise](reprise-01.md) | The opening octave and 17-semitone drop return at three speeds. Machine listening favored formant with a half-speed bridge. |
 | DIA-01 | [Two-player motif exchange](dialogue-01.md) | Prism Relay, 18 exchanges at default density and 38 at full density. Shorter figures and waiting for a return improved turn-taking. |

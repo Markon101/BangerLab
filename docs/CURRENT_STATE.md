@@ -1,5 +1,7 @@
 # Current state
 
+[Orchestration](experiments/orchestration-01.md) is an optional follow-up to tension. The ensemble shapes the buildup together and releases its automation at the written resolution.
+
 The optional [tension pass](experiments/tension-01.md) adds six-note approaches to peaks and returns with adjustable harmonic distance and resolution delay. The [research log](research/HARMONIC_TENSION.md) explains the objective and independent verification.
 
 Use [reprise](experiments/reprise-01.md) to transfer a remembered motif to a new instrument across peaks, optional breaks and returns. The source tracks stay intact.

@@ -47,6 +47,19 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Shape ensemble expression and stereo percussion from a tension score.
+    Orchestrate {
+        score: PathBuf,
+        #[arg(long, default_value_t = 0.75)]
+        expression: f32,
+        #[arg(long, default_value_t = 0.75)]
+        rhythm: f32,
+        /// Use rising chord-tone bells in place of the alternating hats.
+        #[arg(long)]
+        bells: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Write an approach and delayed resolution at peaks and returns.
     Tension {
         score: PathBuf,
@@ -895,6 +908,18 @@ fn run(cli: Cli) -> Result<()> {
             !no_stems,
         )?),
         Command::Compose { compose, out } => save_json(&out, &compose.score()?),
+        Command::Orchestrate {
+            score,
+            expression,
+            rhythm,
+            bells,
+            out,
+        } => {
+            let (arranged, report) =
+                music::orchestration::apply(&load_json(&score)?, expression, rhythm, bells)?;
+            save_json(&out, &arranged)?;
+            print_json(&report)
+        }
         Command::Tension {
             score,
             amount,

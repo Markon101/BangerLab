@@ -22,7 +22,7 @@ pub struct Arc {
 
 // Squared chord distance on the unit circle of fifths divided by four,
 // for 0..=6 fifth steps. A fixed table avoids platform-specific trig.
-fn distance(p: u8, chord: (u8, [u8; 4])) -> f64 {
+pub(super) fn distance(p: u8, chord: (u8, [u8; 4])) -> f64 {
     const D: [f64; 7] = [
         0.,
         0.0669872981077807,
