@@ -9,12 +9,15 @@ use bangerlab::modular::{
     default_registry,
     ember::{
         controller::{EmberMpcController, MpcConfig},
-        evolution::{run_matched_topology_search, run_scouting_rollout, EvolutionConfig},
+        evolution::{
+            run_matched_topology_search, run_scouting_rollout, EvolutionConfig, RewardProfile,
+        },
         network::{PartialNetwork, PartialNetworkCore},
         predictor::{
             compute_jepa_diagnostics, evaluate_predictor_horizons, AdamWConfig, DirectMlpPredictor,
-            DynamicsPredictor, FrozenFeaturesPredictor, LinearArxPredictor, ObsNormalizer,
-            PersistencePredictor, TinyJepaPredictor, JEPA_TRAINABLE_PARAMS,
+            DynamicsPredictor, FrozenFeaturesPredictor, LinearArxPredictor, MultiHorizonCurriculum,
+            ObsNormalizer, PersistencePredictor, TinyJepaPredictor, Trajectory, WindowRef,
+            JEPA_TRAINABLE_PARAMS,
         },
         reservoir::EnergyReservoirBank,
         study::{run_ember_study, run_memory_reactivation_probe},
@@ -278,21 +281,35 @@ fn ember03_tiny_jepa_analytical_gradients_match_finite_differences_and_avoid_col
 
     // 1. Finite-difference gradient check across enc1, enc2, pred1, pred2 (including L_pred + L_var + L_cov!)
     let mut rng = Rng::new(42);
-    let mut xs = vec![[0.0_f32; OBS_DIM]; 8];
-    let mut acts = vec![[0.0_f32; ACTION_DIM]; 8];
-    let mut nxs = vec![[0.0_f32; OBS_DIM]; 8];
-    for b in 0..8 {
+    let mut trajs = Vec::new();
+    let mut all_obs = Vec::new();
+    for _ in 0..8 {
+        let mut x0 = [0.0_f32; OBS_DIM];
+        let mut x1 = [0.0_f32; OBS_DIM];
+        let mut a0 = [0.0_f32; ACTION_DIM];
         for i in 0..OBS_DIM {
-            xs[b][i] = rng.signed();
-            nxs[b][i] = xs[b][i] + rng.signed() * 0.2;
+            x0[i] = if i < 48 { rng.unit() } else { rng.signed() };
+            x1[i] = (x0[i] + rng.signed() * 0.2).max(0.0);
         }
         for i in 0..ACTION_DIM {
-            acts[b][i] = rng.signed();
+            a0[i] = rng.signed();
+            x1[48 + i] = a0[i];
         }
+        all_obs.push(x0);
+        all_obs.push(x1);
+        trajs.push(Trajectory {
+            obs: vec![x0, x1],
+            actions: vec![a0],
+        });
     }
-    let batch: Vec<(&[f32; OBS_DIM], &[f32; ACTION_DIM], &[f32; OBS_DIM])> =
-        (0..8).map(|b| (&xs[b], &acts[b], &nxs[b])).collect();
-    let (_terms, gws, gbs) = jepa.compute_batch_loss_and_grads(&batch).unwrap();
+    let mut norm_fd = ObsNormalizer::new();
+    norm_fd.fit_calibration(&all_obs).unwrap();
+    let windows: Vec<WindowRef> = (0..8)
+        .map(|ti| WindowRef { trajectory: ti, start: 0, horizon: 1 })
+        .collect();
+    let (_terms, gws, gbs) = jepa
+        .compute_windows_loss_and_grads(&trajs, &windows, &norm_fd)
+        .unwrap();
 
     let eps = 1e-3_f32;
     let check_weight = |model: &TinyJepaPredictor, layer_idx: usize, w_idx: usize, analytic: f32| {
@@ -304,8 +321,8 @@ fn ember03_tiny_jepa_analytical_gradients_match_finite_differences_and_avoid_col
             2 => { mp.pred1.w[w_idx] += eps; mm.pred1.w[w_idx] -= eps; }
             _ => { mp.pred2.w[w_idx] += eps; mm.pred2.w[w_idx] -= eps; }
         }
-        let lp = mp.compute_batch_loss_and_grads(&batch).unwrap().0.total;
-        let lm = mm.compute_batch_loss_and_grads(&batch).unwrap().0.total;
+        let lp = mp.compute_windows_loss_and_grads(&trajs, &windows, &norm_fd).unwrap().0.total;
+        let lm = mm.compute_windows_loss_and_grads(&trajs, &windows, &norm_fd).unwrap().0.total;
         let num = (lp - lm) / (2.0 * eps);
         let diff = (analytic - num).abs();
         let tol = 3e-3 * (1.0 + analytic.abs().max(num.abs()));
@@ -330,8 +347,8 @@ fn ember03_tiny_jepa_analytical_gradients_match_finite_differences_and_avoid_col
             2 => { mp.pred1.b[3] += eps; mm.pred1.b[3] -= eps; }
             _ => { mp.pred2.b[3] += eps; mm.pred2.b[3] -= eps; }
         }
-        let lp = mp.compute_batch_loss_and_grads(&batch).unwrap().0.total;
-        let lm = mm.compute_batch_loss_and_grads(&batch).unwrap().0.total;
+        let lp = mp.compute_windows_loss_and_grads(&trajs, &windows, &norm_fd).unwrap().0.total;
+        let lm = mm.compute_windows_loss_and_grads(&trajs, &windows, &norm_fd).unwrap().0.total;
         let num = (lp - lm) / (2.0 * eps);
         let analytic = gbs[layer_idx][3];
         assert!(
@@ -367,9 +384,13 @@ fn ember03_tiny_jepa_analytical_gradients_match_finite_differences_and_avoid_col
     arx.fit(&train_trans, &norm, 2.0).unwrap();
     let mut frozen = FrozenFeaturesPredictor::new(77);
     frozen.fit(&train_trans, &norm, 2.0).unwrap();
+    let train_trajs = vec![tr1.clone(), tr2.clone(), tr3.clone()];
     let mut dmlp = DirectMlpPredictor::new(88, AdamWConfig::default());
     let mut r_mlp = Rng::new(88);
-    dmlp.train_transitions(&train_trans, &norm, 64, 48, &mut r_mlp).unwrap();
+    let mlp_sched = MultiHorizonCurriculum { batch_size: 32, stages: [(48, 1), (0, 1), (0, 1)] }
+        .build_schedule(&train_trajs, &mut r_mlp)
+        .unwrap();
+    dmlp.train_on_window_schedule(&train_trajs, &mlp_sched, &norm).unwrap();
 
     let mut r_jepa = Rng::new(99);
     jepa.train_transitions(&train_trans, &norm, 96, 64, &mut r_jepa).unwrap();
@@ -433,6 +454,7 @@ fn ember04_evolution_and_random_control_matched_budget_and_counterfactual_lp() {
         jepa_updates: 16,
         jepa_batch_size: 24,
         candidate_budget: 8,
+        reward_profile: RewardProfile::PerceptualV2,
     };
     let report = run_matched_topology_search(1729, cfg).unwrap();
     assert_eq!(report.evolutionary_archive.evaluated_count, 8);
@@ -475,6 +497,7 @@ fn ember05_memory_reactivation_and_compact_seven_condition_study() {
         jepa_updates: 16,
         jepa_batch_size: 24,
         candidate_budget: 8,
+        reward_profile: RewardProfile::PerceptualV2,
     };
     let report = run_ember_study(&out_dir, 24_000, 2.5, 1729, cfg).unwrap();
     assert_eq!(report.conditions.len(), 7);

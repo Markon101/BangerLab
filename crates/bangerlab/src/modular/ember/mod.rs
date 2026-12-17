@@ -7,8 +7,10 @@
 //! 3. Evolutionary evaluation & discovery archive (`evolution`, `study`)
 
 pub mod controller;
+pub mod ecology;
 pub mod evolution;
 pub mod network;
+pub mod perception;
 pub mod predictor;
 pub mod reservoir;
 pub mod study;

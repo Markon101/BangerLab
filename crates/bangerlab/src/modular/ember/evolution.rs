@@ -14,6 +14,7 @@ use super::{
     canonicalize_edges,
     controller::{build_observation, MappedControls},
     network::PartialNetwork,
+    perception::{PerceptualAccumulator, PerceptualMetrics, PerceptualRewards, MASTER_GUARD_LIMIT},
     predictor::{
         AdamWConfig, DynamicsPredictor, ObsNormalizer, TinyJepaPredictor, Trajectory, Transition,
     },
@@ -27,6 +28,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const ARCHIVE_BINS: usize = 8;
 
+/// Selectable reward profile so LegacyV1 remains reproducible alongside PerceptualV2 (EMBER-07).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RewardProfile {
+    LegacyV1,
+    PerceptualV2,
+}
+
+impl Default for RewardProfile {
+    fn default() -> Self {
+        Self::PerceptualV2
+    }
+}
+
 /// Multi-objective reward vector (kept separate from hard physical constraints).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct RewardVector {
@@ -38,11 +53,13 @@ pub struct RewardVector {
     pub recovery: f32,
     pub diversity: f32,
     pub efficiency: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perceptual: Option<PerceptualRewards>,
     pub preference: Option<f32>,
 }
 
 impl RewardVector {
-    /// Deterministic scalar aggregation used for archive cell replacement and finalist selection.
+    /// Original EMBER-04 deterministic scalar aggregation preserved for comparability.
     pub fn scalar_score(&self) -> f32 {
         let lp_pos = self.learning_progress.clamp(-0.5, 1.0);
         let sp_pos = self.specific_progress.clamp(-0.5, 1.0);
@@ -54,6 +71,22 @@ impl RewardVector {
             + 0.08 * self.recovery
             + 0.07 * self.diversity
             + 0.05 * self.efficiency
+    }
+
+    /// Blended EMBER-07 score `R_v2 = 0.55 * R_existing + 0.45 * R_perceptual` (Astra §2.4).
+    pub fn score_with_profile(&self, profile: RewardProfile) -> f32 {
+        let base = self.scalar_score();
+        match profile {
+            RewardProfile::LegacyV1 => base,
+            RewardProfile::PerceptualV2 => {
+                let perc = self
+                    .perceptual
+                    .as_ref()
+                    .map(|p| p.aggregate)
+                    .unwrap_or(0.5);
+                0.55 * base + 0.45 * perc
+            }
+        }
     }
 }
 
@@ -145,6 +178,8 @@ pub struct ArchiveEntry {
     pub genome_digest: String,
     pub rewards: RewardVector,
     pub scalar_score: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perceptual_metrics: Option<PerceptualMetrics>,
     pub descriptor: BehaviorDescriptor,
     pub cell: (usize, usize, usize),
     pub validation_l_before: f64,
@@ -650,6 +685,7 @@ pub struct EvolutionConfig {
     pub jepa_updates: usize,
     pub jepa_batch_size: usize,
     pub candidate_budget: usize,
+    pub reward_profile: RewardProfile,
 }
 
 impl Default for EvolutionConfig {
@@ -657,35 +693,47 @@ impl Default for EvolutionConfig {
         Self {
             scouting_rate: 12_000, // Exact 120 samples per 100 Hz control tick
             control_hz: DEFAULT_CONTROL_HZ,
-            rollout_steps: 144,    // 1.44 s per trajectory (4 x 144 = 576 adaptation steps)
+            rollout_steps: 180,    // 1.80 s with clean attack/recovery breathing tail
             adaptation_rollouts: 4,
             validation_rollouts: 2,
             jepa_updates: 32,
             jepa_batch_size: 32,
-            candidate_budget: 14,  // Matched identically between evolution and random control
+            candidate_budget: 20,  // EMBER-07 matched equal budget
+            reward_profile: RewardProfile::PerceptualV2,
         }
     }
 }
 
+/// Output of one deterministic scouting rollout including streaming perceptual telemetry.
+pub struct ScoutingRolloutResult {
+    pub traj: Trajectory,
+    pub descriptor: BehaviorDescriptor,
+    pub coherence: f32,
+    pub diversity: f32,
+    pub ledger_residual: f64,
+    pub mech_residual: f64,
+    pub perceptual_metrics: PerceptualMetrics,
+    pub perceptual_rewards: PerceptualRewards,
+}
+
 /// Deterministic synthetic musical strike + orbit-like excitation rollout for scouting.
-/// Returns `(trajectory, behavior_descriptor, coherence, diversity, ledger_residual, mech_residual)`.
-pub fn run_scouting_rollout(
+pub fn run_scouting_rollout_full(
     genome: &EmberGenome,
     rate: u32,
     control_hz: u32,
     steps: usize,
     rollout_seed: u64,
     forced_action: Option<[f32; ACTION_DIM]>,
-) -> Result<(Trajectory, BehaviorDescriptor, f32, f32, f64, f64)> {
+) -> Result<ScoutingRolloutResult> {
     let mut rng = Rng::new(rollout_seed);
     let mut res = EnergyReservoirBank::from_genome(genome, [0.0; NUM_RESERVOIRS])?;
     let mut net = PartialNetwork::from_genome(rate, 110.0, genome)?;
+    let mut perc = PerceptualAccumulator::new(rate);
 
     let samples_per_tick = (rate / control_hz).max(1) as usize;
     let dt = (samples_per_tick as f64) / f64::from(rate);
     let sr = f64::from(rate);
 
-    // Pick 3 deterministic musical strike pitches & phases for this rollout
     let base_freqs = [110.0, 130.81, 164.81, 220.0, 261.63, 329.63, 440.0];
     let f_strike1 = base_freqs[rng.index(3)];
     let f_strike2 = base_freqs[3 + rng.index(4)];
@@ -710,8 +758,10 @@ pub fn run_scouting_rollout(
     let mut lp_low = 0.0_f64;
     let mut lp_mid = 0.0_f64;
 
+    // Two isolated strikes with clean >500ms recovery breathing tails (0.04s and 0.85s)
+    let strike_times = [0.04_f64, 0.85_f64];
+
     for t in 0..steps {
-        // Generate smooth piecewise-constant exploratory actions (or use forced probe action)
         if forced_action.is_none() && t % 8 == 0 {
             for k in 0..ACTION_DIM {
                 let target = rng.signed() * 0.85;
@@ -738,26 +788,26 @@ pub fn run_scouting_rollout(
         let mut acc_wet_r = 0.0_f64;
 
         let t_sec = (t as f64) * dt;
-        // Strike 1 at t=0.05s, Strike 2 at t=0.65s, Shock/burst at t=1.05s
-        let env1 = if t_sec >= 0.04 {
-            (-4.8 * (t_sec - 0.04)).exp()
+        let env1 = if t_sec >= strike_times[0] && t_sec < strike_times[0] + 0.55 {
+            (-6.2 * (t_sec - strike_times[0])).exp()
         } else {
             0.0
         };
-        let env2 = if t_sec >= 0.64 {
-            (-6.5 * (t_sec - 0.64)).exp()
+        let env2 = if t_sec >= strike_times[1] && t_sec < strike_times[1] + 0.55 {
+            (-7.0 * (t_sec - strike_times[1])).exp()
         } else {
             0.0
         };
 
         for s in 0..samples_per_tick {
-            let sub_t = t_sec + (s as f64) / sr;
             phase1 += 2.0 * std::f64::consts::PI * f_strike1 / sr;
             phase2 += 2.0 * std::f64::consts::PI * f_strike2 / sr;
-            let ex_l = 0.52 * env1 * (phase1.sin() + 0.4 * (2.0 * phase1).sin())
-                + 0.42 * env2 * (phase2.sin() + 0.35 * (3.0 * phase2).sin());
-            let ex_r = 0.48 * env1 * ((phase1 + 0.2).sin() + 0.35 * (2.0 * phase1).cos())
-                + 0.46 * env2 * ((phase2 + 0.4).sin() + 0.30 * (2.0 * phase2).sin());
+            let dry_l = 0.36 * env1 * (phase1.sin() + 0.4 * (2.0 * phase1).sin())
+                + 0.34 * env2 * (phase2.sin() + 0.35 * (3.0 * phase2).sin());
+            let dry_r = 0.32 * env1 * ((phase1 + 0.25).sin() + 0.35 * (2.0 * phase1).cos())
+                + 0.38 * env2 * ((phase2 + 0.45).sin() + 0.30 * (2.0 * phase2).sin());
+            let ex_l = dry_l * 1.45;
+            let ex_r = dry_r * 1.45;
 
             let mono = 0.5 * (ex_l + ex_r);
             let side = 0.5 * (ex_l - ex_r);
@@ -771,11 +821,11 @@ pub fn run_scouting_rollout(
             acc_mid += mid * mid;
             acc_high += high * high;
             acc_side += side * side;
-            acc_dry_l += ex_l * ex_l;
-            acc_dry_r += ex_r * ex_r;
+            acc_dry_l += dry_l * dry_l;
+            acc_dry_r += dry_r * dry_r;
 
-            let track_e = s == 0; // spot-check exact energy identity every tick
-            let (wl, wr) = net.step_audio_sample(
+            let track_e = s == 0;
+            let (wl_raw, wr_raw) = net.step_audio_sample(
                 ex_l,
                 ex_r,
                 mapped.network_drive,
@@ -784,12 +834,21 @@ pub fn run_scouting_rollout(
                 Some(&mapped.band_weights),
                 track_e,
             )?;
-            let wl = (wl * mapped.wet_gain).tanh();
-            let wr = (wr * mapped.wet_gain).tanh();
+            let pre_tanh_l = wl_raw * mapped.wet_gain;
+            let pre_tanh_r = wr_raw * mapped.wet_gain;
+            let wl = pre_tanh_l.tanh();
+            let wr = pre_tanh_r.tanh();
             require(wl.is_finite() && wr.is_finite(), "non-finite scouting audio")?;
             acc_wet_l += wl * wl;
             acc_wet_r += wr * wr;
-            let _ = sub_t;
+
+            let pre_g_l = dry_l + 0.70 * wl;
+            let pre_g_r = dry_r + 0.70 * wr;
+            let post_g_l = pre_g_l.clamp(-MASTER_GUARD_LIMIT, MASTER_GUARD_LIMIT);
+            let post_g_r = pre_g_r.clamp(-MASTER_GUARD_LIMIT, MASTER_GUARD_LIMIT);
+            perc.push_sample(
+                dry_l, dry_r, pre_tanh_l, pre_tanh_r, wl, wr, pre_g_l, pre_g_r, post_g_l, post_g_r,
+            );
         }
 
         let inv = 1.0 / (samples_per_tick as f64);
@@ -846,7 +905,6 @@ pub fn run_scouting_rollout(
         temporal_activity: ((activity_sum / sf) * 2.5).clamp(0.0, 1.0) as f32,
     };
 
-    // Trajectory structure (coherence & regime diversity — NOT raw entropy maximization!)
     let mean_e = e_values.iter().sum::<f64>() / sf;
     let var_e = e_values
         .iter()
@@ -854,7 +912,6 @@ pub fn run_scouting_rollout(
         .sum::<f64>()
         / sf;
     let std_e = var_e.sqrt();
-    // Coherence favors bounded responsive departure & settling (peak-to-mean ratio near 2..4)
     let peak_e = e_values.iter().copied().fold(0.0_f64, f64::max);
     let ratio = if mean_e > 1e-6 { peak_e / mean_e } else { 0.0 };
     let coherence = (1.0 - ((ratio - 2.6).abs() / 3.0)).clamp(0.0, 1.0) as f32;
@@ -870,16 +927,40 @@ pub fn run_scouting_rollout(
         ),
     )?;
 
-    Ok((
-        Trajectory {
+    let (perceptual_metrics, perceptual_rewards) = perc.finalize(&strike_times);
+
+    Ok(ScoutingRolloutResult {
+        traj: Trajectory {
             obs: obs_seq,
             actions: act_seq,
         },
-        desc,
+        descriptor: desc,
         coherence,
         diversity,
-        ledger.residual,
-        diag.max_energy_residual,
+        ledger_residual: ledger.residual,
+        mech_residual: diag.max_energy_residual,
+        perceptual_metrics,
+        perceptual_rewards,
+    })
+}
+
+/// Backward-compatible tuple wrapper around `run_scouting_rollout_full`.
+pub fn run_scouting_rollout(
+    genome: &EmberGenome,
+    rate: u32,
+    control_hz: u32,
+    steps: usize,
+    rollout_seed: u64,
+    forced_action: Option<[f32; ACTION_DIM]>,
+) -> Result<(Trajectory, BehaviorDescriptor, f32, f32, f64, f64)> {
+    let r = run_scouting_rollout_full(genome, rate, control_hz, steps, rollout_seed, forced_action)?;
+    Ok((
+        r.traj,
+        r.descriptor,
+        r.coherence,
+        r.diversity,
+        r.ledger_residual,
+        r.mech_residual,
     ))
 }
 
@@ -1089,9 +1170,15 @@ impl ScoutingContext {
         let mut div_sum = 0.0_f32;
         let mut max_ledger_res = 0.0_f64;
         let mut max_mech_res = 0.0_f64;
+        let mut perc_h_sum = 0.0_f32;
+        let mut perc_b_sum = 0.0_f32;
+        let mut perc_m_sum = 0.0_f32;
+        let mut perc_s_sum = 0.0_f32;
+        let mut perc_agg_sum = 0.0_f32;
+        let mut last_perc_metrics: Option<PerceptualMetrics> = None;
 
         for &s in &self.adapt_seeds {
-            let (traj, _, _, _, lres, mres) = run_scouting_rollout(
+            let r = run_scouting_rollout_full(
                 &canonical,
                 self.cfg.scouting_rate,
                 self.cfg.control_hz,
@@ -1099,13 +1186,13 @@ impl ScoutingContext {
                 s,
                 None,
             )?;
-            adapt_obs.extend_from_slice(&traj.obs);
-            adapt_transitions.extend(traj.to_transitions());
-            max_ledger_res = max_ledger_res.max(lres.abs());
-            max_mech_res = max_mech_res.max(mres.abs());
+            adapt_obs.extend_from_slice(&r.traj.obs);
+            adapt_transitions.extend(r.traj.to_transitions());
+            max_ledger_res = max_ledger_res.max(r.ledger_residual.abs());
+            max_mech_res = max_mech_res.max(r.mech_residual.abs());
         }
         for &s in &self.val_seeds {
-            let (traj, desc, coh, div, lres, mres) = run_scouting_rollout(
+            let r = run_scouting_rollout_full(
                 &canonical,
                 self.cfg.scouting_rate,
                 self.cfg.control_hz,
@@ -1113,15 +1200,28 @@ impl ScoutingContext {
                 s,
                 None,
             )?;
-            val_transitions.extend(traj.to_transitions());
-            let da = desc.as_array();
+            // Reject silent coupled candidates so anti-drone breathing cannot be gamed by silence
+            if canonical.coupling > 0.0 {
+                require(
+                    r.perceptual_metrics.wet_rms >= 1e-4,
+                    format!("coupled candidate '{}' produced silent wet path", canonical.id),
+                )?;
+            }
+            val_transitions.extend(r.traj.to_transitions());
+            let da = r.descriptor.as_array();
             for k in 0..3 {
                 desc_acc[k] += da[k];
             }
-            coh_sum += coh;
-            div_sum += div;
-            max_ledger_res = max_ledger_res.max(lres.abs());
-            max_mech_res = max_mech_res.max(mres.abs());
+            coh_sum += r.coherence;
+            div_sum += r.diversity;
+            max_ledger_res = max_ledger_res.max(r.ledger_residual.abs());
+            max_mech_res = max_mech_res.max(r.mech_residual.abs());
+            perc_h_sum += r.perceptual_rewards.headroom;
+            perc_b_sum += r.perceptual_rewards.breathing;
+            perc_m_sum += r.perceptual_rewards.melody_preservation;
+            perc_s_sum += r.perceptual_rewards.stereo;
+            perc_agg_sum += r.perceptual_rewards.aggregate;
+            last_perc_metrics = Some(r.perceptual_metrics);
         }
 
         let vn = self.val_seeds.len().max(1) as f32;
@@ -1187,6 +1287,14 @@ impl ScoutingContext {
             .clamp(0.0, 1.0);
         let efficiency = (1.0 - 0.5 * edge_frac).clamp(0.0, 1.0);
 
+        let perceptual = PerceptualRewards {
+            headroom: perc_h_sum / vn,
+            breathing: perc_b_sum / vn,
+            melody_preservation: perc_m_sum / vn,
+            stereo: perc_s_sum / vn,
+            smoothness: None, // Measured on closed-loop MPC finalists (not prescribed scouting actions)
+            aggregate: perc_agg_sum / vn,
+        };
         let rewards = RewardVector {
             coherence: coh_sum / vn,
             novelty,
@@ -1196,9 +1304,10 @@ impl ScoutingContext {
             recovery,
             diversity: div_sum / vn,
             efficiency,
+            perceptual: Some(perceptual),
             preference: None,
         };
-        let scalar_score = rewards.scalar_score();
+        let scalar_score = rewards.score_with_profile(self.cfg.reward_profile);
         let cell = self.bounds.cell_key(descriptor);
 
         Ok(ArchiveEntry {
@@ -1207,6 +1316,7 @@ impl ScoutingContext {
             genome: canonical,
             rewards,
             scalar_score,
+            perceptual_metrics: last_perc_metrics,
             descriptor,
             cell,
             validation_l_before: l_before,
@@ -1223,6 +1333,7 @@ impl ScoutingContext {
 pub struct SearchComparisonReport {
     pub budget: usize,
     pub scouting_rate: u32,
+    pub reward_profile: RewardProfile,
     pub evolutionary_archive: DiscoveryArchive,
     pub random_control_archive: DiscoveryArchive,
     pub evolved_winner: ArchiveEntry,
@@ -1308,6 +1419,7 @@ pub fn run_matched_topology_search(
     Ok(SearchComparisonReport {
         budget,
         scouting_rate: cfg.scouting_rate,
+        reward_profile: cfg.reward_profile,
         evolutionary_archive: evo_archive,
         random_control_archive: rnd_archive,
         evolved_winner,

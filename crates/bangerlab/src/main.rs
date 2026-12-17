@@ -337,8 +337,86 @@ enum EmberAction {
         #[arg(long, default_value_t = 1729)]
         seed: u64,
         /// Equal evaluation budget for evolutionary search and random-topology control.
-        #[arg(long, default_value_t = 14)]
+        #[arg(long, default_value_t = 20)]
         budget: usize,
+        /// Multi-step latent rollout consistency horizon K (EMBER-06).
+        #[arg(long, default_value_t = 8)]
+        predictor_horizon: usize,
+        /// Reward profile: `perceptual-v2` (EMBER-07) or `legacy-v1`.
+        #[arg(long, default_value = "perceptual-v2")]
+        reward_profile: String,
+    },
+    /// Phase 3 (ECO-01..03): Persistent musical ecology across full compositions & sessions.
+    Ecology {
+        #[command(subcommand)]
+        action: EcologyAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum EcologyAction {
+    /// Initialize a persistent Ember ecology world from the reference coupled founder topology.
+    Create {
+        dir: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+    /// Perform a full BangerLab symbolic Score JSON inside a persistent ecology and commit plasticity.
+    Perform {
+        dir: PathBuf,
+        #[arg(long)]
+        score: PathBuf,
+        #[arg(long)]
+        performance_id: Option<String>,
+        #[arg(long, value_enum, default_value_t = modular::ember::ecology::PlasticityMode::Weights)]
+        plasticity: modular::ember::ecology::PlasticityMode,
+        #[arg(long, value_enum, default_value_t = modular::ember::ecology::CarryPolicy::Reset)]
+        carry: modular::ember::ecology::CarryPolicy,
+        #[arg(long, default_value_t = 0.0)]
+        gap_seconds: f64,
+        #[arg(long)]
+        max_seconds: Option<f64>,
+        #[arg(long)]
+        out_wav: Option<PathBuf>,
+    },
+    /// Clone an existing persistent ecology into a new independent branch preserving lineage.
+    Branch {
+        src: PathBuf,
+        dst: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Inspect a persistent ecology's lineage, founder displacement, plasticity, and learner status.
+    Status { dir: PathBuf },
+    /// Compare two saved ecologies read-only on cloned checkpoints over an identical Score JSON.
+    Compare {
+        dir_a: PathBuf,
+        dir_b: PathBuf,
+        #[arg(long)]
+        score: PathBuf,
+        #[arg(long, value_enum, default_value_t = modular::ember::ecology::CarryPolicy::Reset)]
+        carry: modular::ember::ecology::CarryPolicy,
+        #[arg(long)]
+        max_seconds: Option<f64>,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Run the full 7-arm ECO-01 controlled musical history & identity-retrieval study (E0..E6).
+    Study {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 8.0)]
+        conditioning_seconds: f64,
+        #[arg(long, default_value_t = 12.0)]
+        probe_seconds: f64,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
     },
 }
 
@@ -1652,14 +1730,39 @@ fn run(cli: Cli) -> Result<()> {
                         seconds,
                         seed,
                         budget,
+                        predictor_horizon,
+                        reward_profile,
                     } => {
+                        let profile = match reward_profile.as_str() {
+                            "perceptual-v2" | "perceptual" | "v2" => {
+                                modular::ember::evolution::RewardProfile::PerceptualV2
+                            }
+                            "legacy-v1" | "legacy" | "v1" => {
+                                modular::ember::evolution::RewardProfile::LegacyV1
+                            }
+                            other => {
+                                return Err(format!(
+                                    "unknown reward-profile '{other}' (expected 'perceptual-v2' or 'legacy-v1')"
+                                )
+                                .into())
+                            }
+                        };
                         let mut evo_cfg = modular::ember::evolution::EvolutionConfig::default();
                         evo_cfg.candidate_budget = budget;
-                        let report =
-                            modular::ember::study::run_ember_study(&out, rate, seconds, seed, evo_cfg)?;
+                        evo_cfg.reward_profile = profile;
+                        let report = modular::ember::study::run_ember_study_with_horizon(
+                            &out,
+                            rate,
+                            seconds,
+                            seed,
+                            evo_cfg,
+                            predictor_horizon,
+                        )?;
                         print_json(&serde_json::json!({
                             "schema": report.schema,
                             "out": out.display().to_string(),
+                            "predictor_horizon": report.predictor_horizon,
+                            "reward_profile": report.reward_profile,
                             "shared_excitation_digest": report.shared_excitation_digest,
                             "jepa_trainable_params": report.jepa_trainable_params,
                             "hard_gates": report.hard_gates,
@@ -1672,6 +1775,131 @@ fn run(cli: Cli) -> Result<()> {
                             "conditions": report.conditions.len(),
                         }))
                     }
+                    EmberAction::Ecology { action } => match action {
+                        EcologyAction::Create {
+                            dir,
+                            name,
+                            seed,
+                            rate,
+                        } => {
+                            let eco_name = name.unwrap_or_else(|| {
+                                dir.file_name()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("ember-ecology")
+                                    .to_string()
+                            });
+                            let founder = modular::ember::EmberGenome::reference_coupled_l0();
+                            let eco = modular::ember::ecology::EmberEcology::create(
+                                &dir, eco_name, founder, rate, seed,
+                            )?;
+                            print_json(&eco.identity)
+                        }
+                        EcologyAction::Perform {
+                            dir,
+                            score,
+                            performance_id,
+                            plasticity,
+                            carry,
+                            gap_seconds,
+                            max_seconds,
+                            out_wav,
+                        } => {
+                            let mut eco = modular::ember::ecology::EmberEcology::open(&dir)?;
+                            let sc: Score = load_json(&score)?;
+                            let bus = modular::ember::ecology::render_score_to_excitation_bus(
+                                &sc,
+                                eco.identity.sample_rate,
+                                max_seconds,
+                                None,
+                            )?;
+                            let pid = performance_id.unwrap_or_else(|| {
+                                format!(
+                                    "perf-{:04}-{}",
+                                    eco.identity.performances_committed + 1,
+                                    &bus.digest[..8]
+                                )
+                            });
+                            let (rep, _, _, _, _, _) = eco.perform_bus(
+                                Some(&dir),
+                                &pid,
+                                &score.display().to_string(),
+                                &bus,
+                                plasticity,
+                                carry,
+                                gap_seconds,
+                                out_wav.as_deref(),
+                            )?;
+                            print_json(&rep)
+                        }
+                        EcologyAction::Branch { src, dst, name } => {
+                            let eco =
+                                modular::ember::ecology::EmberEcology::branch(&src, &dst, name)?;
+                            print_json(&eco.identity)
+                        }
+                        EcologyAction::Status { dir } => {
+                            let eco = modular::ember::ecology::EmberEcology::open(&dir)?;
+                            print_json(&serde_json::json!({
+                                "schema_version": eco.schema_version,
+                                "identity": eco.identity,
+                                "founder_l2_distance": eco.founder_l2_distance(),
+                                "plasticity": eco.plasticity,
+                                "learner_adaptations_accepted": eco.learner.adaptations_accepted,
+                                "learner_adaptations_rejected": eco.learner.adaptations_rejected,
+                                "learner_note": eco.learner.last_adaptation_note,
+                            }))
+                        }
+                        EcologyAction::Compare {
+                            dir_a,
+                            dir_b,
+                            score,
+                            carry,
+                            max_seconds,
+                            out,
+                        } => {
+                            let eco_a = modular::ember::ecology::EmberEcology::open(&dir_a)?;
+                            let sc: Score = load_json(&score)?;
+                            let bus = modular::ember::ecology::render_score_to_excitation_bus(
+                                &sc,
+                                eco_a.identity.sample_rate,
+                                max_seconds,
+                                None,
+                            )?;
+                            let rep = modular::ember::ecology::compare_ecologies_on_bus(
+                                &dir_a, &dir_b, &bus, carry, &out,
+                            )?;
+                            print_json(&rep)
+                        }
+                        EcologyAction::Study {
+                            out,
+                            rate,
+                            conditioning_seconds,
+                            probe_seconds,
+                            seed,
+                        } => {
+                            let rep = modular::ember::ecology::run_ecology_study(
+                                &out,
+                                rate,
+                                conditioning_seconds,
+                                probe_seconds,
+                                seed,
+                            )?;
+                            print_json(&serde_json::json!({
+                                "schema_version": rep.schema_version,
+                                "out": out.display().to_string(),
+                                "probe_digest": rep.probe_digest,
+                                "e5_matches_e0_bit_for_bit": rep.e5_matches_e0_bit_for_bit,
+                                "e1_vs_e2_response_difference_rms": rep.e1_vs_e2_response_difference_rms,
+                                "e1_vs_e2_wet_difference_rms": rep.e1_vs_e2_wet_difference_rms,
+                                "e1_vs_e2_effective_operator_delta_k": rep.e1_vs_e2_effective_operator_delta_k,
+                                "e3_mean_shuffled_diff_from_e1_rms": rep.e3_mean_shuffled_diff_from_e1_rms,
+                                "e4_mean_shuffled_diff_from_e2_rms": rep.e4_mean_shuffled_diff_from_e2_rms,
+                                "e6_carryover_vs_e0_rms": rep.e6_carryover_vs_e0_rms,
+                                "eco03_learner_adapt_accepted": rep.eco03_learner_adapt_accepted,
+                                "eco03_learner_adapt_note": rep.eco03_learner_adapt_note,
+                                "identity_retrieval": rep.identity_retrieval,
+                            }))
+                        }
+                    },
                 },
             }
         }

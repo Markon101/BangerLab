@@ -14,13 +14,14 @@
 
 use super::{
     controller::{build_observation, EmberMpcController, MappedControls},
-    evolution::{run_matched_topology_search, EvolutionConfig, SearchComparisonReport},
+    evolution::{run_matched_topology_search, EvolutionConfig, RewardProfile, SearchComparisonReport},
     network::{NetworkDiagnostics, PartialNetwork},
+    perception::{PerceptualAccumulator, PerceptualMetrics, PerceptualRewards, MASTER_GUARD_LIMIT},
     predictor::{
         compute_jepa_diagnostics, evaluate_predictor_horizons, AdamWConfig, DirectMlpPredictor,
         DynamicsPredictor, FrozenFeaturesPredictor, JepaCollapseDiagnostics, LinearArxPredictor,
-        ObsNormalizer, PersistencePredictor, PredictorEvalReport, TinyJepaPredictor, Trajectory,
-        JEPA_TRAINABLE_PARAMS,
+        MultiHorizonCurriculum, ObsNormalizer, PersistencePredictor, PredictorEvalReport,
+        TinyJepaPredictor, Trajectory, JEPA_TRAINABLE_PARAMS,
     },
     reservoir::{EnergyLedger, EnergyReservoirBank},
     AbsoluteFrameClock, EmberGenome, ACTION_DIM, DEFAULT_CONTROL_HZ, NUM_RESERVOIRS,
@@ -337,7 +338,7 @@ impl EmberEngine {
     }
 
     /// Render frames `[start..end)` from the shared excitation bus, optionally recording
-    /// a `Trajectory` and driving the predictive MPC controller with `predictor`.
+    /// a `Trajectory`, streaming `PerceptualAccumulator` telemetry, and driving MPC.
     #[allow(clippy::too_many_arguments)]
     pub fn render_slice(
         &mut self,
@@ -350,7 +351,41 @@ impl EmberEngine {
         predictor: Option<&dyn DynamicsPredictor>,
         norm: Option<&ObsNormalizer>,
         external_actions: Option<&mut dyn FnMut(u64) -> [f32; ACTION_DIM]>,
+        record_traj: Option<&mut Trajectory>,
+    ) -> Result<()> {
+        self.render_slice_instrumented(
+            dry_l,
+            dry_r,
+            excite_l,
+            excite_r,
+            out_l,
+            out_r,
+            predictor,
+            norm,
+            external_actions,
+            record_traj,
+            None,
+            None,
+        )
+    }
+
+    /// Full instrumented render pass recording optional trajectory, perceptual accumulator,
+    /// and 100 Hz per-unit energy traces (used by `EMBER-07` and Phase 3 `ECO-01` plasticity).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_slice_instrumented(
+        &mut self,
+        dry_l: &[f32],
+        dry_r: &[f32],
+        excite_l: &[f32],
+        excite_r: &[f32],
+        out_l: &mut [f32],
+        out_r: &mut [f32],
+        predictor: Option<&dyn DynamicsPredictor>,
+        norm: Option<&ObsNormalizer>,
+        external_actions: Option<&mut dyn FnMut(u64) -> [f32; ACTION_DIM]>,
         mut record_traj: Option<&mut Trajectory>,
+        mut perceptual: Option<&mut PerceptualAccumulator>,
+        mut on_tick_energy: Option<&mut dyn FnMut(&[f64; NUM_RESERVOIRS], &[f64; 64])>,
     ) -> Result<()> {
         let len = dry_l.len();
         let sr = f64::from(self.rate);
@@ -390,8 +425,10 @@ impl EmberEngine {
                 Some(&self.mapped.band_weights),
                 track_e,
             )?;
-            let wl = (wl_raw * self.mapped.wet_gain).tanh();
-            let wr = (wr_raw * self.mapped.wet_gain).tanh();
+            let pre_tanh_l = wl_raw * self.mapped.wet_gain;
+            let pre_tanh_r = wr_raw * self.mapped.wet_gain;
+            let wl = pre_tanh_l.tanh();
+            let wr = pre_tanh_r.tanh();
             self.acc_wet_l += wl * wl;
             self.acc_wet_r += wr * wr;
 
@@ -404,11 +441,28 @@ impl EmberEngine {
             s[0] += hall_out[0][0];
             s[1] += hall_out[0][1];
             let glued = self.glue.process(s);
-            let mix_l = glued[0].clamp(-0.96, 0.96);
-            let mix_r = glued[1].clamp(-0.96, 0.96);
+            let pre_g_l = f64::from(glued[0]);
+            let pre_g_r = f64::from(glued[1]);
+            let mix_l = glued[0].clamp(-(MASTER_GUARD_LIMIT as f32), MASTER_GUARD_LIMIT as f32);
+            let mix_r = glued[1].clamp(-(MASTER_GUARD_LIMIT as f32), MASTER_GUARD_LIMIT as f32);
             require(mix_l.is_finite() && mix_r.is_finite(), "non-finite Ember master audio")?;
             out_l[i] = mix_l;
             out_r[i] = mix_r;
+
+            if let Some(ref mut pa) = perceptual {
+                pa.push_sample(
+                    dl,
+                    dr,
+                    pre_tanh_l,
+                    pre_tanh_r,
+                    wl,
+                    wr,
+                    pre_g_l,
+                    pre_g_r,
+                    f64::from(mix_l),
+                    f64::from(mix_r),
+                );
+            }
 
             if self.clock.advance_frame() {
                 let inv = 1.0 / (self.acc_count.max(1) as f64);
@@ -456,6 +510,11 @@ impl EmberEngine {
                     self.mapped.reservoir_rate_scale,
                 )?;
 
+                if let Some(ref mut cb) = on_tick_energy {
+                    let local_p = self.network.active.local_partial_energies_64();
+                    cb(&self.reservoirs.energy, &local_p);
+                }
+
                 let obs = build_observation(
                     &self.reservoirs,
                     &self.network,
@@ -475,6 +534,9 @@ impl EmberEngine {
                             let t_sec = self.clock.frame as f64 / sr;
                             self.current_action =
                                 self.controller.select_action(&obs, t_sec, pred, nrm);
+                            if let Some(ref mut pa) = perceptual {
+                                pa.push_action(&self.current_action);
+                            }
                         }
                     }
                 }
@@ -784,6 +846,8 @@ pub struct ConditionReport {
     pub side_mid_ratio: f64,
     pub energy_ledger: EnergyLedger,
     pub network: NetworkDiagnostics,
+    pub perceptual_metrics: PerceptualMetrics,
+    pub perceptual_rewards: PerceptualRewards,
     pub mpc_plans_executed: u64,
     pub mpc_mean_action_delta: f64,
 }
@@ -823,10 +887,13 @@ pub struct EmberStudyReport {
     pub total_frames: usize,
     pub shared_excitation_digest: String,
     pub jepa_trainable_params: usize,
+    pub predictor_horizon: usize,
+    pub reward_profile: RewardProfile,
     pub jepa_updates: u64,
     pub jepa_collapse_diagnostics_in_dist: JepaCollapseDiagnostics,
     pub jepa_collapse_diagnostics_unseen_topology: JepaCollapseDiagnostics,
     pub predictor_benchmark_in_dist: Vec<PredictorEvalReport>,
+    pub predictor_benchmark_free_decay: Vec<PredictorEvalReport>,
     pub predictor_benchmark_unseen_topology: Vec<PredictorEvalReport>,
     pub evolution_comparison: SearchComparisonReport,
     pub memory_reactivation_probe: MemoryReactivationProbe,
@@ -892,8 +959,7 @@ fn compute_side_mid_ratio(l: &[f32], r: &[f32]) -> f64 {
     }
 }
 
-/// Execute the full EMBER-05 controlled study, writing all 7 stereo float32 WAVs,
-/// discovery archives, predictor benchmarks, and `report.json` into `out_dir`.
+/// Execute the full EMBER-05/06/07 controlled study using default K=8 multi-horizon JEPA.
 pub fn run_ember_study(
     out_dir: &Path,
     rate: u32,
@@ -901,10 +967,29 @@ pub fn run_ember_study(
     seed: u64,
     evo_cfg: EvolutionConfig,
 ) -> Result<EmberStudyReport> {
+    run_ember_study_with_horizon(out_dir, rate, seconds, seed, evo_cfg, 8)
+}
+
+/// Execute the full EMBER-05/06/07 controlled study with configurable multi-step horizon `K`,
+/// comparing all 7 predictor arms (`P0..P6`), pre-guard perceptual telemetry, equal-budget
+/// perceptual evolution vs random control, blinded loudness-matched listening copies,
+/// resonant memory reactivation probe, and bit-exact pause/resume verification.
+pub fn run_ember_study_with_horizon(
+    out_dir: &Path,
+    rate: u32,
+    seconds: f64,
+    seed: u64,
+    evo_cfg: EvolutionConfig,
+    predictor_horizon: usize,
+) -> Result<EmberStudyReport> {
     require(seconds >= 2.0 && seconds <= 60.0, "study seconds must be in [2, 60]")?;
+    require(
+        (1..=16).contains(&predictor_horizon),
+        "predictor_horizon must be in 1..=16",
+    )?;
     fs::create_dir_all(out_dir)?;
 
-    // 1. Run matched-budget Evolutionary Search vs Random-Topology Control (EMBER-04)
+    // 1. Run matched-budget Evolutionary Search vs Random-Topology Control (EMBER-04 / EMBER-07)
     let evolution_comparison = run_matched_topology_search(seed, evo_cfg)?;
     let l0 = EmberGenome::reference_coupled_l0();
     let l_star = evolution_comparison.evolved_winner.genome.clone();
@@ -922,10 +1007,13 @@ pub fn run_ember_study(
     // 2. Build shared deterministic musical excitation bus ONCE (used identically across all 7 conditions)
     let bus = ExcitationBus::build_study_bus(rate, seconds, seed);
 
-    // 3. Train & benchmark all 5 predictors cleanly at study sample rate using strict splits:
-    //    - Calibration (separate excitation seed) -> fits & freezes ObsNormalizer + JEPA detached probe
-    //    - Adaptation/Train (3 distinct trajectories on L0) -> trains LinearARX, FrozenFeatures, DirectMLP, TinyJEPA
-    //    - Untouched FinalTest (distinct excitation seed on L0 AND unseen topology L*) -> multi-horizon evaluation
+    // 3. Train & benchmark all 7 predictor arms (P0..P6) cleanly at study sample rate:
+    //    - Calibration (separate excitation seeds) -> fits & freezes ObsNormalizer + JEPA detached probe
+    //    - Train (3 distinct trajectories on L0 preserved separately — never stitched!)
+    //    - Untouched FinalTest:
+    //        (a) in_dist L0 musical excitation
+    //        (b) free_decay L0 (initial chord strike followed by pure free decay under varying actions!)
+    //        (c) unseen_topology L* musical excitation
     let split_secs = seconds.min(4.0);
     let split_frames = (split_secs * f64::from(rate)).round() as usize;
     let cal_bus_1 = ExcitationBus::build_study_bus(rate, split_secs, seed ^ 0xca11_0001);
@@ -935,6 +1023,22 @@ pub fn run_ember_study(
     let train_bus_3 = ExcitationBus::build_study_bus(rate, split_secs, seed ^ 0x7a1a_0003);
     let test_bus = ExcitationBus::build_study_bus(rate, split_secs, seed ^ 0x7e57_0001);
 
+    // Dedicated free-decay bus: chord at 0.05s, then zero external excitation from 1.2s..end!
+    let free_decay_bus = {
+        let strike_only = vec![
+            BusNote { start_sec: 0.05, dur_sec: 0.45, hz: 110.0, vel: 0.88, tone: 0.50, motion: 0.42, pan: -0.15, kind: Kind::ConcertGrand },
+            BusNote { start_sec: 0.08, dur_sec: 0.45, hz: 164.81, vel: 0.84, tone: 0.52, motion: 0.45, pan: 0.15, kind: Kind::ConcertGrand },
+            BusNote { start_sec: 0.12, dur_sec: 0.40, hz: 220.0, vel: 0.80, tone: 0.55, motion: 0.50, pan: 0.0, kind: Kind::Orbit },
+        ];
+        let (rl, rr) = render_notes_to_stereo(rate, split_frames, &strike_only, seed ^ 0xf4ee_deca);
+        let dry_l: Vec<f32> = rl.iter().map(|&x| x * 0.44).collect();
+        let dry_r: Vec<f32> = rr.iter().map(|&x| x * 0.44).collect();
+        let excite_l: Vec<f32> = rl.iter().map(|&x| x * 0.82).collect();
+        let excite_r: Vec<f32> = rr.iter().map(|&x| x * 0.82).collect();
+        let digest = fnv_f32_pair(&excite_l, &excite_r);
+        ExcitationBus { rate, frames: split_frames, dry_l, dry_r, excite_l, excite_r, digest }
+    };
+
     let cal_traj_1 = collect_study_trajectory(&l0, &cal_bus_1, split_frames, seed ^ 0xca11_1111)?;
     let cal_traj_2 = collect_study_trajectory(&l0, &cal_bus_2, split_frames, seed ^ 0xca11_2222)?;
     let mut cal_obs = cal_traj_1.obs.clone();
@@ -942,17 +1046,31 @@ pub fn run_ember_study(
     let mut norm = ObsNormalizer::new();
     norm.fit_calibration(&cal_obs)?;
 
-    let train_traj_1 = collect_study_trajectory(&l0, &train_bus_1, split_frames, seed ^ 0x7101)?;
-    let train_traj_2 = collect_study_trajectory(&l0, &train_bus_2, split_frames, seed ^ 0x7102)?;
-    let train_traj_3 = collect_study_trajectory(&l0, &train_bus_3, split_frames, seed ^ 0x7103)?;
-    let mut train_transitions = train_traj_1.to_transitions();
-    train_transitions.extend(train_traj_2.to_transitions());
-    train_transitions.extend(train_traj_3.to_transitions());
+    let train_trajs = vec![
+        collect_study_trajectory(&l0, &train_bus_1, split_frames, seed ^ 0x7101)?,
+        collect_study_trajectory(&l0, &train_bus_2, split_frames, seed ^ 0x7102)?,
+        collect_study_trajectory(&l0, &train_bus_3, split_frames, seed ^ 0x7103)?,
+    ];
+    let mut train_transitions = Vec::new();
+    for tr in &train_trajs {
+        train_transitions.extend(tr.to_transitions());
+    }
 
-    // Final untouched test partitions (never seen during calibration, training, or evolution!)
+    // Final untouched test partitions
     let test_traj_in_dist = collect_study_trajectory(&l0, &test_bus, split_frames, seed ^ 0x9901)?;
+    let test_traj_free_decay =
+        collect_study_trajectory(&l0, &free_decay_bus, split_frames, seed ^ 0x9903)?;
     let test_traj_unseen =
         collect_study_trajectory(&l_star, &test_bus, split_frames, seed ^ 0x9902)?;
+
+    // Build EXACT SAME contiguous window schedules so P3 vs P5 (1-step) and P4 vs P6 (K-step)
+    // consume identical sampled windows, order, and update budgets (Astra EMBER-06 §1.4)!
+    let mut rng_sched_1 = Rng::new(seed ^ 0x5c4e_0001);
+    let sched_1step =
+        MultiHorizonCurriculum::for_max_horizon(1).build_schedule(&train_trajs, &mut rng_sched_1)?;
+    let mut rng_sched_k = Rng::new(seed ^ 0x5c4e_0008);
+    let sched_kstep = MultiHorizonCurriculum::for_max_horizon(predictor_horizon)
+        .build_schedule(&train_trajs, &mut rng_sched_k)?;
 
     let persistence = PersistencePredictor;
     let mut linear_arx = LinearArxPredictor::new();
@@ -961,27 +1079,57 @@ pub fn run_ember_study(
     let mut frozen_feat = FrozenFeaturesPredictor::new(seed ^ 0x3333);
     frozen_feat.fit(&train_transitions, &norm, 3.0)?;
 
-    let mut direct_mlp = DirectMlpPredictor::new(seed ^ 0x4444, AdamWConfig::default());
-    let mut rng_mlp = Rng::new(seed ^ 0x4455);
-    direct_mlp.train_transitions(&train_transitions, &norm, 160, 64, &mut rng_mlp)?;
+    // P3: DirectMlp 1-step
+    let mut direct_mlp_1 =
+        DirectMlpPredictor::new_named("direct_mlp_1step", seed ^ 0x4444, AdamWConfig::default());
+    direct_mlp_1.train_on_window_schedule(&train_trajs, &sched_1step, &norm)?;
 
-    let mut tiny_jepa = TinyJepaPredictor::new(seed ^ 0x5555, AdamWConfig::default());
-    let mut rng_jepa = Rng::new(seed ^ 0x5566);
-    tiny_jepa.train_transitions(&train_transitions, &norm, 160, 64, &mut rng_jepa)?;
-    // Fit detached ridge probe strictly on the separate calibration split, then freeze!
-    tiny_jepa.fit_detached_readout(&cal_obs, &norm, 2.0)?;
+    // P4: DirectMlp matched multi-step K-step BPTT
+    let mut direct_mlp_k = DirectMlpPredictor::new_named(
+        "direct_mlp_kstep",
+        seed ^ 0x4444,
+        AdamWConfig {
+            lr: 0.0008,
+            ..AdamWConfig::default()
+        },
+    );
+    direct_mlp_k.train_on_window_schedule(&train_trajs, &sched_kstep, &norm)?;
 
-    let horizons = [1usize, 5, 20, 100];
+    // P5: TinyJEPA 1-step
+    let mut tiny_jepa_1 =
+        TinyJepaPredictor::new_named("tiny_jepa_1step", seed ^ 0x5555, AdamWConfig::default());
+    tiny_jepa_1.train_on_window_schedule(&train_trajs, &sched_1step, &norm, None)?;
+    tiny_jepa_1.fit_detached_readout(&cal_obs, &norm, 2.0)?;
+
+    // P6: TinyJEPA multi-step K-step BPTT + L_growth
+    let mut tiny_jepa_k = TinyJepaPredictor::new_named(
+        "tiny_jepa_kstep",
+        seed ^ 0x5555,
+        AdamWConfig {
+            lr: 0.0008,
+            ..AdamWConfig::default()
+        },
+    );
+    tiny_jepa_k.train_on_window_schedule(&train_trajs, &sched_kstep, &norm, None)?;
+    tiny_jepa_k.fit_detached_readout(&cal_obs, &norm, 2.0)?;
+
+    let horizons = [1usize, 5, 8, 20, 50, 100];
     let predictors: Vec<&dyn DynamicsPredictor> = vec![
         &persistence,
         &linear_arx,
         &frozen_feat,
-        &direct_mlp,
-        &tiny_jepa,
+        &direct_mlp_1,
+        &direct_mlp_k,
+        &tiny_jepa_1,
+        &tiny_jepa_k,
     ];
     let predictor_benchmark_in_dist: Vec<PredictorEvalReport> = predictors
         .iter()
         .map(|p| evaluate_predictor_horizons(*p, std::slice::from_ref(&test_traj_in_dist), &norm, &horizons))
+        .collect();
+    let predictor_benchmark_free_decay: Vec<PredictorEvalReport> = predictors
+        .iter()
+        .map(|p| evaluate_predictor_horizons(*p, std::slice::from_ref(&test_traj_free_decay), &norm, &horizons))
         .collect();
     let predictor_benchmark_unseen_topology: Vec<PredictorEvalReport> = predictors
         .iter()
@@ -989,11 +1137,11 @@ pub fn run_ember_study(
         .collect();
 
     let jepa_collapse_diagnostics_in_dist =
-        compute_jepa_diagnostics(&tiny_jepa, &test_traj_in_dist.to_transitions(), &norm);
+        compute_jepa_diagnostics(&tiny_jepa_k, &test_traj_in_dist.to_transitions(), &norm);
     let jepa_collapse_diagnostics_unseen_topology =
-        compute_jepa_diagnostics(&tiny_jepa, &test_traj_unseen.to_transitions(), &norm);
+        compute_jepa_diagnostics(&tiny_jepa_k, &test_traj_unseen.to_transitions(), &norm);
 
-    // 4. Render all 7 controlled musical conditions with frozen predictor weights!
+    // 4. Render all 7 controlled musical conditions with frozen multi-step predictor weights!
     struct CondSpec<'a> {
         id: &'a str,
         label: &'a str,
@@ -1030,39 +1178,41 @@ pub fn run_ember_study(
         },
         CondSpec {
             id: "4_jepa_mpc_l0",
-            label: "Condition 4: Static coupled L0 + reservoir feedback + frozen Tiny JEPA MPC",
+            label: "Condition 4: Static coupled L0 + reservoir feedback + frozen Multi-Step Tiny JEPA MPC",
             genome: l0.clone(),
             feedback: true,
             predictive: true,
-            predictor: Some(&tiny_jepa),
+            predictor: Some(&tiny_jepa_k),
         },
         CondSpec {
             id: "4b_direct_mlp_l0",
-            label: "Condition 4b (Diagnostic Control): Static L0 + reservoir feedback + frozen Direct MLP MPC",
+            label: "Condition 4b (Diagnostic Control): Static L0 + reservoir feedback + frozen Multi-Step Direct MLP MPC",
             genome: l0.clone(),
             feedback: true,
             predictive: true,
-            predictor: Some(&direct_mlp),
+            predictor: Some(&direct_mlp_k),
         },
         CondSpec {
             id: "5_evolved_lstar",
-            label: "Condition 5: Evolved topology L* + reservoir feedback + frozen Tiny JEPA MPC",
+            label: "Condition 5: Evolved topology L* + reservoir feedback + frozen Multi-Step Tiny JEPA MPC",
             genome: l_star.clone(),
             feedback: true,
             predictive: true,
-            predictor: Some(&tiny_jepa),
+            predictor: Some(&tiny_jepa_k),
         },
         CondSpec {
             id: "5b_random_lrand",
-            label: "Condition 5b (Matched-Budget Random Control): Random-search winner L_rand + feedback + Tiny JEPA MPC",
+            label: "Condition 5b (Matched-Budget Random Control): Random-search winner L_rand + feedback + Multi-Step Tiny JEPA MPC",
             genome: l_rand.clone(),
             feedback: true,
             predictive: true,
-            predictor: Some(&tiny_jepa),
+            predictor: Some(&tiny_jepa_k),
         },
     ];
 
+    let study_strikes = [0.05_f64, 0.95, 3.50, 6.46, 8.05, 9.28, 11.50, 14.46];
     let mut condition_reports = Vec::with_capacity(specs.len());
+    let mut rendered_buffers: Vec<(String, Vec<f32>, Vec<f32>)> = Vec::with_capacity(specs.len());
     let mut all_finite = true;
     let mut no_neg_energy = true;
     let mut no_unaccounted_energy = true;
@@ -1073,7 +1223,8 @@ pub fn run_ember_study(
         let mut eng = EmberEngine::new(sp.genome.clone(), rate, sp.feedback, sp.predictive)?;
         let mut out_l = vec![0.0_f32; bus.frames];
         let mut out_r = vec![0.0_f32; bus.frames];
-        eng.render_slice(
+        let mut perc = PerceptualAccumulator::new(rate);
+        eng.render_slice_instrumented(
             &bus.dry_l,
             &bus.dry_r,
             &bus.excite_l,
@@ -1084,7 +1235,10 @@ pub fn run_ember_study(
             Some(&norm),
             None,
             None,
+            Some(&mut perc),
+            None,
         )?;
+        let (perceptual_metrics, perceptual_rewards) = perc.finalize(&study_strikes);
 
         let wav_path: PathBuf = out_dir.join(format!("{}.wav", sp.id));
         write_stereo_wav_atomic(&wav_path, rate, &out_l, &out_r)?;
@@ -1117,6 +1271,7 @@ pub fn run_ember_study(
             0.0
         };
 
+        rendered_buffers.push((sp.id.to_string(), out_l, out_r));
         condition_reports.push(ConditionReport {
             id: sp.id.to_string(),
             label: sp.label.to_string(),
@@ -1132,15 +1287,56 @@ pub fn run_ember_study(
             side_mid_ratio,
             energy_ledger,
             network,
+            perceptual_metrics,
+            perceptual_rewards,
             mpc_plans_executed: eng.controller.plans_executed,
             mpc_mean_action_delta: mpc_mean_delta,
         });
     }
 
+    // Export randomized loudness-matched blinded copies for unbiased listening (Astra EMBER-07 §2.5)
+    let blind_dir = out_dir.join("blind_loudness_matched");
+    fs::create_dir_all(&blind_dir)?;
+    let mut order: Vec<usize> = (0..rendered_buffers.len()).collect();
+    let mut blind_rng = Rng::new(seed ^ 0x6211_ad07);
+    for i in (1..order.len()).rev() {
+        let j = blind_rng.index(i + 1);
+        order.swap(i, j);
+    }
+    let target_rms = 0.12_f64;
+    let mut blind_manifest = Vec::new();
+    for (slot, &idx) in order.iter().enumerate() {
+        let (ref cid, ref bl, ref br) = rendered_buffers[idx];
+        let mut sq = 0.0_f64;
+        let mut peak = 0.0_f64;
+        for (&l, &r) in bl.iter().zip(br.iter()) {
+            sq += 0.5 * (f64::from(l) * f64::from(l) + f64::from(r) * f64::from(r));
+            peak = peak.max(f64::from(l).abs()).max(f64::from(r).abs());
+        }
+        let rms = (sq / bl.len().max(1) as f64).sqrt();
+        let gain = if rms > 1e-6 {
+            (target_rms / rms).min(0.92 / peak.max(1e-6))
+        } else {
+            1.0
+        };
+        let ml: Vec<f32> = bl.iter().map(|&x| (f64::from(x) * gain) as f32).collect();
+        let mr: Vec<f32> = br.iter().map(|&x| (f64::from(x) * gain) as f32).collect();
+        let label = format!("blind_{}", (b'A' + slot as u8) as char);
+        let p = blind_dir.join(format!("{label}.wav"));
+        write_stereo_wav_atomic(&p, rate, &ml, &mr)?;
+        blind_manifest.push(json!({
+            "blind_label": label,
+            "condition_id": cid,
+            "applied_gain": gain,
+            "original_rms": rms,
+        }));
+    }
+    save_json(&blind_dir.join("manifest_hidden.json"), &blind_manifest)?;
+
     // 5. Run Resonant Memory Reactivation Probe (Piano strike -> silence -> identical Orbit note)
     let memory_reactivation_probe = run_memory_reactivation_probe(rate, seed, &l_star)?;
 
-    // 6. Verify bit-identical non-block-aligned pause/resume on Condition 4 (Tiny JEPA MPC)
+    // 6. Verify bit-identical non-block-aligned pause/resume on Condition 4 (Multi-Step Tiny JEPA MPC)
     let replay_frames = bus.frames.min((rate as usize) * 2);
     let split_frame = (replay_frames / 2).min(19_333).max(1_007);
     let mut eng_full = EmberEngine::new(l0.clone(), rate, true, true)?;
@@ -1153,7 +1349,7 @@ pub fn run_ember_study(
         &bus.excite_r[..replay_frames],
         &mut full_l,
         &mut full_r,
-        Some(&tiny_jepa),
+        Some(&tiny_jepa_k),
         Some(&norm),
         None,
         None,
@@ -1169,13 +1365,13 @@ pub fn run_ember_study(
         &bus.excite_r[..split_frame],
         &mut part_l[..split_frame],
         &mut part_r[..split_frame],
-        Some(&tiny_jepa),
+        Some(&tiny_jepa_k),
         Some(&norm),
         None,
         None,
     )?;
     let ckpt = eng_part.snapshot();
-    let jepa_ckpt = tiny_jepa.snapshot();
+    let jepa_ckpt = tiny_jepa_k.snapshot();
     let norm_ckpt = norm.snapshot();
     let mut jepa_restored = TinyJepaPredictor::new(0, AdamWConfig::default());
     jepa_restored.restore(&jepa_ckpt)?;
@@ -1246,10 +1442,13 @@ pub fn run_ember_study(
         total_frames: bus.frames,
         shared_excitation_digest: bus.digest,
         jepa_trainable_params: JEPA_TRAINABLE_PARAMS,
-        jepa_updates: tiny_jepa.updates,
+        predictor_horizon,
+        reward_profile: evo_cfg.reward_profile,
+        jepa_updates: tiny_jepa_k.updates,
         jepa_collapse_diagnostics_in_dist,
         jepa_collapse_diagnostics_unseen_topology,
         predictor_benchmark_in_dist,
+        predictor_benchmark_free_decay,
         predictor_benchmark_unseen_topology,
         evolution_comparison,
         memory_reactivation_probe,

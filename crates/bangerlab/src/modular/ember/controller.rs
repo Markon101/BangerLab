@@ -281,7 +281,7 @@ impl EmberMpcController {
 
         for (ci, cand) in cands.iter().enumerate() {
             let seq = vec![*cand; h];
-            let preds = predictor.rollout_obs(&obs_norm, &seq);
+            let preds = predictor.rollout_obs(&obs_norm, &seq, Some(norm));
             let mut cost = 0.0_f64;
 
             for (step_idx, p_norm) in preds.iter().enumerate() {

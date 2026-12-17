@@ -489,6 +489,68 @@ impl PartialNetworkCore {
         bands
     }
 
+    /// Documented nonnegative local per-partial mechanical energy allocation (`N = 64`),
+    /// splitting each edge's coupling potential energy `0.5 * kappa * w_norm * (q_a - q_b)^2`
+    /// equally (`0.25`) between its endpoints so `sum(e_local) == mechanical_energy()` identically!
+    pub fn local_partial_energies_64(&self) -> [f64; NUM_PARTIALS] {
+        let mut e = [0.0_f64; NUM_PARTIALS];
+        for i in 0..NUM_PARTIALS {
+            e[i] = 0.5 * (self.v[i] * self.v[i] + self.omega_sq[i] * self.q[i] * self.q[i]);
+        }
+        let k = self.kappa_effective;
+        if k > 0.0 {
+            for (idx, edge) in self.edges.iter().enumerate() {
+                let a = usize::from(edge.a);
+                let b = usize::from(edge.b);
+                let dq = self.q[a] - self.q[b];
+                let half_edge_e = 0.25 * k * self.norm_edge_weights[idx] * dq * dq;
+                e[a] += half_edge_e;
+                e[b] += half_edge_e;
+            }
+        }
+        e
+    }
+
+    /// Build dense effective coupling operator `K_coupling = kappa_eff * L_bar` (`64x64`).
+    pub fn effective_coupling_operator(&self) -> Vec<f64> {
+        let mut mat = vec![0.0_f64; NUM_PARTIALS * NUM_PARTIALS];
+        let k = self.kappa_effective;
+        if k > 0.0 {
+            for i in 0..NUM_PARTIALS {
+                mat[i * NUM_PARTIALS + i] = k * self.norm_degrees[i];
+            }
+            for (idx, e) in self.edges.iter().enumerate() {
+                let off = -k * self.norm_edge_weights[idx];
+                let a = usize::from(e.a);
+                let b = usize::from(e.b);
+                mat[a * NUM_PARTIALS + b] += off;
+                mat[b * NUM_PARTIALS + a] += off;
+            }
+        }
+        mat
+    }
+
+    /// Exact Frobenius distance `||K_new - K_old||_F` between two effective stiffness operators
+    /// (`K = Omega^2 + kappa_eff L_bar`) and its normalized relative ratio `||dK||_F / (||K_old||_F + eps)`.
+    pub fn stiffness_operator_distance(&self, other: &Self) -> (f64, f64) {
+        let mut ka = self.effective_coupling_operator();
+        let mut kb = other.effective_coupling_operator();
+        for i in 0..NUM_PARTIALS {
+            ka[i * NUM_PARTIALS + i] += self.omega_sq[i];
+            kb[i * NUM_PARTIALS + i] += other.omega_sq[i];
+        }
+        let mut diff_sq = 0.0_f64;
+        let mut base_sq = 0.0_f64;
+        for (x, y) in ka.iter().zip(kb.iter()) {
+            let d = x - y;
+            diff_sq += d * d;
+            base_sq += y * y;
+        }
+        let frob = diff_sq.sqrt();
+        let rel = frob / (base_sq.sqrt() + 1e-12);
+        (frob, rel)
+    }
+
     /// Advance one exact implicit midpoint sample with forcing vector `f_m`.
     /// When `track_energy` is true, verifies exact discrete energy identity on this step.
     pub fn step_forcing(&mut self, f_m: &[f64; NUM_PARTIALS], track_energy: bool) -> Result<()> {
