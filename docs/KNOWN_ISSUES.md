@@ -1,5 +1,7 @@
 # Known issues
 
+- [Homecoming](experiments/parallax-02.md) models a free-field horizontal array. The side signal alone was subtle in the full mix. Take E adds direct panning.
+
 - [Parallax](experiments/parallax-01.md) assumes the bundled Prism Relay score. Its stereo lead can sound doubled. Localization and human preference remain unverified.
 
 - Story is a specific composition based on the bundled Prism Relay. Its seed varies exchanges and seeded timbres within a fixed form. MIDI omits the gain automation that withholds the first drop. Compare WAVs or render the saved scores.
