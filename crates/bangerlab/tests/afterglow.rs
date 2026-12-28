@@ -240,6 +240,33 @@ fn causal_sound_to_score_proof_coupled_vs_control() {
     verify_bundle_invariants(&dir_coupled, true);
     verify_bundle_invariants(&dir_control, true);
 
+    // Round 2 Foreground Self-Sample Verification: Act IV self-sample RMS must be >= 0.025!
+    let (_, self_sample_wav) = read_float_wav(&dir_coupled.join("stems/15-self-sample.wav"));
+    let act4_start_bar = trace_coupled.act_bars[3];
+    let coda_bar = trace_coupled.coda_start_bar;
+    let act4_start_frame = trace_coupled
+        .epochs
+        .iter()
+        .find(|e| e.start_bar >= act4_start_bar)
+        .unwrap()
+        .start_frame;
+    let coda_frame = trace_coupled
+        .epochs
+        .iter()
+        .find(|e| e.start_bar >= coda_bar)
+        .map_or(self_sample_wav.len(), |e| e.start_frame);
+    assert!(coda_frame > act4_start_frame);
+    let act4_slice = &self_sample_wav[act4_start_frame..coda_frame];
+    let act4_sq: f64 = act4_slice
+        .iter()
+        .map(|&[l, r]| 0.5 * (f64::from(l) * f64::from(l) + f64::from(r) * f64::from(r)))
+        .sum();
+    let act4_rms = (act4_sq / act4_slice.len() as f64).sqrt() as f32;
+    assert!(
+        act4_rms >= 0.025,
+        "Act IV self-sampled central hook must be clearly foreground-audible (act4_rms={act4_rms:.4} < 0.025)"
+    );
+
     let _ = fs::remove_dir_all(&dir_coupled);
     let _ = fs::remove_dir_all(&dir_control);
 }
@@ -331,19 +358,26 @@ fn style_drift_odd_meter_clean() {
 #[test]
 fn weirdness_sweep_and_no_stems() {
     let mut traces = Vec::new();
+    let mut scores = Vec::new();
+    let mut masters = Vec::new();
     for (i, w) in [0.20_f32, 0.55, 0.85].into_iter().enumerate() {
         let dir = temp_dir(&format!("weird-{i}"));
-        let mut opts = fast_opts(AfterglowStyle::Velvet, 7777, 8);
+        let mut opts = fast_opts(AfterglowStyle::Velvet, 7777, 12);
         opts.weirdness = w;
         opts.write_stems = i == 0; // also test write_stems = false on i > 0!
         afterglow::generate(&dir, &opts).unwrap();
         verify_bundle_invariants(&dir, i == 0);
         let trace: AfterglowTrace = load_json(&dir.join("afterglow-trace.json")).unwrap();
+        let score: Score = load_json(&dir.join("score.json")).unwrap();
+        let (_, master) = read_float_wav(&dir.join("master.wav"));
         assert!(!trace.discoveries.is_empty());
         traces.push(trace);
+        scores.push(score);
+        masters.push(master);
         let _ = fs::remove_dir_all(&dir);
     }
-    // Low weirdness vs high weirdness should preserve microtonal cents more faithfully at high w
+
+    // 1. Strict microtonal spread: w=0.20 is pure equal temperament (0c), w=0.85 preserves bold microtonality
     let low_cents_sum: i32 = traces[0]
         .discoveries
         .iter()
@@ -354,9 +388,56 @@ fn weirdness_sweep_and_no_stems() {
         .iter()
         .map(|d| i32::from(d.adopted_cents.abs()))
         .sum();
+    assert_eq!(
+        low_cents_sum, 0,
+        "w=0.20 should snap to pure equal temperament (got {low_cents_sum})"
+    );
     assert!(
-        high_cents_sum >= low_cents_sum,
-        "high weirdness should preserve more microtonal cents ({high_cents_sum} vs {low_cents_sum})"
+        high_cents_sum > 40,
+        "w=0.85 should preserve strong emergent microtonality (got {high_cents_sum})"
+    );
+
+    // 2. Composed symbolic note divergence between w=0.20 and w=0.85 (note_diff >= 10)
+    let note_tuples = |s: &Score| -> Vec<(usize, u32, u8, i16)> {
+        s.tracks
+            .iter()
+            .enumerate()
+            .flat_map(|(ti, tr)| {
+                tr.notes
+                    .iter()
+                    .map(move |n| (ti, n.tick, n.pitch.midi, n.pitch.cents))
+            })
+            .collect()
+    };
+    let a_notes = note_tuples(&scores[0]);
+    let b_notes = note_tuples(&scores[2]);
+    let shared = a_notes.len().min(b_notes.len());
+    let mut note_diff = a_notes.len().abs_diff(b_notes.len());
+    for i in 0..shared {
+        if a_notes[i] != b_notes[i] {
+            note_diff += 1;
+        }
+    }
+    assert!(
+        note_diff >= 10,
+        "weirdness 0.20 vs 0.85 must produce >= 10 distinct composed notes (got {note_diff})"
+    );
+
+    // 3. Rendered audio divergence between w=0.20 and w=0.85 (rms_diff >= 0.025)
+    assert_eq!(masters[0].len(), masters[2].len());
+    let diff_sq: f64 = masters[0]
+        .iter()
+        .zip(masters[2].iter())
+        .map(|(a, b)| {
+            let dl = f64::from(a[0] - b[0]);
+            let dr = f64::from(a[1] - b[1]);
+            0.5 * (dl * dl + dr * dr)
+        })
+        .sum();
+    let rms_diff = (diff_sq / masters[0].len() as f64).sqrt() as f32;
+    assert!(
+        rms_diff >= 0.025,
+        "weirdness 0.20 vs 0.85 audio must diverge unmistakably (rms_diff={rms_diff:.4} < 0.025)"
     );
 }
 
