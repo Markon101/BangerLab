@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| AFG-01 | [Afterglow](afterglow-01.md) | Closed-loop two-bar sound-to-score ecology, 24-mode `ModalChamber`, causal self-sampled Act IV hook, autonomous 3D spectral mixing desk (`bangerlab desk`), and `hyper_glass`/`prism_pluck` voices (33 voices, 71 modular catalog entries). Four flagship styles (`velvet`, `prism`, `obsidian`, `drift`), matched `--listen-coupling 0` control, unconfounded 15-vs-15 blind desk A/B, and `--weirdness` sweep (`0.20/0.48/0.85`) rose from `6.55` → `7.37` → `8.27 / 10` across three multimodal listening rounds; 5/5 `verify-bundle.py` PASS, bit-exact replay, and 111/111 Rust+Python tests PASS. Human listening preference pending. |
 | UND-01 | [Undertow](undertow-01.md) | Two feedback-driven arrangements, a control and four listening rounds. A one-bar return prompted a change in how rests influence the next entrance. |
 | PAR-03 | [Sugar Circuit](parallax-03.md) | Independent harmonic motion and Voltage on Homecoming plus seven fresh seed recipes. Sideways replay matched score and PCM exactly. |
 | PAR-02 | [Homecoming](parallax-02.md) | Five return-section takes compare melodic memory, delay-focused emitters and direct panning. |

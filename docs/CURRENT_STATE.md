@@ -1,5 +1,7 @@
 # Current state
 
+[Afterglow](experiments/afterglow-01.md) (`AFG-01`) closes a causal two-bar acoustic sound-to-score loop in native Rust (`bangerlab afterglow`)—feeding FFT-discovered resonant tails from a 24-mode `ModalChamber` into later harmony, replies, and a strictly causal self-sampled Act IV vocal-ghost hook—paired with an autonomous 3D spectral mixing desk (`bangerlab desk`) and two new modern electronic voices (`hyper_glass`, `prism_pluck`, expanding BangerLab to **33** built-in voices and **71** self-describing modular catalog entries). Across a three-round multimodal listening study, the four flagship styles rose from `6.55` to `8.27 / 10` (`Obsidian` `8.46`, `Velvet` `8.30`, `Drift` `8.26`, `Prism` `8.04`, vs `7.68` matched zero-coupling control), with 5/5 `verify-bundle.py` passes, bit-exact replay, and 111/111 Rust+Python tests passing; human listening preference remains open.
+
 [Undertow](experiments/undertow-01.md) lets held notes and rests affect later harmony and rhythm. The opt-in composer, bar trace and two stereo returns are procedural. Slow Glass was the preferred listening take for both model reviewers.
 
 [Sugar Circuit](experiments/parallax-03.md) adds the native `scatter` command, independent overtone movement, optional Voltage synthesis and seven replayable arrangements across five composers.
@@ -34,7 +36,8 @@ Use `vary SCORE --reply-to TRACK --out NEW_SCORE` for optional [Orbit replies](e
 
 Genesis is a runnable native Termux workspace. The supported offline flow is
 `compose → render` or `generate`. There are five data-driven genre presets,
-thirty-one voice kernels (including `flue_organ`, `grand_piano`, and `concert_grand`),
+thirty-three voice kernels (including `hyper_glass`, `prism_pluck`, `flue_organ`,
+`grand_piano`, and `concert_grand`),
 per-track `drive`/`chorus`/`delay`/`hpf_hz`/`air`
 processing, modulated `HallReverb` and `MasterGlue` (`master_glue`),
 a bounded independent signal patch runner, evolutionary patch & structural composer search (`bangerlab genome`), Frontier v1/v2

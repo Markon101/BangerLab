@@ -1,5 +1,7 @@
 # Known issues
 
+- [Afterglow](experiments/afterglow-01.md) and `bangerlab desk` operate on a two-bar causal epoch cadence rather than sample-level composer feedback, and draw from a fixed four-style vocabulary (`velvet`, `prism`, `obsidian`, `drift`). On already cleanly unmasked arrangements (Round 3), the autonomous desk's Mid-only carving averages `0.46 dB` and settled into a subtle blind A/B near-tie against the static 15-stem sum (whereas Round 2's denser mix showed a clear autonomous desk win). Independent Codex/Astra second-ear review was blocked by external quota/output limits, and human listening preference remains open.
+
 - [Undertow](experiments/undertow-01.md) still has a recognizable family sound. The last two bars can truncate a late entrance. Its optional granular and sampled returns are offline additions outside the MIDI and native renderer.
 
 - [Scatter](experiments/parallax-03.md) estimates harmonics on mixed track stems. Chord overlaps and effects can share bins. Use the gain-scaled listening files because internal float mixes can exceed unity.
