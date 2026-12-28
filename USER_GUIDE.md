@@ -112,7 +112,7 @@ bangerlab generate [OPTIONS] --out <OUT>
 
 | Option | Default | Description |
 |---|---|---|
-| `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `afterhours-legacy`, `colossus`, `nca` |
+| `--composer <METHOD>` | `phrase` | `phrase`, `phrase-legacy`, `slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`, `afterhours-legacy`, `colossus`, `nca`, `undertow` |
 | `--memory` | Off except in Afterhours | Recall earlier lead figures |
 | `--long-bass` | Off except in Afterhours | Tune existing sub impacts and add a held rumble in a suitable quiet passage |
 | `--key-strength <0..1>` | 0 | Pull selected melody targets toward the tonic scale and the active chord |
@@ -148,8 +148,29 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `monolith` | 2 | Lower-register (`D2..C3`) modern electronic arrangement: rest-driven `Cascade` hooks, sidechained 48-partial `SpectralPad`, `WavePacket` impacts, `Reese` sub/unison bass, `PunchKick`, `CrispSnare`, swung microtimed hats, track `drive`, 2-beat pre-drop silence breath, and a 1-bar false drop + key lift |
 | `afterhours` | 2 | Dark electronic studio arrangement with musical memory, tuned drops, and held rumble where there is space |
 | `afterhours-legacy` | 2 | Original Afterhours arrangement for replay and for applying one variation at a time |
+| `undertow` | 2 | Sustained lead, changing harmony and a rhythm section that responds to suspension and silence |
 | `nca` | 2 | A persistent neural cellular automaton sets lead pitches and accents over an Afterhours backing |
 | `colossus` | 2 | 14-track widescreen orchestral/hybrid cinematic architecture (`master_glue: true`, `4/4->6/8->5/4->4/4` transitions, `AnalogBrass` braaams, `AirChoir`+`Formant`, `Cascade`, `Orbit`, `SubBoom`) |
+
+### Undertow
+
+Held notes and rests can change the next chord or the moment the drums
+arrive. To replay the native arrangement of Slow Glass, choose unused
+paths in your shared BangerLab directory.
+
+```sh
+d=/sdcard/Download/BangerLab
+bangerlab generate --composer undertow --bars 28 --seed 7319 --root F3 \
+  --genre ambient:0.73,cinematic:0.27 --creativity .67 \
+  --coupling .85 --sustain .82 --undertow-trace "$d/slow-glass-trace.json" \
+  --out "$d/slow-glass"
+```
+
+Adjust `--sustain` to change the length of held notes and harmony.
+Adjust `--coupling` to change how strongly the arrangement responds to
+the lead. Both accept 0–1. The trace records the decisions before optional
+score edits. See [Undertow](docs/experiments/undertow-01.md) to add
+the sampled stereo responses and cut-up hook from the study.
 
 ### `genome` (Emergent Evolutionary Composition)
 

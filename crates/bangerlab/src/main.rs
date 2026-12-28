@@ -720,6 +720,15 @@ struct CompositionArgs {
     gates: GateArgs,
     #[arg(long, value_enum, default_value_t = Method::Phrase)]
     composer: Method,
+    /// Undertow only. Influence of held notes on form and reharmonization (0..1).
+    #[arg(long)]
+    coupling: Option<f32>,
+    /// Undertow only. Length of the lead's held syllables (0..1).
+    #[arg(long)]
+    sustain: Option<f32>,
+    /// Undertow only. Write bar decisions before optional score edits.
+    #[arg(long)]
+    undertow_trace: Option<PathBuf>,
     /// Recall earlier melody figures. Enabled by default for Afterhours.
     #[arg(long)]
     memory: bool,
@@ -800,6 +809,7 @@ enum Method {
     Afterhours,
     AfterhoursLegacy,
     Colossus,
+    Undertow,
     Nca,
 }
 
@@ -842,6 +852,11 @@ impl CompositionArgs {
                     && self.nca.settings() == nca::Settings::default()),
             "NCA options require --composer nca",
         )?;
+        require(
+            self.composer == Method::Undertow
+                || (self.coupling.is_none() && self.sustain.is_none() && self.undertow_trace.is_none()),
+            "coupling, sustain and undertow-trace require --composer undertow",
+        )?;
         let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
         let root = self.root.as_deref().map(parse_note).transpose()?;
         let options = ComposeOptions {
@@ -861,6 +876,20 @@ impl CompositionArgs {
             Method::Afterhours => music::atlas::Atlas::Afterhours.compose(options)?,
             Method::AfterhoursLegacy => music::atlas::Atlas::AfterhoursLegacy.compose(options)?,
             Method::Colossus => music::atlas::Atlas::Colossus.compose(options)?,
+            Method::Undertow => {
+                let mut composer = music::undertow::Undertow::default();
+                if let Some(c) = self.coupling {
+                    composer.coupling = c;
+                }
+                if let Some(s) = self.sustain {
+                    composer.sustain = s;
+                }
+                let (score, trace) = composer.plan(options)?;
+                if let Some(path) = &self.undertow_trace {
+                    save_json(path, &trace)?;
+                }
+                score
+            }
             Method::Nca => self.nca.composer().compose(options)?,
         };
         if self.composer != Method::Afterhours && (self.memory || self.long_bass) {

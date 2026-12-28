@@ -7,6 +7,7 @@ pub mod orchestration;
 pub mod reprise;
 pub mod story;
 pub mod tension;
+pub mod undertow;
 pub mod variation;
 use crate::{
     dsp::{Instrument, Kind},

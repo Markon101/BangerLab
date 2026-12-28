@@ -1,5 +1,7 @@
 # Known issues
 
+- [Undertow](experiments/undertow-01.md) still has a recognizable family sound. The last two bars can truncate a late entrance. Its optional granular and sampled returns are offline additions outside the MIDI and native renderer.
+
 - [Scatter](experiments/parallax-03.md) estimates harmonics on mixed track stems. Chord overlaps and effects can share bins. Use the gain-scaled listening files because internal float mixes can exceed unity.
 
 - [Homecoming](experiments/parallax-02.md) models a free-field horizontal array. The side signal alone was subtle in the full mix. Take E adds direct panning.

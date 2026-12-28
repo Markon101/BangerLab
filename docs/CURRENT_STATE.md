@@ -1,5 +1,7 @@
 # Current state
 
+[Undertow](experiments/undertow-01.md) lets held notes and rests affect later harmony and rhythm. The opt-in composer, bar trace and two stereo returns are procedural. Slow Glass was the preferred listening take for both model reviewers.
+
 [Sugar Circuit](experiments/parallax-03.md) adds the native `scatter` command, independent overtone movement, optional Voltage synthesis and seven replayable arrangements across five composers.
 
 [Homecoming](experiments/parallax-02.md) develops four repetitions of Prism Relay with separate variation, harmonic freedom and focused speaker array controls.

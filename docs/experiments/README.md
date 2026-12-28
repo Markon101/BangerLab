@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| UND-01 | [Undertow](undertow-01.md) | Two feedback-driven arrangements, a control and four listening rounds. A one-bar return prompted a change in how rests influence the next entrance. |
 | PAR-03 | [Sugar Circuit](parallax-03.md) | Independent harmonic motion and Voltage on Homecoming plus seven fresh seed recipes. Sideways replay matched score and PCM exactly. |
 | PAR-02 | [Homecoming](parallax-02.md) | Five return-section takes compare melodic memory, delay-focused emitters and direct panning. |
 | PAR-01 | [Parallax](parallax-01.md) | Five Prism Relay takes isolate melody and motion. Mono sums preserved within two 24-bit counts. |
