@@ -14,6 +14,7 @@ pub mod neural;
 pub mod oracle;
 pub mod render;
 pub mod rng;
+pub mod sampler;
 pub mod scatter;
 
 use serde::{de::DeserializeOwned, Serialize};
