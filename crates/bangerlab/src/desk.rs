@@ -2364,6 +2364,394 @@ pub fn process_bundle(bundle: &Path, out: &Path, opts: &DeskOptions) -> Result<D
     Ok(report)
 }
 
+// ============================================================================
+// 4. Causal Beat-Level Streaming Audio Feature Extractor (AFG-02 Crosstalk)
+// ============================================================================
+
+const BEAT_LISTENER_RING_LEN: usize = 4096;
+const BEAT_LISTENER_BINS: usize = BEAT_LISTENER_RING_LEN / 2 + 1;
+
+/// Causal beat-level acoustic observation extracted from the rolling mix and
+/// sympathetic chamber ring buffers.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BeatAudioMetrics {
+    pub sub_rms: f32,
+    pub low_mid_rms: f32,
+    pub mid_rms: f32,
+    pub high_rms: f32,
+    pub rms: f32,
+    pub peak: f32,
+    pub stereo_width: f32,
+    pub spectral_flux: f32,
+    pub space_openness: f32,
+    pub top_chamber_peak: Option<AcousticPeak>,
+}
+
+/// Strictly causal streaming beat-level audio feature extractor with rolling
+/// 4096-frame mix and chamber ring buffers, pre-planned 4096-point forward FFT,
+/// pre-allocated Hann window/scratch buffers, previous beat magnitude spectrum,
+/// and adaptive foreground midrange EMA floor.
+pub struct BeatListener {
+    rate: u32,
+    mix_ring: Vec<Stereo>,
+    mix_cursor: usize,
+    mix_filled: usize,
+    chamber_ring: Vec<Stereo>,
+    chamber_cursor: usize,
+    chamber_filled: usize,
+    chamber_linear: Vec<Stereo>,
+    fft: std::sync::Arc<dyn rustfft::Fft<f64>>,
+    fft_buf: Vec<Complex64>,
+    fft_scratch: Vec<Complex64>,
+    hann_window: Vec<f64>,
+    hann_sq_sum: f64,
+    prev_mag: Vec<f32>,
+    mid_ema: f32,
+}
+
+fn push_ring_samples(
+    ring: &mut [Stereo],
+    cursor: &mut usize,
+    filled: &mut usize,
+    samples: &[Stereo],
+) {
+    let len = ring.len();
+    if samples.is_empty() || len == 0 {
+        return;
+    }
+    if samples.len() >= len {
+        let tail = &samples[samples.len() - len..];
+        *cursor = (*cursor + (samples.len() % len)) % len;
+        let first = len - *cursor;
+        ring[*cursor..].copy_from_slice(&tail[..first]);
+        ring[..*cursor].copy_from_slice(&tail[first..]);
+        *filled = len;
+    } else {
+        let first = (len - *cursor).min(samples.len());
+        ring[*cursor..*cursor + first].copy_from_slice(&samples[..first]);
+        let rem = samples.len() - first;
+        if rem > 0 {
+            ring[..rem].copy_from_slice(&samples[first..]);
+        }
+        *cursor = (*cursor + samples.len()) % len;
+        *filled = (*filled + samples.len()).min(len);
+    }
+}
+
+impl BeatListener {
+    /// Creates a new causal `BeatListener` with 4096-frame mix and chamber ring
+    /// buffers and a pre-planned 4096-point forward FFT.
+    pub fn new(rate: u32) -> Self {
+        let mut planner = FftPlanner::<f64>::new();
+        let fft = planner.plan_fft_forward(BEAT_LISTENER_RING_LEN);
+        let scratch_len = fft.get_inplace_scratch_len();
+        let mut hann_window = Vec::with_capacity(BEAT_LISTENER_RING_LEN);
+        let mut hann_sq_sum = 0.0_f64;
+        for i in 0..BEAT_LISTENER_RING_LEN {
+            let w = 0.5 - 0.5 * (TAU * i as f64 / BEAT_LISTENER_RING_LEN as f64).cos();
+            hann_window.push(w);
+            hann_sq_sum += w * w;
+        }
+        Self {
+            rate,
+            mix_ring: vec![[0.0; 2]; BEAT_LISTENER_RING_LEN],
+            mix_cursor: 0,
+            mix_filled: 0,
+            chamber_ring: vec![[0.0; 2]; BEAT_LISTENER_RING_LEN],
+            chamber_cursor: 0,
+            chamber_filled: 0,
+            chamber_linear: vec![[0.0; 2]; BEAT_LISTENER_RING_LEN],
+            fft,
+            fft_buf: vec![Complex64::new(0.0, 0.0); BEAT_LISTENER_RING_LEN],
+            fft_scratch: vec![Complex64::new(0.0, 0.0); scratch_len],
+            hann_window,
+            hann_sq_sum,
+            prev_mag: vec![0.0_f32; BEAT_LISTENER_BINS],
+            mid_ema: 0.0,
+        }
+    }
+
+    /// Appends rendered mix samples causally into the rolling 4096-frame mix ring.
+    /// Bit-identical whether pushed in one beat chunk or split into arbitrary sub-chunks.
+    pub fn push_mix(&mut self, samples: &[Stereo]) {
+        push_ring_samples(
+            &mut self.mix_ring,
+            &mut self.mix_cursor,
+            &mut self.mix_filled,
+            samples,
+        );
+    }
+
+    /// Appends rendered `ModalChamber` + tail samples causally into the rolling
+    /// 4096-frame chamber ring. Bit-identical under arbitrary sub-chunk splits.
+    pub fn push_chamber(&mut self, samples: &[Stereo]) {
+        push_ring_samples(
+            &mut self.chamber_ring,
+            &mut self.chamber_cursor,
+            &mut self.chamber_filled,
+            samples,
+        );
+    }
+
+    /// Computes strictly causal, strictly finite `BeatAudioMetrics` from the
+    /// already-pushed mix and chamber ring samples, updating the previous beat
+    /// magnitude spectrum (`prev_mag`) and adaptive midrange floor (`mid_ema`).
+    pub fn observe(&mut self, excluded_hz: &[f32]) -> BeatAudioMetrics {
+        if self.rate == 0 {
+            return BeatAudioMetrics {
+                sub_rms: 0.0,
+                low_mid_rms: 0.0,
+                mid_rms: 0.0,
+                high_rms: 0.0,
+                rms: 0.0,
+                peak: 0.0,
+                stereo_width: 0.0,
+                spectral_flux: 0.0,
+                space_openness: 1.0,
+                top_chamber_peak: None,
+            };
+        }
+
+        // 1. Strongest emergent chamber peak via `analyze_tail_spectrum`
+        //    in 160..2400 Hz, excluding ±65 cents around `excluded_hz`.
+        let top_chamber_peak = if self.chamber_filled > 0 {
+            let filled = self.chamber_filled;
+            if filled < BEAT_LISTENER_RING_LEN {
+                self.chamber_linear[..filled].copy_from_slice(&self.chamber_ring[..filled]);
+            } else {
+                let first = BEAT_LISTENER_RING_LEN - self.chamber_cursor;
+                self.chamber_linear[..first]
+                    .copy_from_slice(&self.chamber_ring[self.chamber_cursor..]);
+                if self.chamber_cursor > 0 {
+                    self.chamber_linear[first..BEAT_LISTENER_RING_LEN]
+                        .copy_from_slice(&self.chamber_ring[..self.chamber_cursor]);
+                }
+            }
+            analyze_tail_spectrum(
+                &self.chamber_linear[..filled],
+                self.rate,
+                excluded_hz,
+                160.0,
+                2400.0,
+            )
+            .peaks
+            .into_iter()
+            .next()
+        } else {
+            None
+        };
+
+        if self.mix_filled == 0 {
+            return BeatAudioMetrics {
+                sub_rms: 0.0,
+                low_mid_rms: 0.0,
+                mid_rms: 0.0,
+                high_rms: 0.0,
+                rms: 0.0,
+                peak: 0.0,
+                stereo_width: 0.0,
+                spectral_flux: 0.0,
+                space_openness: 1.0,
+                top_chamber_peak,
+            };
+        }
+
+        // 2. Time-domain RMS, peak, Mid/Side stereo width, and Hann-windowed stereo FFT input.
+        let win_len = self.mix_filled;
+        let full_window = win_len == BEAT_LISTENER_RING_LEN;
+        let (part_a, part_b): (&[Stereo], &[Stereo]) = if full_window {
+            (
+                &self.mix_ring[self.mix_cursor..],
+                &self.mix_ring[..self.mix_cursor],
+            )
+        } else {
+            (&self.mix_ring[..win_len], &[])
+        };
+
+        let mut sum_sq = 0.0_f64;
+        let mut mid_sq = 0.0_f64;
+        let mut side_sq = 0.0_f64;
+        let mut peak = 0.0_f64;
+        let mut win_sq_sum = if full_window { self.hann_sq_sum } else { 0.0 };
+
+        for (i, &[l_raw, r_raw]) in part_a.iter().chain(part_b.iter()).enumerate() {
+            let l = if l_raw.is_finite() {
+                f64::from(l_raw)
+            } else {
+                0.0
+            };
+            let r = if r_raw.is_finite() {
+                f64::from(r_raw)
+            } else {
+                0.0
+            };
+            peak = peak.max(l.abs()).max(r.abs());
+            sum_sq += 0.5 * (l * l + r * r);
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r);
+            mid_sq += mid * mid;
+            side_sq += side * side;
+
+            let w = if full_window {
+                self.hann_window[i]
+            } else {
+                let w_part = if win_len > 1 {
+                    0.5 - 0.5 * (TAU * i as f64 / win_len as f64).cos()
+                } else {
+                    1.0
+                };
+                win_sq_sum += w_part * w_part;
+                w_part
+            };
+            self.fft_buf[i] = Complex64::new(l * w, r * w);
+        }
+        if !full_window {
+            for slot in &mut self.fft_buf[win_len..] {
+                *slot = Complex64::new(0.0, 0.0);
+            }
+        }
+
+        let n_frames = win_len as f64;
+        let rms = (sum_sq / n_frames).sqrt();
+        let mid_rms_ch = (mid_sq / n_frames).sqrt();
+        let side_rms_ch = (side_sq / n_frames).sqrt();
+        let stereo_width = side_rms_ch / (mid_rms_ch + 1e-9);
+
+        // 3. Pre-planned 4096-point forward FFT & Parseval-calibrated stereo spectrum.
+        self.fft
+            .process_with_scratch(&mut self.fft_buf, &mut self.fft_scratch);
+
+        let half = BEAT_LISTENER_RING_LEN / 2;
+        let bin_hz = f64::from(self.rate) / BEAT_LISTENER_RING_LEN as f64;
+        let parseval_den = (BEAT_LISTENER_RING_LEN as f64 * win_sq_sum).max(1e-24);
+
+        let mut sub_p = 0.0_f64;
+        let mut low_mid_p = 0.0_f64;
+        let mut mid_p = 0.0_f64;
+        let mut high_p = 0.0_f64;
+        let mut fg_mid_p = 0.0_f64;
+
+        let mut pos_diff_sq = 0.0_f64;
+        let mut cur_mag_sq = 0.0_f64;
+        let mut prev_mag_sq = 0.0_f64;
+
+        self.prev_mag[0] = 0.0;
+        for k in 1..=half {
+            let p = if k == half {
+                0.5 * self.fft_buf[half].norm_sqr()
+            } else {
+                0.25 * (self.fft_buf[k].norm_sqr()
+                    + self.fft_buf[BEAT_LISTENER_RING_LEN - k].norm_sqr())
+            };
+            let mult = if k == half { 1.0 } else { 2.0 };
+            let bp = (mult * p / parseval_den).max(0.0);
+            let hz = k as f64 * bin_hz;
+
+            if hz < 130.0 {
+                sub_p += bp;
+            } else if hz < 420.0 {
+                low_mid_p += bp;
+            } else if hz < 2200.0 {
+                mid_p += bp;
+            } else {
+                high_p += bp;
+            }
+            if (300.0..=2600.0).contains(&hz) {
+                fg_mid_p += bp;
+            }
+
+            let cur_mag = bp.sqrt();
+            let prev_mag = f64::from(self.prev_mag[k]);
+            let diff = (cur_mag - prev_mag).max(0.0);
+            pos_diff_sq += diff * diff;
+            cur_mag_sq += cur_mag * cur_mag;
+            prev_mag_sq += prev_mag * prev_mag;
+            let cur_mag_f32 = cur_mag as f32;
+            self.prev_mag[k] = if cur_mag_f32.is_finite() {
+                flush_f32(cur_mag_f32)
+            } else {
+                0.0
+            };
+        }
+
+        // 4. Normalized half-wave rectified spectral flux, smoothly bounded to 0..=4.0.
+        let flux_denom = 0.65 * prev_mag_sq.sqrt() + 0.15 * cur_mag_sq.sqrt() + 0.04;
+        let raw_flux = pos_diff_sq.sqrt() / flux_denom;
+        let spectral_flux = (4.0 * (raw_flux / 2.5).tanh()).clamp(0.0, 4.0);
+
+        // 5. Foreground midrange (300..2600 Hz) openness relative to adaptive EMA floor.
+        let fg_mid_rms = fg_mid_p.sqrt();
+        let adaptive_ref = (f64::from(self.mid_ema) * 0.70).max(0.045);
+        let rel_ratio = fg_mid_rms / adaptive_ref;
+        let abs_ratio = fg_mid_rms / 0.08;
+        let pressure = 0.55 * rel_ratio + 0.45 * abs_ratio;
+        let space_openness = (1.0 / (1.0 + 1.25 * pressure * pressure)).clamp(0.0, 1.0);
+
+        const MID_EMA_ALPHA: f64 = 0.15;
+        let next_ema = (f64::from(self.mid_ema)
+            + MID_EMA_ALPHA * (fg_mid_rms - f64::from(self.mid_ema)))
+            .max(0.0) as f32;
+        self.mid_ema = if next_ema.is_finite() {
+            flush_f32(next_ema)
+        } else {
+            0.0
+        };
+
+        let finite_nonneg = |v: f64| -> f32 {
+            let x = v as f32;
+            if x.is_finite() && x > 0.0 {
+                x
+            } else {
+                0.0
+            }
+        };
+
+        BeatAudioMetrics {
+            sub_rms: finite_nonneg(sub_p.sqrt()),
+            low_mid_rms: finite_nonneg(low_mid_p.sqrt()),
+            mid_rms: finite_nonneg(mid_p.sqrt()),
+            high_rms: finite_nonneg(high_p.sqrt()),
+            rms: finite_nonneg(rms),
+            peak: finite_nonneg(peak),
+            stereo_width: finite_nonneg(stereo_width),
+            spectral_flux: finite_nonneg(spectral_flux).clamp(0.0, 4.0),
+            space_openness: if space_openness.is_finite() {
+                (space_openness as f32).clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            top_chamber_peak,
+        }
+    }
+
+    /// Fast finite stereo RMS helper for per-musician stem metering.
+    pub fn measure_rms(samples: &[Stereo]) -> f32 {
+        if samples.is_empty() {
+            return 0.0;
+        }
+        let mut sum_sq = 0.0_f64;
+        for &[l_raw, r_raw] in samples {
+            let l = if l_raw.is_finite() {
+                f64::from(l_raw)
+            } else {
+                0.0
+            };
+            let r = if r_raw.is_finite() {
+                f64::from(r_raw)
+            } else {
+                0.0
+            };
+            sum_sq += 0.5 * (l * l + r * r);
+        }
+        let rms = (sum_sq / samples.len() as f64).sqrt() as f32;
+        if rms.is_finite() && rms > 0.0 {
+            rms
+        } else {
+            0.0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3230,5 +3618,349 @@ mod tests {
         }
         .validate()
         .is_err());
+    }
+
+    fn assert_beat_metrics_bit_identical(a: &BeatAudioMetrics, b: &BeatAudioMetrics) {
+        assert_eq!(a.sub_rms.to_bits(), b.sub_rms.to_bits(), "sub_rms mismatch");
+        assert_eq!(
+            a.low_mid_rms.to_bits(),
+            b.low_mid_rms.to_bits(),
+            "low_mid_rms mismatch"
+        );
+        assert_eq!(a.mid_rms.to_bits(), b.mid_rms.to_bits(), "mid_rms mismatch");
+        assert_eq!(
+            a.high_rms.to_bits(),
+            b.high_rms.to_bits(),
+            "high_rms mismatch"
+        );
+        assert_eq!(a.rms.to_bits(), b.rms.to_bits(), "rms mismatch");
+        assert_eq!(a.peak.to_bits(), b.peak.to_bits(), "peak mismatch");
+        assert_eq!(
+            a.stereo_width.to_bits(),
+            b.stereo_width.to_bits(),
+            "stereo_width mismatch"
+        );
+        assert_eq!(
+            a.spectral_flux.to_bits(),
+            b.spectral_flux.to_bits(),
+            "spectral_flux mismatch"
+        );
+        assert_eq!(
+            a.space_openness.to_bits(),
+            b.space_openness.to_bits(),
+            "space_openness mismatch"
+        );
+        match (&a.top_chamber_peak, &b.top_chamber_peak) {
+            (None, None) => {}
+            (Some(pa), Some(pb)) => {
+                assert_eq!(pa.hz.to_bits(), pb.hz.to_bits(), "peak hz mismatch");
+                assert_eq!(pa.midi, pb.midi, "peak midi mismatch");
+                assert_eq!(pa.cents, pb.cents, "peak cents mismatch");
+                assert_eq!(
+                    pa.prominence_db.to_bits(),
+                    pb.prominence_db.to_bits(),
+                    "peak prominence mismatch"
+                );
+                assert_eq!(
+                    pa.energy_db.to_bits(),
+                    pb.energy_db.to_bits(),
+                    "peak energy mismatch"
+                );
+            }
+            _ => panic!("top_chamber_peak presence mismatch: {:?} vs {:?}", a.top_chamber_peak, b.top_chamber_peak),
+        }
+    }
+
+    #[test]
+    fn beat_listener_split_chunk_bit_identity() {
+        let rate = 48_000;
+        let beat_frames = 6_144;
+        let short_frames = 2_311;
+
+        let make_signal = |frames: usize, offset: usize, f1: f32, f2: f32| -> Vec<Stereo> {
+            (0..frames)
+                .map(|i| {
+                    let t = (i + offset) as f32 / rate as f32;
+                    let a = 0.28 * (std::f32::consts::TAU * f1 * t).sin();
+                    let b = 0.19 * (std::f32::consts::TAU * f2 * t + 0.35).sin();
+                    let c = 0.08 * (std::f32::consts::TAU * 3100.0 * t).sin();
+                    [a + b + c, a - 0.65 * b + 0.8 * c]
+                })
+                .collect()
+        };
+
+        let mix0 = make_signal(short_frames, 0, 82.4, 523.25);
+        let ch0 = make_signal(short_frames, 0, 440.0, 659.25);
+        let mix1 = make_signal(beat_frames, short_frames, 98.0, 783.99);
+        let ch1 = make_signal(beat_frames, short_frames, 440.0, 739.99);
+        let mix2 = make_signal(beat_frames, short_frames + beat_frames, 110.0, 1046.5);
+        let ch2 = make_signal(beat_frames, short_frames + beat_frames, 440.0, 587.33);
+
+        fn push_prime_chunks(data: &[Stereo], mut push_fn: impl FnMut(&[Stereo])) {
+            const PRIMES: [usize; 10] = [1, 3, 7, 13, 29, 53, 101, 257, 509, 1009];
+            let mut pos = 0;
+            let mut p_idx = 0;
+            while pos < data.len() {
+                let step = PRIMES[p_idx % PRIMES.len()].min(data.len() - pos);
+                push_fn(&data[pos..pos + step]);
+                pos += step;
+                p_idx += 1;
+            }
+        }
+
+        let mut whole = BeatListener::new(rate);
+        let mut split = BeatListener::new(rate);
+
+        for (mix, ch) in [(&mix0, &ch0), (&mix1, &ch1), (&mix2, &ch2)] {
+            whole.push_mix(mix);
+            whole.push_chamber(ch);
+            push_prime_chunks(mix, |chunk| split.push_mix(chunk));
+            push_prime_chunks(ch, |chunk| split.push_chamber(chunk));
+
+            let obs_whole = whole.observe(&[440.0]);
+            let obs_split = split.observe(&[440.0]);
+            assert_beat_metrics_bit_identical(&obs_whole, &obs_split);
+            assert!(obs_whole.top_chamber_peak.is_some());
+        }
+    }
+
+    #[test]
+    fn beat_listener_strict_causality_onset_and_space_openness() {
+        let rate = 48_000;
+        let beat_frames = 8_192;
+        let silence = vec![[0.0_f32; 2]; beat_frames];
+
+        // Dense midrange chord burst (440 + 554.37 + 659.25 + 880 Hz).
+        let chord_burst: Vec<Stereo> = (0..beat_frames)
+            .map(|i| {
+                let t = i as f32 / rate as f32;
+                let n1 = 0.22 * (std::f32::consts::TAU * 440.0 * t).sin();
+                let n2 = 0.20 * (std::f32::consts::TAU * 554.37 * t + 0.2).sin();
+                let n3 = 0.18 * (std::f32::consts::TAU * 659.25 * t + 0.5).sin();
+                let n4 = 0.14 * (std::f32::consts::TAU * 880.0 * t + 0.9).sin();
+                [n1 + n2 + n3 + n4, n1 + 0.8 * n2 - 0.6 * n3 + n4]
+            })
+            .collect();
+
+        // Two listeners share identical beat 0 (silence), then diverge on beat 1.
+        let mut a = BeatListener::new(rate);
+        let mut b = BeatListener::new(rate);
+
+        a.push_mix(&silence);
+        b.push_mix(&silence);
+        let quiet_a = a.observe(&[]);
+        let quiet_b = b.observe(&[]);
+        assert_beat_metrics_bit_identical(&quiet_a, &quiet_b);
+        assert!(
+            quiet_a.space_openness > 0.85,
+            "expected silence space_openness > 0.85, got {}",
+            quiet_a.space_openness
+        );
+        assert!(quiet_a.rms < 1e-6, "expected near-zero silence rms, got {}", quiet_a.rms);
+        assert!(quiet_a.spectral_flux < 1e-6);
+
+        // Beat 1: listener A gets sudden chord burst; listener B remains silent.
+        a.push_mix(&chord_burst);
+        b.push_mix(&silence);
+        let burst = a.observe(&[]);
+        let still_quiet = b.observe(&[]);
+
+        assert!(
+            burst.spectral_flux > 1.5 && burst.spectral_flux <= 4.0,
+            "expected strong spectral_flux spike on sudden chord burst, got {}",
+            burst.spectral_flux
+        );
+        assert!(
+            burst.space_openness < 0.35,
+            "expected dense chord burst space_openness < 0.35, got {}",
+            burst.space_openness
+        );
+        assert!(burst.mid_rms > 0.15 && burst.rms > 0.15 && burst.peak > 0.35);
+        assert!(burst.stereo_width > 0.1);
+        assert!(still_quiet.space_openness > 0.95 && still_quiet.spectral_flux == 0.0);
+
+        // Sustained midrange wall stays occupied (< 0.30) even after EMA adapts,
+        // and half-wave rectified spectral flux settles near 0.
+        let mut sustained = burst.clone();
+        for _ in 0..16 {
+            a.push_mix(&chord_burst);
+            sustained = a.observe(&[]);
+        }
+        assert!(
+            sustained.spectral_flux < 0.15,
+            "expected steady chord spectral_flux to settle near 0, got {}",
+            sustained.spectral_flux
+        );
+        assert!(
+            sustained.space_openness < 0.30,
+            "expected sustained midrange wall to stay closed (< 0.30), got {}",
+            sustained.space_openness
+        );
+
+        // Breath gap immediately after dense wall reopens strongly with zero positive flux.
+        a.push_mix(&silence);
+        let gap = a.observe(&[]);
+        assert!(
+            gap.space_openness > 0.85,
+            "expected breath gap space_openness > 0.85, got {}",
+            gap.space_openness
+        );
+        assert!(
+            gap.spectral_flux == 0.0,
+            "expected zero half-wave flux on drop to silence, got {}",
+            gap.spectral_flux
+        );
+    }
+
+    #[test]
+    fn beat_listener_chamber_peak_detection_and_exclusion() {
+        let rate = 48_000;
+        let frames = 8_192;
+        let f_excluded = 440.0_f32;
+        let f_emergent = 659.25_f32;
+
+        let chamber_tail: Vec<Stereo> = (0..frames)
+            .map(|i| {
+                let t = i as f32 / rate as f32;
+                let ex = 0.42 * (std::f32::consts::TAU * f_excluded * t).sin();
+                let em = 0.28 * (std::f32::consts::TAU * f_emergent * t + 0.4).sin();
+                [ex + em, ex - 0.85 * em]
+            })
+            .collect();
+
+        let mut listener = BeatListener::new(rate);
+        listener.push_chamber(&chamber_tail);
+        let obs = listener.observe(&[f_excluded]);
+
+        let peak = obs
+            .top_chamber_peak
+            .expect("expected emergent chamber peak at ~659.25 Hz");
+        let err_cents = (1200.0 * (peak.hz / f_emergent).log2()).abs();
+        assert!(
+            err_cents < 4.0,
+            "expected chamber peak within < 4 cents of {f_emergent} Hz, got {} Hz ({err_cents:.2} cents)",
+            peak.hz
+        );
+        let dist_excluded = (1200.0 * (peak.hz / f_excluded).log2()).abs();
+        assert!(
+            dist_excluded > 65.0,
+            "excluded 440.0 Hz leaked: {} Hz ({dist_excluded:.1} cents)",
+            peak.hz
+        );
+        assert_eq!(peak.midi, 76);
+
+        // Symmetric exclusion: excluding 659.25 Hz recovers 440.0 Hz within < 4 cents.
+        let obs_440 = listener.observe(&[f_emergent]);
+        let peak_440 = obs_440
+            .top_chamber_peak
+            .expect("expected 440.0 Hz peak when 659.25 Hz is excluded");
+        let err_440 = (1200.0 * (peak_440.hz / f_excluded).log2()).abs();
+        assert!(
+            err_440 < 4.0,
+            "expected 440.0 Hz within < 4 cents, got {} Hz ({err_440:.2} cents)",
+            peak_440.hz
+        );
+        assert_eq!(peak_440.midi, 69);
+
+        // Silent chamber returns None.
+        let mut quiet_listener = BeatListener::new(rate);
+        quiet_listener.push_chamber(&vec![[0.0_f32; 2]; frames]);
+        assert!(quiet_listener.observe(&[]).top_chamber_peak.is_none());
+
+        // Louder out-of-band tones (80 Hz and 4500 Hz) are ignored in favor of the
+        // quieter in-band peak (659.25 Hz) inside 160..2400 Hz.
+        let mixed_bands: Vec<Stereo> = (0..frames)
+            .map(|i| {
+                let t = i as f32 / rate as f32;
+                let lo = 0.48 * (std::f32::consts::TAU * 80.0 * t).sin();
+                let hi = 0.48 * (std::f32::consts::TAU * 4500.0 * t).sin();
+                let in_band = 0.16 * (std::f32::consts::TAU * f_emergent * t).sin();
+                [lo + hi + in_band, lo + hi + in_band]
+            })
+            .collect();
+        let mut band_listener = BeatListener::new(rate);
+        band_listener.push_chamber(&mixed_bands);
+        let band_peak = band_listener
+            .observe(&[])
+            .top_chamber_peak
+            .expect("expected in-band 659.25 Hz peak over louder out-of-band tones");
+        assert!((160.0..=2400.0).contains(&band_peak.hz));
+        let band_err_cents = (1200.0 * (band_peak.hz / f_emergent).log2()).abs();
+        assert!(
+            band_err_cents < 4.0,
+            "expected in-band peak within < 4 cents of {f_emergent} Hz, got {} Hz ({band_err_cents:.2} cents)",
+            band_peak.hz
+        );
+    }
+
+    #[test]
+    fn beat_listener_bands_measure_rms_and_non_finite_safety() {
+        let rate = 48_000;
+        let frames = 4_096;
+
+        // Verify Parseval band separation (<130, 130..420, 420..2200, >2200 Hz)
+        let sub_sig = sine_stereo(frames, rate, 80.0, 0.30, 0.30, 0.0);
+        let low_mid_sig = sine_stereo(frames, rate, 260.0, 0.30, 0.30, 0.0);
+        let mid_sig = sine_stereo(frames, rate, 1_000.0, 0.30, 0.30, 0.0);
+        let high_sig = sine_stereo(frames, rate, 5_000.0, 0.30, 0.30, 0.0);
+
+        let expected_rms = 0.30_f32 / 2.0_f32.sqrt();
+        assert!((BeatListener::measure_rms(&sub_sig) - expected_rms).abs() < 2e-3);
+        assert_eq!(BeatListener::measure_rms(&[]), 0.0);
+        assert_eq!(
+            BeatListener::measure_rms(&[[f32::NAN, f32::INFINITY], [f32::NEG_INFINITY, 0.0]]),
+            0.0
+        );
+
+        let mut l_sub = BeatListener::new(rate);
+        l_sub.push_mix(&sub_sig);
+        let m_sub = l_sub.observe(&[]);
+        assert!((m_sub.sub_rms - expected_rms).abs() < 0.02);
+        assert!(m_sub.low_mid_rms < 0.02 && m_sub.mid_rms < 0.02 && m_sub.high_rms < 0.02);
+        assert!(m_sub.space_openness > 0.90, "sub-only energy should leave mid pocket open");
+
+        let mut l_lm = BeatListener::new(rate);
+        l_lm.push_mix(&low_mid_sig);
+        let m_lm = l_lm.observe(&[]);
+        assert!((m_lm.low_mid_rms - expected_rms).abs() < 0.02);
+        assert!(m_lm.sub_rms < 0.02 && m_lm.mid_rms < 0.02 && m_lm.high_rms < 0.02);
+
+        let mut l_mid = BeatListener::new(rate);
+        l_mid.push_mix(&mid_sig);
+        let m_mid = l_mid.observe(&[]);
+        assert!((m_mid.mid_rms - expected_rms).abs() < 0.02);
+        assert!(m_mid.sub_rms < 0.02 && m_mid.low_mid_rms < 0.02 && m_mid.high_rms < 0.02);
+
+        let mut l_hi = BeatListener::new(rate);
+        l_hi.push_mix(&high_sig);
+        let m_hi = l_hi.observe(&[]);
+        assert!((m_hi.high_rms - expected_rms).abs() < 0.02);
+        assert!(m_hi.sub_rms < 0.02 && m_hi.low_mid_rms < 0.02 && m_hi.mid_rms < 0.02);
+
+        // Non-finite samples and zero sample rate remain strictly finite and bounded.
+        let mut dirty = BeatListener::new(rate);
+        dirty.push_mix(&[[f32::NAN, f32::INFINITY]; 128]);
+        dirty.push_chamber(&[[f32::NEG_INFINITY, f32::NAN]; 128]);
+        let m_dirty = dirty.observe(&[f32::NAN, -10.0]);
+        assert!(
+            m_dirty.sub_rms.is_finite()
+                && m_dirty.low_mid_rms.is_finite()
+                && m_dirty.mid_rms.is_finite()
+                && m_dirty.high_rms.is_finite()
+                && m_dirty.rms.is_finite()
+                && m_dirty.peak.is_finite()
+                && m_dirty.stereo_width.is_finite()
+                && m_dirty.spectral_flux.is_finite()
+                && (0.0..=4.0).contains(&m_dirty.spectral_flux)
+                && m_dirty.space_openness.is_finite()
+                && (0.0..=1.0).contains(&m_dirty.space_openness)
+        );
+
+        let mut zero_rate = BeatListener::new(0);
+        zero_rate.push_mix(&mid_sig);
+        let m_zero = zero_rate.observe(&[]);
+        assert_eq!(m_zero.rms, 0.0);
+        assert_eq!(m_zero.space_openness, 1.0);
+        assert!(m_zero.top_chamber_peak.is_none());
     }
 }
