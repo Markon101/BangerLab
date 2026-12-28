@@ -30,6 +30,35 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Move harmonics of pitched stems in an exported bundle. Optionally add a synth.
+    Scatter {
+        bundle: PathBuf,
+        /// Comma-separated track names. The first drives the optional synth.
+        #[arg(long, value_delimiter = ',', required = true)]
+        tracks: Vec<String>,
+        /// Zero-based first bar.
+        #[arg(long, default_value_t = 0)]
+        start_bar: u32,
+        #[arg(long, default_value_t = 8)]
+        bars: u32,
+        /// Stereo travel of the overtones, 0..1.
+        #[arg(long, default_value_t = 0.9)]
+        width: f32,
+        /// Motion rate multiplier, 0..4. Zero freezes the positions.
+        #[arg(long, default_value_t = 1.0)]
+        speed: f32,
+        /// Additive octave-down layer, 0..1.
+        #[arg(long, default_value_t = 0.0)]
+        synth: f32,
+        /// Interpolate from narrow pulse to detuned saw, 0..1.
+        #[arg(long, default_value_t = 0.55)]
+        morph: f32,
+        /// Open and close the effect across the selected passage.
+        #[arg(long)]
+        arc: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Compose Borrowed Light, a 128-bar narrative variation on Prism Relay.
     Story {
         #[arg(long, default_value_t = 8173)]
@@ -1090,6 +1119,30 @@ fn collect_candidates(pool: &Path) -> Result<Vec<CandidateItem>> {
 
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Scatter {
+            bundle,
+            tracks,
+            start_bar,
+            bars,
+            width,
+            speed,
+            synth,
+            morph,
+            arc,
+            out,
+        } => {
+            let opts = bangerlab::scatter::Options {
+                tracks,
+                start_bar,
+                bars,
+                width,
+                speed,
+                synth,
+                morph,
+                arc,
+            };
+            print_json(&bangerlab::scatter::run(&bundle, &out, &opts)?)
+        }
         Command::Story {
             seed,
             full_first,

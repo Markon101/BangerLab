@@ -13,6 +13,7 @@ pub mod neural;
 pub mod oracle;
 pub mod render;
 pub mod rng;
+pub mod scatter;
 
 use serde::{de::DeserializeOwned, Serialize};
 use std::{error::Error, io, path::Path};

@@ -2,6 +2,7 @@
 
 | ID | Study | Result and replay |
 |---|---|---|
+| PAR-03 | [Sugar Circuit](parallax-03.md) | Independent harmonic motion and Voltage on Homecoming plus seven fresh seed recipes. Sideways replay matched score and PCM exactly. |
 | PAR-02 | [Homecoming](parallax-02.md) | Five return-section takes compare melodic memory, delay-focused emitters and direct panning. |
 | PAR-01 | [Parallax](parallax-01.md) | Five Prism Relay takes isolate melody and motion. Mono sums preserved within two 24-bit counts. |
 | EMBER-06..07 & ECO-01..03 | [Multi-Horizon JEPA Stability, Perceptual Evolution & Persistent Musical Ecology](ember-06-ecology.md) | `K=8` BPTT + leaky-residual JEPA drops `boundary_hits` `1422 → 0`, cuts `H=20..100` NMSE `68×–191×` (`r_eff = 12.94` / `11.13`), and wins `H=100` unseen `L*` across all 7 predictors (`2.044`, `+0.32` skill; `LinearArx`/`DirectMlp` in-dist lead preserved); `PerceptualV2` eliminates guard hits across all 7 48 kHz renders (`0` hits, `86.8×` memory reactivation, JEPA vs DirectMLP `C = 0.768` vs `0.243`, blinded loudness-matched copies); `EmberEcology` 7-arm history study verifies `E5 == E0` bit-for-bit, `Delta K = 1,838.1` and `0.00520` RMS A vs C divergence after total reset, `66.7%` vs `16.7%` identity retrieval, and `ECO-03` accepted (`r_eff = 13.16`). |

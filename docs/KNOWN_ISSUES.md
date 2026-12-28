@@ -1,5 +1,7 @@
 # Known issues
 
+- [Scatter](experiments/parallax-03.md) estimates harmonics on mixed track stems. Chord overlaps and effects can share bins. Use the gain-scaled listening files because internal float mixes can exceed unity.
+
 - [Homecoming](experiments/parallax-02.md) models a free-field horizontal array. The side signal alone was subtle in the full mix. Take E adds direct panning.
 
 - [Parallax](experiments/parallax-01.md) assumes the bundled Prism Relay score. Its stereo lead can sound doubled. Localization and human preference remain unverified.

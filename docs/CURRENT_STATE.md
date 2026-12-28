@@ -1,5 +1,7 @@
 # Current state
 
+[Sugar Circuit](experiments/parallax-03.md) adds the native `scatter` command, independent overtone movement, optional Voltage synthesis and seven replayable arrangements across five composers.
+
 [Homecoming](experiments/parallax-02.md) develops four repetitions of Prism Relay with separate variation, harmonic freedom and focused speaker array controls.
 
 [Parallax](experiments/parallax-01.md) separates melodic variation and stereo motion on Prism Relay in a five-take offline study.
