@@ -803,7 +803,12 @@ pub enum TrackRole {
 impl TrackRole {
     pub fn from_track_name(name: &str, percussion: bool) -> Self {
         let lower = name.to_ascii_lowercase();
-        if lower.contains("hook") || lower.contains("vocal") {
+        if lower.contains("hook")
+            || lower.contains("vocal")
+            || lower.contains("self-sample")
+            || lower.contains("self_sample")
+            || lower.contains("selfsample")
+        {
             Self::Hook
         } else if lower.contains("scavenger")
             || lower.contains("reply")
@@ -818,6 +823,14 @@ impl TrackRole {
             || lower.contains("reson")
         {
             Self::Chamber
+        } else if lower.starts_with("fx")
+            || lower.contains("-fx")
+            || lower.contains("_fx")
+            || lower.contains("riser")
+            || lower.contains("sweep")
+            || lower.contains("swell")
+        {
+            Self::Fx
         } else if percussion
             || lower.contains("kick")
             || lower.contains("snare")
@@ -848,11 +861,7 @@ impl TrackRole {
             || lower.contains("brass")
         {
             Self::Lead
-        } else if lower.contains("fx")
-            || lower.contains("riser")
-            || lower.contains("sweep")
-            || lower.contains("swell")
-            || lower.contains("noise")
+        } else if lower.contains("noise")
             || lower.contains("trans")
             || lower.contains("drop")
             || lower.contains("rumble")
@@ -867,30 +876,88 @@ impl TrackRole {
         match self {
             Self::Hook => 1.00,
             Self::Lead => 0.92,
-            Self::Scavenger => 0.85,
+            Self::Scavenger => 0.84,
             Self::Perc => 0.82,
             Self::Bass => 0.72,
             Self::Fx => 0.50,
             Self::Pad => 0.45,
-            Self::Chamber => 0.36,
+            Self::Chamber => 0.42,
+        }
+    }
+
+    fn is_carver(self) -> bool {
+        matches!(self, Self::Hook | Self::Lead | Self::Scavenger | Self::Perc)
+    }
+
+    fn carve_sensitivity(self) -> f32 {
+        match self {
+            Self::Hook => 0.00,
+            Self::Perc => 0.15,
+            Self::Lead => 0.28,
+            Self::Bass => 0.42,
+            Self::Scavenger => 0.55,
+            Self::Fx => 0.78,
+            Self::Pad => 1.00,
+            Self::Chamber => 0.90,
         }
     }
 
     fn base_distance_m(self) -> f64 {
         match self {
             Self::Bass => 1.20,
-            Self::Hook => 1.35,
-            Self::Lead => 1.65,
-            Self::Perc => 1.80,
-            Self::Scavenger => 2.15,
-            Self::Fx => 2.45,
-            Self::Pad => 2.85,
-            Self::Chamber => 3.40,
+            Self::Perc => 1.20,
+            Self::Lead => 1.35,
+            Self::Hook => 1.45,
+            Self::Scavenger => 2.05,
+            Self::Fx => 2.35,
+            Self::Pad => 2.65,
+            Self::Chamber => 3.15,
         }
+    }
+
+    fn spatial_wet_max(self) -> f64 {
+        match self {
+            Self::Bass | Self::Perc => 0.0,
+            Self::Lead => 0.16,
+            Self::Hook => 0.35,
+            Self::Pad => 0.42,
+            Self::Fx => 0.45,
+            Self::Scavenger => 0.48,
+            Self::Chamber => 0.55,
+        }
+    }
+
+    fn early_reflection_mix(self) -> f64 {
+        match self {
+            Self::Bass | Self::Perc => 0.0,
+            Self::Lead => 0.11,
+            Self::Hook => 0.16,
+            Self::Pad => 0.20,
+            Self::Fx => 0.22,
+            Self::Scavenger => 0.22,
+            Self::Chamber => 0.26,
+        }
+    }
+
+    fn max_azimuth_rad(self) -> f64 {
+        let deg: f64 = match self {
+            Self::Bass | Self::Perc => 0.0,
+            Self::Lead => 22.0,
+            Self::Hook => 36.0,
+            Self::Pad => 62.0,
+            Self::Fx => 64.0,
+            Self::Scavenger => 64.0,
+            Self::Chamber => 66.0,
+        };
+        deg.to_radians()
     }
 
     fn scatter_enabled(self) -> bool {
         matches!(self, Self::Pad | Self::Chamber | Self::Hook)
+    }
+
+    fn low_mid_unmask_target(self) -> bool {
+        matches!(self, Self::Pad | Self::Chamber | Self::Bass)
     }
 }
 
@@ -903,6 +970,10 @@ fn is_anchored_low_end(name: &str, role: TrackRole) -> bool {
         return lower.contains("kick") || lower.contains("sub") || lower.contains("boom");
     }
     false
+}
+
+fn is_grounded_direct(role: TrackRole) -> bool {
+    matches!(role, TrackRole::Bass | TrackRole::Perc)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -972,11 +1043,13 @@ pub struct DeskReport {
     pub tracks: Vec<TrackDeskTelemetry>,
 }
 
-/// Per-track 3D Acoustic World state: binaural spherical-head delay + head-shadow LPF,
-/// distance air absorption, and 4 first-order shoebox early reflections.
+/// Per-track 3D Acoustic World state: phase-coherent binaural spherical-head delay +
+/// gentle head-shadow LPF, subtle air absorption, and clean HPF'd shoebox early reflections.
 struct SpatialTrackState {
+    role: TrackRole,
     spatialized: bool,
     priority: f64,
+    max_az_rad: f64,
     anchor_az: f64,
     az: f64,
     prev_az: f64,
@@ -993,6 +1066,7 @@ struct SpatialTrackState {
     // 1-pole filters
     air_lp: [f64; 2],
     shadow_lp: [f64; 2],
+    er_hpf: [f64; 2],
     er_lp: [f64; 2],
     // Telemetry accumulators
     az_sum_deg: f64,
@@ -1010,11 +1084,12 @@ impl SpatialTrackState {
         rng: &mut Rng,
     ) -> Self {
         let rate_f = f64::from(rate);
-        let spatialized = space > 0.0 && !is_anchored_low_end(name, role);
+        let spatialized = space > 0.0 && !is_grounded_direct(role) && !is_anchored_low_end(name, role);
         let space_f = f64::from(space);
-        let max_anchor_rad = 64.0_f64.to_radians();
+        let max_az_rad = role.max_azimuth_rad();
+        let max_anchor_rad = max_az_rad.min(54.0_f64.to_radians());
         let anchor_az = if spatialized {
-            f64::from(pan_hint.clamp(-1.0, 1.0)) * max_anchor_rad * (0.55 + 0.45 * space_f)
+            f64::from(pan_hint.clamp(-1.0, 1.0)) * max_anchor_rad * (0.50 + 0.50 * space_f)
         } else {
             0.0
         };
@@ -1024,7 +1099,7 @@ impl SpatialTrackState {
             1.20
         };
         let elev_m = if spatialized {
-            f64::from(rng.signed()) * 0.45 * space_f
+            f64::from(rng.signed()) * 0.42 * space_f
         } else {
             0.0
         };
@@ -1032,8 +1107,10 @@ impl SpatialTrackState {
         let ring_len = ((0.044 * rate_f).ceil() as usize).max(64) + 16;
 
         Self {
+            role,
             spatialized,
             priority: f64::from(role.base_priority()),
+            max_az_rad,
             anchor_az,
             az: anchor_az,
             prev_az: anchor_az,
@@ -1047,6 +1124,7 @@ impl SpatialTrackState {
             cursor: 0,
             air_lp: [0.0; 2],
             shadow_lp: [0.0; 2],
+            er_hpf: [0.0; 2],
             er_lp: [0.0; 2],
             az_sum_deg: 0.0,
             az_count: 0.0,
@@ -1075,11 +1153,22 @@ impl SpatialTrackState {
         let az1 = self.az;
         let inv_n = 1.0 / n as f64;
         let dist = self.dist_m;
-        let dist_gain = (1.20 / dist).powf(0.45);
-        let air_cut = (18_000.0 - 2_400.0 * (dist - 1.0).max(0.0)).clamp(3_500.0, 18_000.0);
+        let eff_wet = (self.role.spatial_wet_max() * space).clamp(0.0, 0.60);
+        let er_mix = self.role.early_reflection_mix() * space;
+        let is_lead = self.role == TrackRole::Lead;
+
+        // Preserve lush tonal weight: only gentle distance attenuation compensated by early reflections.
+        let dist_gain = if is_lead {
+            1.0
+        } else {
+            (1.20 / dist).powf(0.10 * eff_wet)
+        };
+        let air_cut = (18_000.0 - 2_200.0 * eff_wet * (dist - 1.2).max(0.0)).clamp(9_000.0, 18_000.0);
         let air_coeff = pole_f64(air_cut, rate);
-        let er_damp_coeff = pole_f64(4_200.0, rate);
-        let er_mix = 0.28 * space;
+        let er_hpf_cut = if is_lead { 320.0 } else { 260.0 };
+        let er_hpf_coeff = pole_f64(er_hpf_cut, rate);
+        let er_damp_coeff = pole_f64(if is_lead { 6_400.0 } else { 5_800.0 }, rate);
+        let open_coeff = pole_f64(18_500.0, rate);
         let ring_len = self.buf_l.len();
 
         // Shoebox room geometry (10m wide x 11m deep x 5.2m tall, listener at (0, 0, 1.7)).
@@ -1091,8 +1180,8 @@ impl SpatialTrackState {
 
         let path_delay = |ix: f64, iy: f64, iz: f64| -> (f64, f64) {
             let d_img = (ix * ix + iy * iy + (iz - lz) * (iz - lz)).sqrt();
-            let dt_s = ((d_img - dist).max(0.0) / SPEED_OF_SOUND_MPS).clamp(0.008, 0.036);
-            let gain = (1.20 / d_img.max(1.20)).clamp(0.08, 0.55);
+            let dt_s = ((d_img - dist).max(0.0) / SPEED_OF_SOUND_MPS).clamp(0.011, 0.036);
+            let gain = (1.20 / d_img.max(1.20)).clamp(0.08, 0.48);
             (dt_s * rate, gain)
         };
 
@@ -1108,26 +1197,41 @@ impl SpatialTrackState {
             let abs_theta = theta.abs();
             let shadow_frac = abs_theta.sin();
 
-            // Distance air absorption on incoming stereo stem.
             let in_l = f64::from(input[i][0]);
             let in_r = f64::from(input[i][1]);
-            self.air_lp[0] = flush_f64(self.air_lp[0] + air_coeff * (in_l - self.air_lp[0]));
-            self.air_lp[1] = flush_f64(self.air_lp[1] + air_coeff * (in_r - self.air_lp[1]));
-            let sig_l = self.air_lp[0] * dist_gain;
-            let sig_r = self.air_lp[1] * dist_gain;
 
-            // Acoustic crosstalk keeps stereo width coherent while localizing to azimuth theta.
-            let bleed = 0.34 * shadow_frac;
+            let (sig_l, sig_r) = if is_lead {
+                // Keep dry Lead uncolored and direct (no air_lp dulling).
+                (in_l, in_r)
+            } else {
+                self.air_lp[0] = flush_f64(self.air_lp[0] + air_coeff * (in_l - self.air_lp[0]));
+                self.air_lp[1] = flush_f64(self.air_lp[1] + air_coeff * (in_r - self.air_lp[1]));
+                let l_air = in_l + eff_wet * (self.air_lp[0] - in_l);
+                let r_air = in_r + eff_wet * (self.air_lp[1] - in_r);
+                (l_air * dist_gain, r_air * dist_gain)
+            };
+
+            // Minimal acoustic crosstalk preserves wide stereo synth stems while localizing cleanly.
+            let shadow_amt = eff_wet * shadow_frac;
+            let bleed = if is_lead { 0.0 } else { 0.08 * shadow_amt };
             let src_l = (1.0 - bleed) * sig_l + bleed * sig_r;
             let src_r = (1.0 - bleed) * sig_r + bleed * sig_l;
 
             self.buf_l[self.cursor] = src_l;
             self.buf_r[self.cursor] = src_r;
 
-            let (dir_l, dir_r) = if binaural {
-                // Woodworth spherical-head ITD (near ear = base 2 samples, far ear = 2 + ITD).
+            let (dir_l, dir_r) = if is_lead || !binaural {
+                // Clean, zero-comb energy-preserving subtle azimuth steering (Lead stays direct & crisp).
+                let norm_pan = (theta / 78.0_f64.to_radians()).clamp(-1.0, 1.0) * eff_wet;
+                let ang = (norm_pan + 1.0) * FRAC_PI_4;
+                let gl = ang.cos() * std::f64::consts::SQRT_2;
+                let gr = ang.sin() * std::f64::consts::SQRT_2;
+                (src_l * gl, src_r * gr)
+            } else {
+                // Single-tap phase-coherent Woodworth spherical-head ITD scaled smoothly by eff_wet
+                // (avoids dry+delayed comb notches while preserving full stereo lushness).
                 let itd_s = (HEAD_RADIUS_M / SPEED_OF_SOUND_MPS) * (abs_theta + shadow_frac);
-                let itd_samples = itd_s * rate;
+                let itd_samples = itd_s * rate * eff_wet;
                 let (del_l, del_r) = if theta >= 0.0 {
                     (2.0 + itd_samples, 2.0)
                 } else {
@@ -1136,38 +1240,24 @@ impl SpatialTrackState {
                 let tap_l = read_ring_cubic_f64(&self.buf_l, self.cursor, del_l);
                 let tap_r = read_ring_cubic_f64(&self.buf_r, self.cursor, del_r);
 
-                // Far-ear 1-pole head-shadow LPF + ILD.
-                let far_cut = 18_000.0 * (1_800.0 / 18_000.0_f64).powf(shadow_frac);
-                let open_coeff = pole_f64(18_000.0, rate);
+                // Warm far-ear head-shadow LPF + energy-preserving ILD (g_near^2 + g_far^2 == 2).
+                let far_cut = 18_500.0 * (4_200.0 / 18_500.0_f64).powf(shadow_amt);
                 let far_coeff = pole_f64(far_cut, rate);
+                let ild_far = 1.0 - 0.28 * shadow_amt;
+                let ild_near = (2.0 - ild_far * ild_far).max(0.5).sqrt();
                 let (c_l, c_r, g_l, g_r) = if theta >= 0.0 {
-                    (
-                        far_coeff,
-                        open_coeff,
-                        1.0 - 0.40 * shadow_frac,
-                        1.0 + 0.10 * shadow_frac,
-                    )
+                    (far_coeff, open_coeff, ild_far, ild_near)
                 } else {
-                    (
-                        open_coeff,
-                        far_coeff,
-                        1.0 + 0.10 * shadow_frac,
-                        1.0 - 0.40 * shadow_frac,
-                    )
+                    (open_coeff, far_coeff, ild_near, ild_far)
                 };
-                self.shadow_lp[0] = flush_f64(self.shadow_lp[0] + c_l * (tap_l - self.shadow_lp[0]));
-                self.shadow_lp[1] = flush_f64(self.shadow_lp[1] + c_r * (tap_r - self.shadow_lp[1]));
+                self.shadow_lp[0] =
+                    flush_f64(self.shadow_lp[0] + c_l * (tap_l - self.shadow_lp[0]));
+                self.shadow_lp[1] =
+                    flush_f64(self.shadow_lp[1] + c_r * (tap_r - self.shadow_lp[1]));
                 (self.shadow_lp[0] * g_l, self.shadow_lp[1] * g_r)
-            } else {
-                // Non-binaural fallback: clean equal-power azimuth panning.
-                let norm_pan = (theta / (78.0_f64.to_radians())).clamp(-1.0, 1.0);
-                let ang = (norm_pan + 1.0) * FRAC_PI_4;
-                let gl = ang.cos() * std::f64::consts::SQRT_2;
-                let gr = ang.sin() * std::f64::consts::SQRT_2;
-                (src_l * gl, src_r * gr)
             };
 
-            // 4 first-order shoebox early reflections (left, right, rear, ceiling).
+            // 4 first-order shoebox early reflections, HPF'd > 260 Hz so space is lush and never boxy.
             let r_left = read_ring_linear_f64(&self.buf_l, self.cursor, d_left) * g_left;
             let r_right = read_ring_linear_f64(&self.buf_r, self.cursor, d_right) * g_right;
             let r_rear_l = read_ring_linear_f64(&self.buf_l, self.cursor, d_rear) * g_rear;
@@ -1175,10 +1265,16 @@ impl SpatialTrackState {
             let r_ceil_l = read_ring_linear_f64(&self.buf_l, self.cursor, d_ceil) * g_ceil;
             let r_ceil_r = read_ring_linear_f64(&self.buf_r, self.cursor, d_ceil) * g_ceil;
 
-            let er_raw_l = 0.72 * r_left + 0.24 * r_right + 0.46 * r_rear_r + 0.44 * r_ceil_l;
-            let er_raw_r = 0.24 * r_left + 0.72 * r_right + 0.46 * r_rear_l + 0.44 * r_ceil_r;
-            self.er_lp[0] = flush_f64(self.er_lp[0] + er_damp_coeff * (er_raw_l - self.er_lp[0]));
-            self.er_lp[1] = flush_f64(self.er_lp[1] + er_damp_coeff * (er_raw_r - self.er_lp[1]));
+            let er_raw_l = 0.70 * r_left + 0.22 * r_right + 0.44 * r_rear_r + 0.40 * r_ceil_l;
+            let er_raw_r = 0.22 * r_left + 0.70 * r_right + 0.44 * r_rear_l + 0.40 * r_ceil_r;
+
+            self.er_hpf[0] = flush_f64(self.er_hpf[0] + er_hpf_coeff * (er_raw_l - self.er_hpf[0]));
+            self.er_hpf[1] = flush_f64(self.er_hpf[1] + er_hpf_coeff * (er_raw_r - self.er_hpf[1]));
+            let er_clean_l = er_raw_l - self.er_hpf[0];
+            let er_clean_r = er_raw_r - self.er_hpf[1];
+
+            self.er_lp[0] = flush_f64(self.er_lp[0] + er_damp_coeff * (er_clean_l - self.er_lp[0]));
+            self.er_lp[1] = flush_f64(self.er_lp[1] + er_damp_coeff * (er_clean_r - self.er_lp[1]));
 
             out[i] = [
                 (dir_l + er_mix * self.er_lp[0]) as f32,
@@ -1286,12 +1382,11 @@ fn run_spatial_world(
         .map(|i| 0.5 - 0.5 * (TAU as f32 * i as f32 / DESK_HOP_SIZE as f32).cos())
         .collect();
 
-    const MAX_AZ_RAD: f64 = 78.0 * PI / 180.0;
-    const K_SPRING: f64 = 4.2;
-    const C_DAMP: f64 = 4.8;
-    const K_REPEL: f64 = 28.0;
+    const K_SPRING: f64 = 3.6;
+    const C_DAMP: f64 = 5.4;
+    const K_REPEL: f64 = 20.0;
     const OCTAVE_LIMIT: f64 = 0.65;
-    const MAX_REPEL_SEP: f64 = 1.35; // ~77 deg
+    const MAX_REPEL_SEP: f64 = 1.25; // ~72 deg
     let dt = DESK_HOP_SIZE as f64 / rate_f;
 
     let mut torques = vec![0.0_f64; num_tracks];
@@ -1327,9 +1422,17 @@ fn run_spatial_world(
                         let falloff = 1.0 - d_az.abs() / MAX_REPEL_SEP;
                         let mag = K_REPEL * space_f * overlap * e_weight * falloff;
 
-                        // Foreground priority holds closer to center; lower priority yields wider.
-                        let wi_raw = 1.15 - 0.65 * states[i].priority;
-                        let wj_raw = 1.15 - 0.65 * states[j].priority;
+                        // Foreground Lead/Hook stay anchored closer to center; Scavenger/Pad/Chamber orbit wider.
+                        let wi_raw = if states[i].role == TrackRole::Lead {
+                            0.18
+                        } else {
+                            1.15 - 0.65 * states[i].priority
+                        };
+                        let wj_raw = if states[j].role == TrackRole::Lead {
+                            0.18
+                        } else {
+                            1.15 - 0.65 * states[j].priority
+                        };
                         let w_norm = 2.0 / (wi_raw + wj_raw).max(1e-6);
                         torques[i] += dir * mag * wi_raw * w_norm;
                         torques[j] -= dir * mag * wj_raw * w_norm;
@@ -1342,10 +1445,12 @@ fn run_spatial_world(
             let st = &mut states[i];
             if st.spatialized {
                 st.prev_az = st.az;
-                let f_spring = -K_SPRING * (st.az - st.anchor_az);
+                let spring_mult = if st.role == TrackRole::Lead { 2.4 } else { 1.0 };
+                let f_spring = -(K_SPRING * spring_mult) * (st.az - st.anchor_az);
                 let f_damp = -C_DAMP * st.vel;
-                st.vel = (st.vel + (f_spring + f_damp + torques[i]) * dt).clamp(-2.8, 2.8);
-                st.az = (st.az + st.vel * dt).clamp(-MAX_AZ_RAD, MAX_AZ_RAD);
+                let max_vel = if st.role == TrackRole::Lead { 0.65 } else { 1.35 };
+                st.vel = (st.vel + (f_spring + f_damp + torques[i]) * dt).clamp(-max_vel, max_vel);
+                st.az = (st.az + st.vel * dt).clamp(-st.max_az_rad, st.max_az_rad);
 
                 let az_deg = st.az.to_degrees();
                 st.az_sum_deg += az_deg;
@@ -1563,10 +1668,12 @@ pub fn mix_stems(
 
     // Precompute frequency-domain band curves.
     let mut carve_band_w = vec![0.0_f32; bins];
+    let mut low_mid_unmask_w = vec![0.0_f32; bins];
     let mut sub_side_w = vec![1.0_f32; bins];
     let mut sub_duck_w = vec![0.0_f32; bins];
     let mut scatter_ramp = vec![0.0_f32; bins];
     let mut is_sub_bin = vec![false; bins];
+    let mut is_perc_body_bin = vec![false; bins];
     let mut is_carve_bin = vec![false; bins];
 
     for k in 0..bins {
@@ -1580,13 +1687,37 @@ pub fn mix_stems(
                 is_carve_bin[k] = true;
             }
         }
+        // Gentle transient low-mid (150..340 Hz) unmasking bell under strong Perc hits.
+        if (120.0..=390.0).contains(&hz) {
+            let lo = smoothstep_f32((hz - 120.0) / 35.0);
+            let hi = 1.0 - smoothstep_f32((hz - 335.0) / 55.0);
+            low_mid_unmask_w[k] = lo * hi;
+        }
         // Sub-band mono focus (< 115 Hz exact mono, smooth ramp 120..170 Hz).
         sub_side_w[k] = smoothstep_f32((hz - 120.0) / 50.0);
         sub_duck_w[k] = 1.0 - smoothstep_f32((hz - 115.0) / 45.0);
         is_sub_bin[k] = hz > 15.0 && hz < 115.0;
-        // Harmonic overtone stereo scatter (> 450 Hz).
-        scatter_ramp[k] = smoothstep_f32((hz - 450.0) / 400.0);
+        is_perc_body_bin[k] = (45.0..=420.0).contains(&hz);
+        // Harmonic overtone stereo scatter (> 480 Hz).
+        scatter_ramp[k] = smoothstep_f32((hz - 480.0) / 420.0);
     }
+
+    // Rate-aware temporal smoothing coefficients across 512-sample hops.
+    let hop_dt = hop as f32 / rate as f32;
+    let mask_atk_alpha = 1.0 - (-hop_dt / 0.025).exp(); // ~25 ms organic attack
+    let mask_rel_alpha = 1.0 - (-hop_dt / 0.110).exp(); // ~110 ms lush breathing release
+    let sub_atk_alpha = 1.0 - (-hop_dt / 0.012).exp();
+    let sub_rel_alpha = 1.0 - (-hop_dt / 0.075).exp();
+    let lm_atk_alpha = 1.0 - (-hop_dt / 0.010).exp();
+    let lm_rel_alpha = 1.0 - (-hop_dt / 0.065).exp(); // fast 65 ms low-mid unmask release
+    let perc_slow_alpha = 1.0 - (-hop_dt / 0.180).exp();
+
+    // Musical mastering-grade Mid-only carve ceiling: floor 0.53 at carve=1.0 (~5.51 dB max),
+    // scaling smoothly with opts.carve.
+    let carve_min_gain = 0.530_f32.powf(opts.carve);
+    let max_carve_cut = (1.0 - carve_min_gain).clamp(0.0, 0.47);
+    // Transient low-mid unmasking capped <= 3.35 dB (min gain 0.68 at carve=1.0).
+    let max_lm_cut = (1.0 - 0.68_f32.powf(opts.carve)).clamp(0.0, 0.32);
 
     // Deterministic scatter orbit trajectories per track & logarithmic harmonic band.
     const SCATTER_BANDS: usize = 32;
@@ -1625,10 +1756,13 @@ pub fn mix_stems(
     let mut lag_mid_mag = vec![vec![0.0_f32; bins]; total_tracks];
     let mut smooth_mid_mag = vec![vec![0.0_f32; bins]; total_tracks];
     let mut onset_boost = vec![0.0_f32; total_tracks];
+    let mut raw_target_mid = vec![1.0_f32; bins];
     let mut mask_mid = vec![vec![1.0_f32; bins]; total_tracks];
-    let mut mask_side = vec![vec![1.0_f32; bins]; total_tracks];
     let mut lag_perc_sub_rms = 0.0_f32;
     let mut sub_duck_env = 1.0_f32;
+    let mut lag_perc_body_rms = 0.0_f32;
+    let mut perc_body_slow_rms = 0.0_f32;
+    let mut lm_unmask_env = 1.0_f32;
 
     // Telemetry accumulators (for user tracks).
     let mut carve_db_weighted_sum = vec![0.0_f64; user_tracks];
@@ -1677,77 +1811,127 @@ pub fn mix_stems(
             }
         }
 
-        // B. Compute strictly causal gain masks from 1-hop-lagged magnitudes (`lag_mid_mag`).
-        // Smooth lagged magnitudes across 3 adjacent bins to prevent narrowband ringing.
+        // B. Compute strictly causal Mid-only gain masks from 1-hop-lagged magnitudes (`lag_mid_mag`).
+        // Smooth lagged magnitudes across 5 adjacent bins (gentle Gaussian Q) to prevent narrowband ringing.
         for t in 0..total_tracks {
             smooth_mid_mag[t][0] = lag_mid_mag[t][0];
+            if bins > 2 {
+                smooth_mid_mag[t][1] = 0.25 * lag_mid_mag[t][0]
+                    + 0.50 * lag_mid_mag[t][1]
+                    + 0.25 * lag_mid_mag[t][2];
+                smooth_mid_mag[t][bins - 2] = 0.25 * lag_mid_mag[t][bins - 3]
+                    + 0.50 * lag_mid_mag[t][bins - 2]
+                    + 0.25 * lag_mid_mag[t][bins - 1];
+            }
             smooth_mid_mag[t][bins - 1] = lag_mid_mag[t][bins - 1];
-            for k in 1..(bins - 1) {
-                smooth_mid_mag[t][k] = 0.25 * lag_mid_mag[t][k - 1]
-                    + 0.50 * lag_mid_mag[t][k]
-                    + 0.25 * lag_mid_mag[t][k + 1];
+            for k in 2..(bins - 2) {
+                smooth_mid_mag[t][k] = 0.0625 * lag_mid_mag[t][k - 2]
+                    + 0.25 * lag_mid_mag[t][k - 1]
+                    + 0.375 * lag_mid_mag[t][k]
+                    + 0.25 * lag_mid_mag[t][k + 1]
+                    + 0.0625 * lag_mid_mag[t][k + 2];
             }
         }
 
         let eff_priority: Vec<f32> = (0..total_tracks)
-            .map(|t| track_roles[t].base_priority() + 0.18 * onset_boost[t])
+            .map(|t| track_roles[t].base_priority() + 0.05 * onset_boost[t])
             .collect();
 
-        // Sub-band ducking envelope driven by lagged percussive sub peaks.
-        let sub_thresh = 0.025;
-        let sub_excess = (lag_perc_sub_rms - sub_thresh).max(0.0);
-        let target_sub_duck =
-            (1.0 / (1.0 + 10.0 * opts.carve.max(0.35) * sub_excess)).clamp(0.25, 1.0);
-        let sub_alpha = if target_sub_duck < sub_duck_env {
-            0.70
+        // Sub-band ducking envelope driven by lagged percussive sub peaks (true bypass when carve == 0).
+        let target_sub_duck = if opts.carve > 0.0 {
+            let sub_thresh = 0.025;
+            let sub_excess = (lag_perc_sub_rms - sub_thresh).max(0.0);
+            (1.0 / (1.0 + 10.0 * opts.carve * sub_excess)).clamp(0.25, 1.0)
         } else {
-            0.22
+            1.0
+        };
+        let sub_alpha = if target_sub_duck < sub_duck_env {
+            sub_atk_alpha
+        } else {
+            sub_rel_alpha
         };
         sub_duck_env += sub_alpha * (target_sub_duck - sub_duck_env);
 
-        // Update per-track Mid/Side carving masks.
+        // Gentle transient low-mid (150..340 Hz) unmasking under strong Perc (kick/snare) hits.
+        let target_lm_unmask = if opts.carve > 0.0 && max_lm_cut > 0.0 {
+            let transient_drive = (lag_perc_body_rms - 0.50 * perc_body_slow_rms).max(0.0);
+            let hit_energy = (lag_perc_body_rms.max(1.35 * transient_drive) - 0.024).max(0.0);
+            if hit_energy > 0.0 {
+                let norm = (hit_energy / (hit_energy + 0.080)).clamp(0.0, 1.0);
+                1.0 - max_lm_cut * norm
+            } else {
+                1.0
+            }
+        } else {
+            1.0
+        };
+        let lm_alpha = if target_lm_unmask < lm_unmask_env {
+            lm_atk_alpha
+        } else {
+            lm_rel_alpha
+        };
+        lm_unmask_env += lm_alpha * (target_lm_unmask - lm_unmask_env);
+        perc_body_slow_rms += perc_slow_alpha * (lag_perc_body_rms - perc_body_slow_rms);
+
+        // Update per-track STRICTLY Mid-only carving masks (`side_carve = 0.0`).
+        let noise_floor = 0.008 * n as f32 * 0.05;
         for t in 0..total_tracks {
+            let role = track_roles[t];
             let my_p = eff_priority[t];
+            let sens = role.carve_sensitivity();
+
+            raw_target_mid[0] = 1.0;
+            raw_target_mid[bins - 1] = 1.0;
             for k in 1..(bins - 1) {
                 let bw = carve_band_w[k];
-                let (target_m, target_s) = if opts.carve > 0.0 && bw > 0.0 {
+                raw_target_mid[k] = if opts.carve > 0.0 && sens > 0.0 && bw > 0.0 {
                     let mut comp_e = 0.0_f32;
                     for u in 0..total_tracks {
-                        if u == t {
+                        if u == t || !track_roles[u].is_carver() {
                             continue;
                         }
                         let dp = eff_priority[u] - my_p;
-                        if dp > 0.02 {
-                            let p_w = (dp / 0.42).clamp(0.30, 1.35);
+                        // Require meaningful priority margin so Pad/Chamber glue together and
+                        // same-tier leads do not cannibalize each other.
+                        if dp > 0.06 {
+                            let p_w = (dp / 0.45).clamp(0.25, 1.25);
                             let m = smooth_mid_mag[u][k];
                             comp_e += p_w * m * m;
                         }
                     }
                     let comp_mag = comp_e.sqrt();
                     let my_mag = smooth_mid_mag[t][k];
-                    // Scaled noise threshold in FFT bin magnitude units.
-                    let noise_floor = 0.002 * n as f32 * 0.05;
                     if comp_mag > noise_floor {
-                        let dominance =
-                            (comp_mag / (comp_mag + 0.32 * my_mag + noise_floor)).clamp(0.0, 1.0);
-                        let cut = (opts.carve * dominance * bw).clamp(0.0, opts.carve);
-                        (1.0 - cut, 1.0 - 0.25 * cut)
+                        let dominance = (comp_mag / (comp_mag + 0.50 * my_mag + noise_floor))
+                            .clamp(0.0, 1.0)
+                            .powf(1.10);
+                        let cut = (max_carve_cut * sens * dominance * bw).clamp(0.0, max_carve_cut);
+                        (1.0 - cut).max(carve_min_gain)
                     } else {
-                        (1.0, 1.0)
+                        1.0
                     }
                 } else {
-                    (1.0, 1.0)
+                    1.0
                 };
+            }
 
-                let alpha_m = if target_m < mask_mid[t][k] { 0.58 } else { 0.22 };
-                let alpha_s = if target_s < mask_side[t][k] { 0.58 } else { 0.22 };
-                mask_mid[t][k] += alpha_m * (target_m - mask_mid[t][k]);
-                mask_side[t][k] += alpha_s * (target_s - mask_side[t][k]);
+            // Slight 3-bin frequency smoothing on the Mid gain mask + smooth 25ms/110ms attack/release.
+            for k in 1..(bins - 1) {
+                let smoothed_target = (0.25 * raw_target_mid[k - 1]
+                    + 0.50 * raw_target_mid[k]
+                    + 0.25 * raw_target_mid[k + 1])
+                    .clamp(carve_min_gain, 1.0);
+                let alpha_m = if smoothed_target < mask_mid[t][k] {
+                    mask_atk_alpha
+                } else {
+                    mask_rel_alpha
+                };
+                mask_mid[t][k] += alpha_m * (smoothed_target - mask_mid[t][k]);
             }
         }
 
-        // C. Apply Mid-only carving, sub-band clarity, and zero-mono-error overtone scatter,
-        //    then accumulate into stereo mix spectrum.
+        // C. Apply strictly Mid-only carving, transient low-mid unmasking, sub-band clarity,
+        //    and zero-mono-error overtone scatter, then accumulate into stereo mix spectrum.
         mix_mid.fill(Complex32::new(0.0, 0.0));
         mix_side.fill(Complex32::new(0.0, 0.0));
 
@@ -1755,6 +1939,7 @@ pub fn mix_stems(
             let role = track_roles[t];
             let do_scatter = opts.scatter > 0.0 && role.scatter_enabled();
             let is_perc = role == TrackRole::Perc;
+            let do_lm_unmask = opts.carve > 0.0 && role.low_mid_unmask_target();
 
             // Precompute band orbit angles for this track and hop.
             let mut band_orbit = [0.0_f32; SCATTER_BANDS];
@@ -1774,10 +1959,14 @@ pub fn mix_stems(
                 let mut m_val = cur_mid[t][k];
                 let mut s_val = cur_side[t][k];
 
-                // 1. Mid-only dynamic spectral carving (140..6500 Hz) + gentle Side preserve.
-                let gm = mask_mid[t][k];
-                let gs = mask_side[t][k];
+                // 1. Strictly Mid-only dynamic spectral carving (140..6500 Hz) + gentle low-mid unmasking
+                //    under strong Perc hits (`side_carve = 0.0`, preserving 100% lush stereo width!).
                 if k > 0 && k < bins - 1 {
+                    let mut gm = mask_mid[t][k];
+                    if do_lm_unmask && low_mid_unmask_w[k] > 0.0 {
+                        let lm_g = 1.0 - low_mid_unmask_w[k] * (1.0 - lm_unmask_env);
+                        gm = gm.min(lm_g).max(carve_min_gain);
+                    }
                     if t < user_tracks && is_carve_bin[k] {
                         let e_before = f64::from(m_val.norm_sqr());
                         if e_before > 1e-6 {
@@ -1790,7 +1979,6 @@ pub fn mix_stems(
                         }
                     }
                     m_val *= gm;
-                    s_val *= gs;
                 }
 
                 // 2. Sub-band clarity: mono-focus < 120 Hz & duck non-perc sub during kick peaks.
@@ -1801,10 +1989,10 @@ pub fn mix_stems(
                     s_val *= duck_g;
                 }
 
-                // 3. Built-in Harmonic Overtone Stereo Scatter (> 450 Hz) on Side ONLY -> zero mono error!
+                // 3. Built-in Harmonic Overtone Stereo Scatter (> 480 Hz) on Side ONLY -> zero mono error!
                 if do_scatter && scatter_ramp[k] > 0.0 && k > 0 && k < bins - 1 {
                     let b = bin_scatter_band[k];
-                    let scatter_gain = 0.56 * opts.scatter * scatter_ramp[k] * band_orbit[b];
+                    let scatter_gain = 0.50 * opts.scatter * scatter_ramp[k] * band_orbit[b];
                     s_val += m_val * band_rot[b] * scatter_gain;
                 }
 
@@ -1824,6 +2012,7 @@ pub fn mix_stems(
 
         // D. Update 1-hop-lag causal detector state from current hop's raw analyzed spectra.
         let mut perc_sub_p = 0.0_f64;
+        let mut perc_body_p = 0.0_f64;
         for t in 0..total_tracks {
             let mut flux_num = 0.0_f32;
             let mut flux_den = 0.0_f32;
@@ -1834,18 +2023,25 @@ pub fn mix_stems(
                     flux_num += (mag - lag_mid_mag[t][k]).max(0.0);
                     flux_den += mag;
                 }
-                if is_perc && is_sub_bin[k] {
-                    perc_sub_p += 2.0 * f64::from(cur_mid[t][k].norm_sqr());
+                if is_perc {
+                    let mid_sq = f64::from(cur_mid[t][k].norm_sqr());
+                    if is_sub_bin[k] {
+                        perc_sub_p += 2.0 * mid_sq;
+                    }
+                    if is_perc_body_bin[k] {
+                        perc_body_p += 2.0 * (mid_sq + f64::from(cur_side[t][k].norm_sqr()));
+                    }
                 }
                 lag_mid_mag[t][k] = mag;
             }
             let flux = (flux_num / (flux_den + 1e-4)).clamp(0.0, 1.0);
-            let alpha = if flux > onset_boost[t] { 0.68 } else { 0.18 };
+            let alpha = if flux > onset_boost[t] { 0.55 } else { 0.16 };
             onset_boost[t] += alpha * (flux - onset_boost[t]);
         }
-        // Calibrate percussive sub RMS using Hann window squared energy (~0.375 * N).
-        let perc_sub_rms = (perc_sub_p / (n as f64 * 0.375 * n as f64)).sqrt() as f32;
-        lag_perc_sub_rms = perc_sub_rms;
+        // Calibrate percussive sub & body RMS using Hann window squared energy (~0.375 * N).
+        let rms_den = n as f64 * 0.375 * n as f64;
+        lag_perc_sub_rms = (perc_sub_p / rms_den).sqrt() as f32;
+        lag_perc_body_rms = (perc_body_p / rms_den).sqrt() as f32;
 
         // E. Single stereo inverse FFT (`L + i R`) and COLA overlap-add.
         let l0 = mix_mid[0].re + mix_side[0].re;
@@ -1882,7 +2078,7 @@ pub fn mix_stems(
     let mut master_peak = 0.0_f32;
     let mut master_sq_sum = 0.0_f64;
 
-    let air_coeff = pole_f64(9_200.0, f64::from(rate)) as f32;
+    let air_coeff = pole_f64(10_500.0, f64::from(rate)) as f32;
     let mut air_lp = [0.0_f32; 2];
     let mut glue = MasterGlue::new(rate);
 
@@ -1903,12 +2099,12 @@ pub fn mix_stems(
         )?;
         raw_peak = raw_peak.max(raw[0].abs()).max(raw[1].abs());
 
-        // Subtle 9.2 kHz air clarity shelf.
+        // Silky 10.5 kHz air clarity shelf (never harsh upper-mid bite).
         let mut s = raw;
         for ch in 0..2 {
             air_lp[ch] = flush_f32(air_lp[ch] + air_coeff * (s[ch] - air_lp[ch]));
             let hi = s[ch] - air_lp[ch];
-            s[ch] += 0.08 * (hi / (1.0 + 0.30 * hi.abs()));
+            s[ch] += 0.05 * (hi / (1.0 + 0.35 * hi.abs()));
         }
 
         // Studio VCA glue + sub-mono tightening.
@@ -2028,45 +2224,121 @@ fn read_stereo_wav(path: &Path) -> Result<(u32, Vec<Stereo>)> {
     Ok((spec.sample_rate, out))
 }
 
-/// Loads `score.json` and aligned stems from `bundle`, runs `mix_stems`, and writes
-/// `master.wav`, `desk-report.json`, and `options.json` into `out` (creating `out`).
+#[derive(Deserialize)]
+struct BundleManifestStems {
+    #[serde(default)]
+    stems: Vec<String>,
+}
+
+fn strip_stem_index_prefix(file_stem: &str) -> &str {
+    if let Some((prefix, rest)) = file_stem.split_once('-') {
+        if !prefix.is_empty()
+            && !rest.is_empty()
+            && prefix.len() <= 3
+            && prefix.bytes().all(|b| b.is_ascii_digit())
+        {
+            return rest;
+        }
+    }
+    file_stem
+}
+
+/// Loads `score.json` and aligned stems from `bundle` (reading `manifest.json["stems"]`
+/// when present, or falling back to score tracks + optional reverb stem if absent), runs
+/// `mix_stems`, and writes `master.wav`, `desk-report.json`, and `options.json` into `out`.
 pub fn process_bundle(bundle: &Path, out: &Path, opts: &DeskOptions) -> Result<DeskReport> {
     opts.validate()?;
     let score: Score = load_json(&bundle.join("score.json"))?;
     score.validate()?;
 
+    let manifest_stems: Option<Vec<String>> = {
+        let manifest_path = bundle.join("manifest.json");
+        if manifest_path.exists() {
+            let manifest: BundleManifestStems = load_json(&manifest_path)?;
+            if !manifest.stems.is_empty() {
+                Some(manifest.stems)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+
     let mut stem_meta: Vec<(String, TrackRole, f32, Vec<Stereo>)> =
-        Vec::with_capacity(score.tracks.len() + 1);
+        Vec::with_capacity(manifest_stems.as_ref().map_or(score.tracks.len() + 1, Vec::len));
     let mut expected_rate: Option<u32> = None;
     let mut expected_frames: Option<usize> = None;
 
-    for (i, track) in score.tracks.iter().enumerate() {
-        let stem_path = bundle.join(format!("stems/{:02}-{}.wav", i + 1, track.name));
-        let (rate, samples) = read_stereo_wav(&stem_path)?;
+    let mut check_and_record = |rate: u32, frames: usize, label: &str| -> Result<()> {
         if let Some(r) = expected_rate {
-            require(rate == r, "stem sample rates disagree")?;
+            require(rate == r, format!("stem '{label}' sample rate disagrees"))?;
         } else {
             expected_rate = Some(rate);
         }
         if let Some(f) = expected_frames {
-            require(samples.len() == f, "stem frame counts disagree")?;
+            require(frames == f, format!("stem '{label}' frame count disagrees"))?;
         } else {
-            expected_frames = Some(samples.len());
+            expected_frames = Some(frames);
         }
-        let role = TrackRole::from_track_name(&track.name, track.instrument.kind.percussion());
-        stem_meta.push((track.name.clone(), role, track.pan, samples));
-    }
+        Ok(())
+    };
 
-    let reverb_path = bundle.join(format!("stems/{:02}-reverb.wav", score.tracks.len() + 1));
-    if reverb_path.exists() {
-        let (rate, samples) = read_stereo_wav(&reverb_path)?;
-        if let Some(r) = expected_rate {
-            require(rate == r, "reverb stem sample rate disagrees")?;
+    if let Some(stems) = manifest_stems {
+        let mut matched_score = vec![false; score.tracks.len()];
+        for rel in stems {
+            let rel_path = Path::new(&rel);
+            require(
+                !rel.is_empty() && !rel_path.is_absolute(),
+                format!("invalid manifest stem path '{rel}'"),
+            )?;
+            let stem_path = bundle.join(rel_path);
+            let (rate, samples) = read_stereo_wav(&stem_path)?;
+            check_and_record(rate, samples.len(), &rel)?;
+
+            // Prefer exact match with canonical score track stem path, then clean filename match.
+            let exact_idx = score.tracks.iter().enumerate().position(|(i, t)| {
+                !matched_score[i] && rel == format!("stems/{:02}-{}.wav", i + 1, t.name)
+            });
+            let clean_name = rel_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(strip_stem_index_prefix)
+                .unwrap_or(&rel);
+            let score_idx = exact_idx.or_else(|| {
+                score
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .position(|(i, t)| !matched_score[i] && t.name == clean_name)
+            });
+
+            if let Some(idx) = score_idx {
+                matched_score[idx] = true;
+                let track = &score.tracks[idx];
+                let role =
+                    TrackRole::from_track_name(&track.name, track.instrument.kind.percussion());
+                stem_meta.push((track.name.clone(), role, track.pan, samples));
+            } else {
+                let role = TrackRole::from_track_name(clean_name, false);
+                stem_meta.push((clean_name.to_owned(), role, 0.0, samples));
+            }
         }
-        if let Some(f) = expected_frames {
-            require(samples.len() == f, "reverb stem frame count disagrees")?;
+    } else {
+        for (i, track) in score.tracks.iter().enumerate() {
+            let stem_path = bundle.join(format!("stems/{:02}-{}.wav", i + 1, track.name));
+            let (rate, samples) = read_stereo_wav(&stem_path)?;
+            check_and_record(rate, samples.len(), &track.name)?;
+            let role = TrackRole::from_track_name(&track.name, track.instrument.kind.percussion());
+            stem_meta.push((track.name.clone(), role, track.pan, samples));
         }
-        stem_meta.push(("reverb".into(), TrackRole::Chamber, 0.0, samples));
+
+        let reverb_path = bundle.join(format!("stems/{:02}-reverb.wav", score.tracks.len() + 1));
+        if reverb_path.exists() {
+            let (rate, samples) = read_stereo_wav(&reverb_path)?;
+            check_and_record(rate, samples.len(), "reverb")?;
+            stem_meta.push(("reverb".into(), TrackRole::Chamber, 0.0, samples));
+        }
     }
 
     let rate = expected_rate.ok_or("bundle contains no stems")?;
@@ -2370,12 +2642,17 @@ mod tests {
         let (mix_carved, rep_carved) =
             mix_stems(&pair_inputs, rate, 777, &opts_carved).expect("carved mix");
 
-        // Pad Mid must be significantly carved while Hook stays untouched
+        // Pad Mid must be musically carved (capped <= 5.5 dB) while Hook stays untouched
         assert!(rep_uncarved.tracks[1].avg_carve_db < 0.01);
         assert!(
-            rep_carved.tracks[1].avg_carve_db > 4.0,
-            "expected >4 dB pad carve, got {}",
+            rep_carved.tracks[1].avg_carve_db > 1.8 && rep_carved.tracks[1].avg_carve_db <= 5.5,
+            "expected musical pad carve in (1.8..=5.5] dB, got {}",
             rep_carved.tracks[1].avg_carve_db
+        );
+        assert!(
+            rep_carved.tracks[1].max_carve_db <= 6.5,
+            "expected max_carve_db <= 6.5 dB, got {}",
+            rep_carved.tracks[1].max_carve_db
         );
         assert!(
             rep_carved.tracks[0].avg_carve_db < 0.1,
@@ -2397,6 +2674,18 @@ mod tests {
             }
             (re * re + im * im) / (slice.len() as f64).powi(2)
         };
+        let side_tone_power = |buf: &[Stereo], hz: f64| -> f64 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            let slice = &buf[8_192..40_000];
+            for (idx, &[l, r]) in slice.iter().enumerate() {
+                let side = 0.5 * (f64::from(l) - f64::from(r));
+                let ang = TAU * hz * (idx + 8_192) as f64 / f64::from(rate);
+                re += side * ang.cos();
+                im += side * ang.sin();
+            }
+            (re * re + im * im) / (slice.len() as f64).powi(2)
+        };
         let snr_db = |buf: &[Stereo]| -> f64 {
             let sig = mid_tone_power(buf, 620.0);
             let bg = mid_tone_power(buf, 605.0) + mid_tone_power(buf, 635.0);
@@ -2405,13 +2694,20 @@ mod tests {
         let snr_0 = snr_db(&mix_uncarved);
         let snr_85 = snr_db(&mix_carved);
         assert!(
-            snr_85 > snr_0 + 4.0,
-            "expected carved Mid SNR ({snr_85:.2} dB) > uncarved ({snr_0:.2} dB) + 4 dB"
+            snr_85 > snr_0 + 1.8,
+            "expected carved Mid SNR ({snr_85:.2} dB) > uncarved ({snr_0:.2} dB) + 1.8 dB"
+        );
+        // Carving is strictly Mid-only (side_carve = 0.0), so Pad's wide 1860 Hz Side stays intact!
+        let side_ratio_db =
+            10.0 * (side_tone_power(&mix_carved, 1860.0) / side_tone_power(&mix_uncarved, 1860.0).max(1e-18)).log10();
+        assert!(
+            side_ratio_db > -0.25,
+            "expected Pad Side channel preserved (side_carve=0.0), got {side_ratio_db:.2} dB"
         );
 
         // 2. Full 3D World + Carving + Scatter + Chamber + Mastering check
         let full_opts = DeskOptions {
-            carve: 0.85,
+            carve: 1.0,
             space: 0.80,
             scatter: 0.50,
             chamber: 0.35,
@@ -2431,8 +2727,16 @@ mod tests {
         assert_eq!(rep_a.mono_sub_corr.to_bits(), rep_b.mono_sub_corr.to_bits());
         assert_eq!(rep_a.avg_repulsion_deg.to_bits(), rep_b.avg_repulsion_deg.to_bits());
 
-        // Strict finite bounds, target_peak ceiling < 1.0, and exact [0.0, 0.0] final frame
+        // Strict finite bounds, target_peak ceiling < 1.0, bounded max carve <= 6.5 dB, exact [0.0, 0.0] final frame
         assert!(out_a.iter().flat_map(|s| s.iter()).all(|x| x.is_finite() && x.abs() < 1.0));
+        for tr in &rep_a.tracks {
+            assert!(
+                tr.max_carve_db <= 6.5,
+                "track '{}' max_carve_db {} exceeded 6.5 dB cap",
+                tr.name,
+                tr.max_carve_db
+            );
+        }
         assert!(
             rep_a.master_peak <= full_opts.target_peak + 1e-6 && rep_a.master_peak < 1.0,
             "master_peak {} exceeded target {}",
@@ -2450,8 +2754,8 @@ mod tests {
 
         // Spectrally overlapping 3D spatial tracks must repel apart
         assert!(
-            rep_a.avg_repulsion_deg > 2.0,
-            "expected avg_repulsion_deg > 2.0, got {}",
+            rep_a.avg_repulsion_deg > 1.5,
+            "expected avg_repulsion_deg > 1.5, got {}",
             rep_a.avg_repulsion_deg
         );
         // Bass remains anchored at center (0 deg)
@@ -2666,15 +2970,252 @@ mod tests {
     }
 
     #[test]
+    fn transient_low_mid_unmasking_clears_pad_chamber_bass_under_perc_hits() {
+        let rate = 48_000;
+        let frames = 24_000; // 0.5 s
+        // Percussion hit at 80 Hz with smooth 2ms attack (isolated in <115 Hz so 200-240 Hz
+        // attenuation tests strictly the transient low-mid unmasking path!)
+        let mut kick = vec![[0.0_f32; 2]; frames];
+        for i in 4_000..12_000 {
+            let t = i as f32 / rate as f32;
+            let age = (i - 4_000) as f32;
+            let atk = (age / 96.0).min(1.0);
+            let env = atk * (-age / (0.045 * rate as f32)).exp();
+            let s = 0.65 * env * (std::f32::consts::TAU * 80.0 * t).sin();
+            kick[i] = [s, s];
+        }
+        let silent_kick = vec![[0.0_f32; 2]; frames];
+        let pad_lm = sine_stereo(frames, rate, 240.0, 0.25, 0.25, 0.0);
+        let chamber_lm = sine_stereo(frames, rate, 220.0, 0.20, 0.20, 0.3);
+        let bass_lm = sine_stereo(frames, rate, 200.0, 0.25, 0.25, 0.6);
+
+        let opts = DeskOptions {
+            carve: 1.0,
+            space: 0.0,
+            scatter: 0.0,
+            chamber: 0.0,
+            binaural: false,
+            target_peak: 0.90,
+        };
+        let (mix_no_hit, rep_no_hit) = mix_stems(
+            &[
+                DeskTrackInput {
+                    name: "kick-pulse".into(),
+                    role: TrackRole::Perc,
+                    pan_hint: 0.0,
+                    samples: &silent_kick,
+                },
+                DeskTrackInput {
+                    name: "loom-pad".into(),
+                    role: TrackRole::Pad,
+                    pan_hint: 0.0,
+                    samples: &pad_lm,
+                },
+                DeskTrackInput {
+                    name: "chamber".into(),
+                    role: TrackRole::Chamber,
+                    pan_hint: 0.0,
+                    samples: &chamber_lm,
+                },
+                DeskTrackInput {
+                    name: "anchor-bass".into(),
+                    role: TrackRole::Bass,
+                    pan_hint: 0.0,
+                    samples: &bass_lm,
+                },
+            ],
+            rate,
+            17,
+            &opts,
+        )
+        .expect("no-hit mix");
+        let (mix_hit, rep_hit) = mix_stems(
+            &[
+                DeskTrackInput {
+                    name: "kick-pulse".into(),
+                    role: TrackRole::Perc,
+                    pan_hint: 0.0,
+                    samples: &kick,
+                },
+                DeskTrackInput {
+                    name: "loom-pad".into(),
+                    role: TrackRole::Pad,
+                    pan_hint: 0.0,
+                    samples: &pad_lm,
+                },
+                DeskTrackInput {
+                    name: "chamber".into(),
+                    role: TrackRole::Chamber,
+                    pan_hint: 0.0,
+                    samples: &chamber_lm,
+                },
+                DeskTrackInput {
+                    name: "anchor-bass".into(),
+                    role: TrackRole::Bass,
+                    pan_hint: 0.0,
+                    samples: &bass_lm,
+                },
+            ],
+            rate,
+            17,
+            &opts,
+        )
+        .expect("hit mix");
+
+        // Measure actual low-mid attenuation during kick window [4_800..8_400) vs recovery [18_000..21_600)
+        let band_power = |buf: &[Stereo], start: usize, end: usize, hz: f64| -> f64 {
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            for (idx, &[l, r]) in buf[start..end].iter().enumerate() {
+                let mid = 0.5 * (f64::from(l) + f64::from(r));
+                let ang = TAU * hz * (idx + start) as f64 / f64::from(rate);
+                re += mid * ang.cos();
+                im += mid * ang.sin();
+            }
+            (re * re + im * im) / ((end - start) as f64).powi(2)
+        };
+
+        // Each of Pad (240 Hz), Chamber (220 Hz), and Bass (200 Hz) must unmask under Perc hit (<= 3.5 dB)
+        // and recover cleanly after the 65 ms release!
+        for (idx, hz) in [(1usize, 240.0_f64), (2, 220.0), (3, 200.0)] {
+            let max_db = rep_hit.tracks[idx].max_carve_db;
+            assert!(
+                max_db > 0.8 && max_db <= 5.6,
+                "track '{}' max_carve_db out of bounds: {max_db}",
+                rep_hit.tracks[idx].name
+            );
+            assert!(
+                rep_hit.tracks[idx].output_rms < rep_no_hit.tracks[idx].output_rms,
+                "track '{}' expected reduced low-mid RMS during Perc hit",
+                rep_hit.tracks[idx].name
+            );
+            let p_ref = band_power(&mix_no_hit, 4_800, 8_400, hz);
+            let p_hit = band_power(&mix_hit, 4_800, 8_400, hz);
+            let unmask_db = -10.0 * (p_hit / p_ref.max(1e-18)).log10();
+            assert!(
+                (0.7..=3.55).contains(&unmask_db),
+                "track '{}' ({hz} Hz) expected low-mid unmask in 0.7..=3.55 dB, got {unmask_db:.2} dB",
+                rep_hit.tracks[idx].name
+            );
+            let p_rec_ref = band_power(&mix_no_hit, 18_000, 21_600, hz);
+            let p_rec_hit = band_power(&mix_hit, 18_000, 21_600, hz);
+            let residual_db = -10.0 * (p_rec_hit / p_rec_ref.max(1e-18)).log10();
+            assert!(
+                residual_db.abs() < 0.35,
+                "track '{}' ({hz} Hz) expected fast 65ms release recovery (<0.35 dB residual), got {residual_db:.2} dB",
+                rep_hit.tracks[idx].name
+            );
+        }
+    }
+
+    #[test]
+    fn process_bundle_loads_full_manifest_stems_and_falls_back_without_manifest() {
+        use crate::music::{blend, ComposeOptions, Composer, PhraseSearch};
+        use crate::render;
+
+        let genre = blend("ambient", None).expect("ambient genre");
+        let score = PhraseSearch
+            .compose(ComposeOptions {
+                seed: 2027,
+                bars: 2,
+                genre,
+                creativity: 0.4,
+                root: Some(57),
+            })
+            .expect("compose 2-bar score");
+        let uniq = format!(
+            "bangerlab-desk-manifest-{}-{}",
+            std::process::id(),
+            score.seed
+        );
+        let root_dir = std::env::temp_dir().join(uniq);
+        let _ = std::fs::remove_dir_all(&root_dir);
+        let bundle_dir = root_dir.join("bundle");
+        let desk_out_full = root_dir.join("desk-out-full");
+        let desk_out_fallback = root_dir.join("desk-out-fallback");
+        std::fs::create_dir_all(&root_dir).expect("temp root");
+
+        let render_opts = render::Options {
+            rate: 16_000,
+            threads: 1,
+            memory_mib: 96,
+            slab: 2048,
+        };
+        let render_rep =
+            export::bundle(&bundle_dir, &score, render_opts, true).expect("export bundle");
+
+        // Add Afterglow-style extra stems (14-chamber.wav & 15-self-sample.wav) to stems/ & manifest.json
+        let chamber_stem = sine_stereo(render_rep.frames, render_rep.rate, 330.0, 0.12, -0.12, 0.0);
+        let self_sample_stem =
+            sine_stereo(render_rep.frames, render_rep.rate, 660.0, 0.18, 0.18, 0.2);
+
+        let chamber_rel = "stems/14-chamber.wav";
+        let self_sample_rel = "stems/15-self-sample.wav";
+        for (rel, data) in [
+            (chamber_rel, &chamber_stem),
+            (self_sample_rel, &self_sample_stem),
+        ] {
+            let mut w = export::float_wav(&bundle_dir.join(rel), render_rep.rate).expect("wav");
+            export::samples(&mut w, data).expect("write samples");
+            w.finalize().expect("finalize wav");
+        }
+
+        let manifest_path = bundle_dir.join("manifest.json");
+        let mut manifest: serde_json::Value = load_json(&manifest_path).expect("load manifest");
+        let stems_arr = manifest["stems"].as_array_mut().expect("stems array");
+        stems_arr.push(serde_json::Value::String(chamber_rel.to_owned()));
+        stems_arr.push(serde_json::Value::String(self_sample_rel.to_owned()));
+        let expected_manifest_count = stems_arr.len();
+        std::fs::remove_file(&manifest_path).expect("replace manifest");
+        save_json(&manifest_path, &manifest).expect("save updated manifest");
+
+        let desk_opts = DeskOptions::default();
+        let rep_full =
+            process_bundle(&bundle_dir, &desk_out_full, &desk_opts).expect("process full manifest");
+        assert_eq!(rep_full.tracks.len(), expected_manifest_count);
+        let chamber_tr = rep_full
+            .tracks
+            .iter()
+            .find(|t| t.name == "chamber")
+            .expect("manifest chamber stem loaded");
+        assert_eq!(chamber_tr.role, TrackRole::Chamber);
+        assert!(chamber_tr.output_rms > 0.01);
+
+        let hook_tr = rep_full
+            .tracks
+            .iter()
+            .find(|t| t.name == "self-sample")
+            .expect("manifest self-sample stem loaded");
+        assert_eq!(hook_tr.role, TrackRole::Hook);
+        assert!(hook_tr.output_rms > 0.01);
+        assert!(rep_full.tracks.iter().all(|t| t.max_carve_db <= 6.5));
+
+        // Verify fallback when manifest.json is absent (loads score tracks + optional reverb stem)
+        std::fs::remove_file(&manifest_path).expect("remove manifest");
+        let rep_fallback = process_bundle(&bundle_dir, &desk_out_fallback, &desk_opts)
+            .expect("process fallback without manifest");
+        assert!(rep_fallback.tracks.len() >= score.tracks.len());
+        assert_eq!(rep_fallback.frames, render_rep.frames);
+
+        let _ = std::fs::remove_dir_all(&root_dir);
+    }
+
+    #[test]
     fn track_role_inference_and_options_validation() {
         assert_eq!(TrackRole::from_track_name("vocal-hook", false), TrackRole::Hook);
+        assert_eq!(TrackRole::from_track_name("self-sample", false), TrackRole::Hook);
         assert_eq!(TrackRole::from_track_name("prism-lead", false), TrackRole::Lead);
         assert_eq!(TrackRole::from_track_name("scavenger-reply", false), TrackRole::Scavenger);
         assert_eq!(TrackRole::from_track_name("punch-kick", true), TrackRole::Perc);
+        assert_eq!(TrackRole::from_track_name("sub-boom", true), TrackRole::Perc);
         assert_eq!(TrackRole::from_track_name("sub-reese-bass", false), TrackRole::Bass);
         assert_eq!(TrackRole::from_track_name("hyper-glass-pad", false), TrackRole::Pad);
         assert_eq!(TrackRole::from_track_name("modal-chamber", false), TrackRole::Chamber);
+        assert_eq!(TrackRole::from_track_name("chamber", false), TrackRole::Chamber);
+        assert_eq!(TrackRole::from_track_name("reverb", false), TrackRole::Chamber);
         assert_eq!(TrackRole::from_track_name("sweep-riser-fx", false), TrackRole::Fx);
+        assert_eq!(TrackRole::from_track_name("fx-crash", true), TrackRole::Fx);
+        assert_eq!(TrackRole::from_track_name("fx-riser", false), TrackRole::Fx);
 
         assert!(DeskOptions::default().validate().is_ok());
         assert!(DeskOptions {
