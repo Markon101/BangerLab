@@ -1,7 +1,7 @@
-//! Universal Patch Bay adapters for all 31 BangerLab DSP voice kernels (`voice.<kind>`).
+//! Universal Patch Bay adapters for all 33 BangerLab DSP voice kernels (`voice.<kind>`).
 //!
 //! Keeps `dsp::Voice`, `dsp::PianoBoard`, and `neural::WaveBank` completely authoritative:
-//! - Programmatic registration for all 31 `dsp::Kind` presets.
+//! - Programmatic registration for all 33 `dsp::Kind` presets.
 //! - Deterministic polyphonic voice pool (`max_voices` config, default 4, up to 16) with
 //!   explicit stealing policy (free -> oldest released -> quietest -> oldest active -> slot tie-break).
 //! - Shared `Arc<WaveBank>` for `Kind::Neural` via `SharedResources`.
@@ -29,7 +29,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-pub const ALL_VOICE_KINDS: [(Kind, &str); 31] = [
+pub const ALL_VOICE_KINDS: [(Kind, &str); 33] = [
     (Kind::Neural, "neural"),
     (Kind::Additive, "additive"),
     (Kind::Bass, "bass"),
@@ -61,6 +61,8 @@ pub const ALL_VOICE_KINDS: [(Kind, &str); 31] = [
     (Kind::GrandPiano, "grand_piano"),
     (Kind::FlueOrgan, "flue_organ"),
     (Kind::ConcertGrand, "concert_grand"),
+    (Kind::HyperGlass, "hyper_glass"),
+    (Kind::PrismPluck, "prism_pluck"),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -156,7 +158,12 @@ fn voice_descriptor(kind: Kind, name: &str) -> ModuleDescriptor {
         cost: CostEstimate {
             cpu_units: match kind {
                 Kind::ConcertGrand | Kind::Cascade | Kind::WavePacket | Kind::FlueOrgan => 24,
-                Kind::Neural | Kind::Formant | Kind::SpectralPad | Kind::GrandPiano => 16,
+                Kind::Neural
+                | Kind::Formant
+                | Kind::SpectralPad
+                | Kind::GrandPiano
+                | Kind::HyperGlass => 16,
+                Kind::PrismPluck => 12,
                 _ => 10,
             },
             memory_bytes: 16_384,
@@ -341,6 +348,8 @@ impl Module for VoiceAdapterModule {
         let per_voice = match self.kind {
             Kind::Waveguide => 12_288,
             Kind::Cascade => crate::dsp::cascade_voice_bytes() + 1024,
+            Kind::HyperGlass => crate::dsp::hyper_glass_voice_bytes() + 1024,
+            Kind::PrismPluck => crate::dsp::prism_pluck_voice_bytes() + 1024,
             Kind::ConcertGrand => 16_384,
             Kind::FlueOrgan => 16_384,
             _ => 2048,
@@ -638,5 +647,7 @@ pub fn register_voice_adapters(reg: &mut ModuleRegistry) -> Result<()> {
     register_voice!(reg, Kind::GrandPiano, "grand_piano");
     register_voice!(reg, Kind::FlueOrgan, "flue_organ");
     register_voice!(reg, Kind::ConcertGrand, "concert_grand");
+    register_voice!(reg, Kind::HyperGlass, "hyper_glass");
+    register_voice!(reg, Kind::PrismPluck, "prism_pluck");
     Ok(())
 }

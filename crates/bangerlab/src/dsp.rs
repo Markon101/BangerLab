@@ -50,6 +50,8 @@ pub enum Kind {
     GrandPiano,
     FlueOrgan,
     ConcertGrand,
+    HyperGlass,
+    PrismPluck,
 }
 impl Kind {
     pub fn percussion(self) -> bool {
@@ -114,6 +116,8 @@ impl Instrument {
             Kind::GrandPiano => (0.003, 0.31, 0.57, 0.41),
             Kind::FlueOrgan => (0.022, 0.28, 0.52, 0.56),
             Kind::ConcertGrand => (0.008, 0.44, 0.50, 0.44),
+            Kind::HyperGlass => (0.14, 1.15, 0.56, 0.64),
+            Kind::PrismPluck => (0.002, 0.72, 0.60, 0.52),
         };
         Self {
             schema: SCHEMA,
@@ -323,6 +327,8 @@ pub struct Voice {
     wave_packet: Option<Box<WavePacketVoiceState>>,
     analog_brass: Option<Box<AnalogBrassState>>,
     pulse_bass: Option<Box<PulseBassState>>,
+    hyper_glass: Option<Box<HyperGlassState>>,
+    prism_pluck: Option<Box<PrismPluckState>>,
     piano: Option<Box<keyboards::Piano>>,
     concert: Option<Box<concert::ConcertGrand>>,
     flue: Option<Box<flue::Flue>>,
@@ -686,6 +692,336 @@ impl PulseBassState {
     }
 }
 
+struct HyperGlassState {
+    phases: [f32; 7],
+    detune: [f32; 7],
+    sub_phase: f32,
+    shimmer_phases: [f32; 4],
+    shimmer_detune: [f32; 4],
+    svf_l: [f32; 2],
+    svf_r: [f32; 2],
+    dc_l: f32,
+    dc_r: f32,
+    seed_phase: f32,
+}
+
+pub fn hyper_glass_voice_bytes() -> usize {
+    std::mem::size_of::<HyperGlassState>()
+}
+
+impl HyperGlassState {
+    fn new(rng: &mut Rng) -> Self {
+        let mut phases = [0.0; 7];
+        for p in &mut phases {
+            *p = rng.unit();
+        }
+        let mut shimmer_phases = [0.0; 4];
+        for p in &mut shimmer_phases {
+            *p = rng.unit();
+        }
+        Self {
+            phases,
+            detune: [-23.5f32, -13.8, -6.1, 0.0, 6.4, 14.3, 24.2].map(cents_ratio),
+            sub_phase: rng.unit(),
+            shimmer_phases,
+            shimmer_detune: [
+                2.0 * cents_ratio(-2.6),
+                2.0 * cents_ratio(2.9),
+                3.0 * cents_ratio(3.4),
+                3.0 * cents_ratio(-3.1),
+            ],
+            svf_l: [0.0; 2],
+            svf_r: [0.0; 2],
+            dc_l: 0.0,
+            dc_r: 0.0,
+            seed_phase: rng.unit(),
+        }
+    }
+
+    fn next(&mut self, hz: f32, inv_rate: f32, max_hz: f32, controls: [f32; 2], t: f32) -> Stereo {
+        let tone = controls[0].clamp(0.0, 1.0);
+        let motion = controls[1].clamp(0.0, 1.0);
+        const PAN: [f32; 7] = [-0.92, -0.61, -0.31, 0.0, 0.31, 0.61, 0.92];
+        const WEIGHT: [f32; 7] = [0.22, 0.24, 0.25, 0.28, 0.25, 0.24, 0.22];
+
+        let drift = 1.0 + 0.0006 * motion * wave(t * 0.29 + self.seed_phase);
+        let mut sum_l = 0.0f32;
+        let mut sum_r = 0.0f32;
+        for i in 0..7 {
+            let f = hz * drift * self.detune[i];
+            let dt = f * inv_rate;
+            let p = self.phases[i];
+            let next = p + dt;
+            self.phases[i] = next - next.floor();
+            let saw = if f > 0.0 && f < max_hz {
+                2.0 * p - 1.0 - poly_blep(p, dt)
+            } else {
+                0.0
+            };
+            let pan = PAN[i];
+            let pan_l = (1.0 - pan) * 0.5;
+            let pan_r = (1.0 + pan) * 0.5;
+            let w = WEIGHT[i];
+            sum_l += saw * pan_l * w;
+            sum_r += saw * pan_r * w;
+        }
+
+        // Gentle sub-octave pure sine anchor (0.5 * hz).
+        let sub_f = hz * 0.5;
+        let sub_dt = sub_f * inv_rate;
+        let sp = self.sub_phase;
+        let sn = sp + sub_dt;
+        self.sub_phase = sn - sn.floor();
+        let sub_scale = 0.5 + 0.5 * smooth((sub_f - 24.0) / 18.0);
+        let sub = if sub_f > 0.0 && sub_f < max_hz {
+            wave(sp) * 0.22 * sub_scale
+        } else {
+            0.0
+        };
+
+        // 2 stereo upper crystalline harmonic shimmer partials (2*hz, 3*hz guarded < max_hz)
+        // with slow LFO bloom controlled by motion and tone.
+        let shimmer_swell = smooth((t - 0.03) / (0.46 - 0.16 * motion));
+        let lfo2 = 0.5 + 0.5 * wave(t * (0.36 + 0.44 * motion) + self.seed_phase);
+        let lfo3 = 0.5 + 0.5 * wave(t * (0.25 + 0.37 * motion) + self.seed_phase + 0.37);
+        let shimmer_lvl =
+            (0.03 + 0.17 * tone) * (0.25 + 0.75 * motion) * (0.22 + 0.78 * shimmer_swell);
+        let mut shim_vals = [0.0f32; 4];
+        for i in 0..4 {
+            let sf = hz * self.shimmer_detune[i];
+            let p = self.shimmer_phases[i];
+            let next = p + sf * inv_rate;
+            self.shimmer_phases[i] = next - next.floor();
+            if sf > 0.0 && sf < max_hz {
+                shim_vals[i] = wave(p);
+            }
+        }
+        let w2 = shimmer_lvl * (0.52 + 0.48 * lfo2) * 0.62;
+        let w3 = shimmer_lvl * (0.46 + 0.54 * lfo3) * 0.42;
+        let shim_l = w2 * (0.82 * shim_vals[0] + 0.18 * shim_vals[1])
+            + w3 * (0.20 * shim_vals[2] + 0.80 * shim_vals[3]);
+        let shim_r = w2 * (0.18 * shim_vals[0] + 0.82 * shim_vals[1])
+            + w3 * (0.80 * shim_vals[2] + 0.20 * shim_vals[3]);
+
+        // Dual stereo 2-pole SVF lowpass with smooth swell + breathing LFO.
+        let swell = smooth(t / (0.34 + 0.28 * (1.0 - motion)));
+        let breath_rate = 0.22 + 0.58 * motion;
+        let breath_l = wave(t * breath_rate + self.seed_phase);
+        let breath_r = wave(t * breath_rate + self.seed_phase + 0.19);
+        let key_base = (hz * 1.6).clamp(180.0, 2600.0);
+        let base_cut =
+            210.0 + 0.45 * key_base + (1150.0 + 5400.0 * tone * tone) * (0.40 + 0.60 * swell);
+        let breath_depth = 0.10 + 0.26 * motion;
+        let cut_l = (base_cut * (1.0 + breath_depth * breath_l))
+            .max(120.0)
+            .min(max_hz * 0.42);
+        let cut_r = (base_cut * (1.0 + breath_depth * breath_r))
+            .max(120.0)
+            .min(max_hz * 0.42);
+        let f_l = (TAU * cut_l * inv_rate).min(0.85);
+        let f_r = (TAU * cut_r * inv_rate).min(0.85);
+        let q_inv = 0.82 - 0.34 * motion;
+
+        let hp_l = sum_l - self.svf_l[0] - q_inv * self.svf_l[1];
+        self.svf_l[1] = flush(self.svf_l[1] + f_l * hp_l);
+        self.svf_l[0] = flush(self.svf_l[0] + f_l * self.svf_l[1]);
+
+        let hp_r = sum_r - self.svf_r[0] - q_inv * self.svf_r[1];
+        self.svf_r[1] = flush(self.svf_r[1] + f_r * hp_r);
+        self.svf_r[0] = flush(self.svf_r[0] + f_r * self.svf_r[1]);
+
+        // Warm tanh soft saturation + 12 Hz DC blocker.
+        let drive = 1.15 + 0.35 * tone + 0.18 * motion;
+        let sat_l = ((self.svf_l[0] + sub + shim_l) * drive).tanh() * 0.78;
+        let sat_r = ((self.svf_r[0] + sub + shim_r) * drive).tanh() * 0.78;
+        let dc_c = (TAU * 12.0 * inv_rate).min(0.25);
+        self.dc_l = flush(self.dc_l + dc_c * (sat_l - self.dc_l));
+        self.dc_r = flush(self.dc_r + dc_c * (sat_r - self.dc_r));
+        [sat_l - self.dc_l, sat_r - self.dc_r]
+    }
+}
+
+struct PrismPluckState {
+    car_phases: [f32; 2],
+    car_detune: [f32; 2],
+    mod3_phases: [f32; 2],
+    mod5_phase: f32,
+    shim_phases: [f32; 2],
+    shimmer_bloom: f32,
+    svf_l: [f32; 2],
+    svf_r: [f32; 2],
+    dc_l: f32,
+    dc_r: f32,
+    seed_phase: f32,
+}
+
+pub fn prism_pluck_voice_bytes() -> usize {
+    std::mem::size_of::<PrismPluckState>()
+}
+
+impl PrismPluckState {
+    fn new(rng: &mut Rng) -> Self {
+        Self {
+            car_phases: [0.0, 0.06],
+            car_detune: [-4.5f32, 4.5].map(cents_ratio),
+            mod3_phases: [0.0, 0.17],
+            mod5_phase: 0.0,
+            shim_phases: [rng.unit(), rng.unit()],
+            shimmer_bloom: 0.0,
+            svf_l: [0.0; 2],
+            svf_r: [0.0; 2],
+            dc_l: 0.0,
+            dc_r: 0.0,
+            seed_phase: rng.unit(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn next(
+        &mut self,
+        hz: f32,
+        inv_rate: f32,
+        max_hz: f32,
+        controls: [f32; 2],
+        t: f32,
+        amp: f32,
+        gated: bool,
+    ) -> Stereo {
+        let tone = controls[0].clamp(0.0, 1.0);
+        let motion = controls[1].clamp(0.0, 1.0);
+        let vel = amp.clamp(0.05, 1.0);
+
+        // Crisp stereo 2-operator FM glass strike transient (3.004/2.996 + 5.012 guarded < max_hz).
+        let f_m3_l = hz * 3.004;
+        let f_m3_r = hz * 2.996;
+        let f_m5 = hz * 5.012;
+
+        let p_m3_l = self.mod3_phases[0];
+        let n_m3_l = p_m3_l + f_m3_l * inv_rate;
+        self.mod3_phases[0] = n_m3_l - n_m3_l.floor();
+
+        let p_m3_r = self.mod3_phases[1];
+        let n_m3_r = p_m3_r + f_m3_r * inv_rate;
+        self.mod3_phases[1] = n_m3_r - n_m3_r.floor();
+
+        let p_m5 = self.mod5_phase;
+        let n_m5 = p_m5 + f_m5 * inv_rate;
+        self.mod5_phase = n_m5 - n_m5.floor();
+
+        let guard = |f: f32| {
+            if f > 0.0 && f < max_hz {
+                ((max_hz - f) / (max_hz * 0.35)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        let g3_l = guard(f_m3_l);
+        let g3_r = guard(f_m3_r);
+        let g5 = guard(f_m5);
+
+        let decay3 = 18.0 + 18.0 * (1.0 - tone) + 8.0 * (1.0 - vel);
+        let decay5 = 52.0 + 34.0 * (1.0 - tone);
+        let idx3 = (0.14 + 0.26 * tone) * (0.45 + 0.55 * vel) * (-t * decay3).exp()
+            + (0.02 + 0.05 * tone) * (-t * (4.2 - 1.4 * motion)).exp();
+        let idx5 = (0.04 + 0.12 * tone) * (0.35 + 0.65 * vel) * (-t * decay5).exp();
+
+        let m3_l = wave(p_m3_l) * g3_l;
+        let m3_r = wave(p_m3_r) * g3_r;
+        let m5_l = wave(p_m5) * g5;
+        let m5_r = wave(p_m5 + 0.25) * g5;
+
+        // Warm slightly-detuned stereo bell/plucked-string carrier (±4.5 cents).
+        let f_c_l = hz * self.car_detune[0];
+        let f_c_r = hz * self.car_detune[1];
+
+        let p_c_l = self.car_phases[0];
+        let n_c_l = p_c_l + f_c_l * inv_rate;
+        self.car_phases[0] = n_c_l - n_c_l.floor();
+
+        let p_c_r = self.car_phases[1];
+        let n_c_r = p_c_r + f_c_r * inv_rate;
+        self.car_phases[1] = n_c_r - n_c_r.floor();
+
+        let pluck_body = 0.32 + 0.68 * (-t * (4.4 - 1.8 * motion)).exp();
+        let car_l = if f_c_l > 0.0 && f_c_l < max_hz {
+            (0.78 * wave(p_c_l + idx3 * m3_l + idx5 * m5_l) + 0.22 * wave(p_c_l)) * pluck_body
+        } else {
+            0.0
+        };
+        let car_r = if f_c_r > 0.0 && f_c_r < max_hz {
+            (0.78 * wave(p_c_r + idx3 * m3_r + idx5 * m5_r) + 0.22 * wave(p_c_r)) * pluck_body
+        } else {
+            0.0
+        };
+
+        // Delicate harmonic shimmer bloom if held (t > 0.18s).
+        if gated && t > 0.18 {
+            let target = smooth((t - 0.18) / (0.34 - 0.10 * motion));
+            let up_c = (TAU * 6.0 * inv_rate).min(0.25);
+            self.shimmer_bloom += up_c * (target - self.shimmer_bloom);
+        }
+        let f_s2 = hz * 2.002;
+        let f_s3 = hz * 3.003;
+        let p_s2 = self.shim_phases[0];
+        let n_s2 = p_s2 + f_s2 * inv_rate;
+        self.shim_phases[0] = n_s2 - n_s2.floor();
+        let p_s3 = self.shim_phases[1];
+        let n_s3 = p_s3 + f_s3 * inv_rate;
+        self.shim_phases[1] = n_s3 - n_s3.floor();
+
+        let (shim_l, shim_r) = if self.shimmer_bloom > 1e-5 {
+            let s2 = if f_s2 > 0.0 && f_s2 < max_hz {
+                wave(p_s2)
+            } else {
+                0.0
+            };
+            let s3 = if f_s3 > 0.0 && f_s3 < max_hz {
+                wave(p_s3)
+            } else {
+                0.0
+            };
+            let lfo = wave(t * (2.4 + 2.8 * motion) + self.seed_phase);
+            let lfo_q = wave(t * (1.8 + 2.2 * motion) + self.seed_phase + 0.25);
+            let amt = self.shimmer_bloom * (0.18 + 0.30 * tone) * (0.45 + 0.55 * motion);
+            (
+                amt * (0.58 * s2 * (0.72 + 0.28 * lfo) + 0.48 * s3 * (0.72 - 0.28 * lfo_q)),
+                amt * (0.58 * s2 * (0.72 - 0.28 * lfo) + 0.48 * s3 * (0.72 + 0.28 * lfo_q)),
+            )
+        } else {
+            (0.0, 0.0)
+        };
+
+        // Velocity-tracked stereo 2-pole SVF lowpass filter.
+        let env_cut = (-t * (11.0 - 4.0 * motion)).exp();
+        let vel_scale = 0.38 + 0.62 * vel;
+        let key_track = (hz * 2.2).clamp(240.0, 3600.0);
+        let cut = (280.0
+            + 0.55 * key_track
+            + (1400.0 + 5200.0 * tone) * vel_scale * (0.28 + 0.72 * env_cut))
+            .max(140.0)
+            .min(max_hz * 0.42);
+        let f = (TAU * cut * inv_rate).min(0.85);
+        let q_inv = 0.78 - 0.28 * motion;
+
+        let hp_l = car_l - self.svf_l[0] - q_inv * self.svf_l[1];
+        self.svf_l[1] = flush(self.svf_l[1] + f * hp_l);
+        self.svf_l[0] = flush(self.svf_l[0] + f * self.svf_l[1]);
+
+        let hp_r = car_r - self.svf_r[0] - q_inv * self.svf_r[1];
+        self.svf_r[1] = flush(self.svf_r[1] + f * hp_r);
+        self.svf_r[0] = flush(self.svf_r[0] + f * self.svf_r[1]);
+
+        let sat_l = ((self.svf_l[0] + shim_l) * 1.15).tanh() * 0.84;
+        let sat_r = ((self.svf_r[0] + shim_r) * 1.15).tanh() * 0.84;
+
+        // 12 Hz DC blocker.
+        let dc_c = (TAU * 12.0 * inv_rate).min(0.25);
+        self.dc_l = flush(self.dc_l + dc_c * (sat_l - self.dc_l));
+        self.dc_r = flush(self.dc_r + dc_c * (sat_r - self.dc_r));
+        [sat_l - self.dc_l, sat_r - self.dc_r]
+    }
+}
+
 impl WavePacketVoiceState {
     fn new(tone: f32) -> Self {
         let cutoff = 2.2 + (modular_bootstrap_lambda() - 2.2) * f64::from(tone);
@@ -933,6 +1269,8 @@ impl Voice {
             }
         }
         let guide = (kind == Kind::Waveguide).then(|| Guide::new(sr, hz, instrument, &mut rng));
+        let hyper_glass = (kind == Kind::HyperGlass).then(|| Box::new(HyperGlassState::new(&mut rng)));
+        let prism_pluck = (kind == Kind::PrismPluck).then(|| Box::new(PrismPluckState::new(&mut rng)));
         let coefficient = match kind {
             Kind::Bass => [
                 pole(260.0 + instrument.tone * 1_260.0, sr),
@@ -1010,6 +1348,8 @@ impl Voice {
                 .then(|| Box::new(AnalogBrassState::new(seed_phase))),
             pulse_bass: (kind == Kind::PulseBass)
                 .then(|| Box::new(PulseBassState::new(seed_phase))),
+            hyper_glass,
+            prism_pluck,
             piano: (kind == Kind::GrandPiano)
                 .then(|| Box::new(keyboards::Piano::new(sr, hz, velocity, instrument.motion))),
             concert: (kind == Kind::ConcertGrand).then(|| {
@@ -1379,6 +1719,24 @@ impl Voice {
                     .as_mut()
                     .expect("prepared pulse bass state")
                     .next(hz, self.inverse_rate, self.max_hz, [tone, motion], t),
+                Kind::HyperGlass => self
+                    .hyper_glass
+                    .as_mut()
+                    .expect("prepared hyper glass state")
+                    .next(hz, self.inverse_rate, self.max_hz, [tone, motion], t),
+                Kind::PrismPluck => self
+                    .prism_pluck
+                    .as_mut()
+                    .expect("prepared prism pluck state")
+                    .next(
+                        hz,
+                        self.inverse_rate,
+                        self.max_hz,
+                        [tone, motion],
+                        t,
+                        self.amplitude,
+                        sample < self.gate,
+                    ),
                 Kind::GatedSnare => {
                     let p0 = self.advance(0, 178.0 + 130.0 * (-t * 52.0).exp());
                     let p1 = self.advance(1, 312.0);
@@ -2365,5 +2723,233 @@ impl MasterGlue {
         self.air_lp = [air[0], air[1]];
         self.dc_lp = [dc[0], dc[1]];
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn render_voice(
+        inst: Instrument,
+        rate: u32,
+        hz: f32,
+        gate_s: f32,
+        velocity: u8,
+        seed: u64,
+    ) -> Vec<Stereo> {
+        let gate = (gate_s * rate as f32).round() as usize;
+        let mut v = Voice::new(inst, rate, hz, 0, gate, velocity, seed);
+        let mut out = vec![[0.0; 2]; v.end];
+        v.render_controlled(0, &mut out, [1.0, 1.0], None, None);
+        out
+    }
+
+    fn stats(buf: &[Stereo]) -> (f32, f32, f32, f32, f32) {
+        let n = buf.len().max(1) as f32;
+        let mut sum_l = 0.0f64;
+        let mut sum_r = 0.0f64;
+        let mut sq = 0.0f64;
+        let mut mid_sq = 0.0f64;
+        let mut side_sq = 0.0f64;
+        let mut peak = 0.0f32;
+        for &[l, r] in buf {
+            assert!(l.is_finite() && r.is_finite(), "non-finite sample");
+            sum_l += f64::from(l);
+            sum_r += f64::from(r);
+            sq += f64::from(l * l + r * r);
+            let mid = 0.5 * (l + r);
+            let side = 0.5 * (l - r);
+            mid_sq += f64::from(mid * mid);
+            side_sq += f64::from(side * side);
+            peak = peak.max(l.abs()).max(r.abs());
+        }
+        let rms = (sq / (2.0 * f64::from(n))).sqrt() as f32;
+        let dc = (sum_l.abs() / f64::from(n)).max(sum_r.abs() / f64::from(n)) as f32;
+        let width = ((side_sq / f64::from(n)).sqrt()
+            / ((mid_sq / f64::from(n)).sqrt() + 1e-9)) as f32;
+        (rms, peak, dc, width, (mid_sq / f64::from(n)).sqrt() as f32)
+    }
+
+    fn hf_ratio(buf: &[Stereo]) -> f32 {
+        let mut diff_sq = 0.0f64;
+        let mut tot_sq = 0.0f64;
+        for w in buf.windows(2) {
+            let dl = w[1][0] - w[0][0];
+            let dr = w[1][1] - w[0][1];
+            diff_sq += f64::from(dl * dl + dr * dr);
+            tot_sq += f64::from(w[1][0] * w[1][0] + w[1][1] * w[1][1]);
+        }
+        (diff_sq / (tot_sq + 1e-12)).sqrt() as f32
+    }
+
+    #[test]
+    fn hyper_glass_and_prism_pluck_presets_and_serde() {
+        let hg = Instrument::preset(Kind::HyperGlass);
+        hg.validate().unwrap();
+        assert!(!Kind::HyperGlass.percussion());
+        assert_eq!((hg.attack_s, hg.release_s, hg.tone, hg.motion), (0.14, 1.15, 0.56, 0.64));
+        assert_eq!(serde_json::to_string(&Kind::HyperGlass).unwrap(), "\"hyper_glass\"");
+        assert_eq!(
+            serde_json::from_str::<Kind>("\"hyper_glass\"").unwrap(),
+            Kind::HyperGlass
+        );
+        assert!(hyper_glass_voice_bytes() > 0);
+
+        let pp = Instrument::preset(Kind::PrismPluck);
+        pp.validate().unwrap();
+        assert!(!Kind::PrismPluck.percussion());
+        assert_eq!((pp.attack_s, pp.release_s, pp.tone, pp.motion), (0.002, 0.72, 0.60, 0.52));
+        assert_eq!(serde_json::to_string(&Kind::PrismPluck).unwrap(), "\"prism_pluck\"");
+        assert_eq!(
+            serde_json::from_str::<Kind>("\"prism_pluck\"").unwrap(),
+            Kind::PrismPluck
+        );
+        assert!(prism_pluck_voice_bytes() > 0);
+    }
+
+    #[test]
+    fn hyper_glass_and_prism_pluck_registers_dc_width_and_determinism() {
+        for kind in [Kind::HyperGlass, Kind::PrismPluck] {
+            let inst = Instrument::preset(kind);
+            for &hz in &[55.0f32, 261.63, 1760.0, 6000.0] {
+                let a = render_voice(inst, 48_000, hz, 0.85, 110, 4242);
+                let b = render_voice(inst, 48_000, hz, 0.85, 110, 4242);
+
+                // Bit-exact determinism.
+                assert_eq!(a.len(), b.len());
+                for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+                    assert_eq!(x[0].to_bits(), y[0].to_bits(), "{kind:?}@{hz} L mismatch at {i}");
+                    assert_eq!(x[1].to_bits(), y[1].to_bits(), "{kind:?}@{hz} R mismatch at {i}");
+                }
+
+                // Split-block bit-exact invariance.
+                let gate = (0.85 * 48_000.0f32).round() as usize;
+                let mut v_split = Voice::new(inst, 48_000, hz, 0, gate, 110, 4242);
+                let mut split_out = vec![[0.0; 2]; v_split.end];
+                let mut pos = 0;
+                while pos < split_out.len() {
+                    let step = 127.min(split_out.len() - pos);
+                    v_split.render_controlled(pos, &mut split_out[pos..pos + step], [1.0, 1.0], None, None);
+                    pos += step;
+                }
+                for (i, (x, y)) in a.iter().zip(split_out.iter()).enumerate() {
+                    assert_eq!(x[0].to_bits(), y[0].to_bits(), "{kind:?} split L mismatch at {i}");
+                    assert_eq!(x[1].to_bits(), y[1].to_bits(), "{kind:?} split R mismatch at {i}");
+                }
+
+                let (rms, peak, dc, width, _) = stats(&a);
+                assert!(rms > 0.02, "{kind:?}@{hz} too quiet (rms={rms})");
+                assert!(peak < 1.5, "{kind:?}@{hz} unbounded peak ({peak})");
+                assert!(dc < 1e-3, "{kind:?}@{hz} DC too high ({dc})");
+                assert!(width > 0.08, "{kind:?}@{hz} stereo width too narrow ({width})");
+            }
+
+            // Multi-rate & near-Nyquist finiteness and DC stability check.
+            for &rate in &[44_100u32, 96_000u32] {
+                let near_nyq = rate as f32 * 0.445;
+                let buf = render_voice(inst, rate, near_nyq, 0.35, 100, 9001);
+                let (_, peak, dc, _, _) = stats(&buf);
+                assert!(peak < 1.5, "{kind:?}@{rate}/{near_nyq} unbounded peak ({peak})");
+                assert!(dc < 1e-3, "{kind:?}@{rate}/{near_nyq} DC too high ({dc})");
+            }
+        }
+
+        // HyperGlass seeded initial phase randomization produces distinct phase realizations.
+        let hg = Instrument::preset(Kind::HyperGlass);
+        let s1 = render_voice(hg, 48_000, 220.0, 0.4, 100, 101);
+        let s2 = render_voice(hg, 48_000, 220.0, 0.4, 100, 202);
+        let max_seed_diff = s1
+            .iter()
+            .zip(s2.iter())
+            .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_seed_diff > 0.05,
+            "HyperGlass seeds should randomize initial phases (diff={max_seed_diff})"
+        );
+    }
+
+    #[test]
+    fn hyper_glass_and_prism_pluck_tone_motion_and_held_bloom_sensitivity() {
+        for kind in [Kind::HyperGlass, Kind::PrismPluck] {
+            let mut dark = Instrument::preset(kind);
+            dark.tone = 0.12;
+            let mut bright = Instrument::preset(kind);
+            bright.tone = 0.92;
+            let a_dark = render_voice(dark, 48_000, 261.63, 0.75, 110, 1729);
+            let a_bright = render_voice(bright, 48_000, 261.63, 0.75, 110, 1729);
+            let hf_dark = hf_ratio(&a_dark);
+            let hf_bright = hf_ratio(&a_bright);
+            assert!(
+                hf_bright > hf_dark * 1.15,
+                "{kind:?} tone should lift HF energy (dark={hf_dark}, bright={hf_bright})"
+            );
+
+            let mut still = Instrument::preset(kind);
+            still.motion = 0.08;
+            let mut lively = Instrument::preset(kind);
+            lively.motion = 0.94;
+            let a_still = render_voice(still, 48_000, 261.63, 0.90, 110, 1729);
+            let a_lively = render_voice(lively, 48_000, 261.63, 0.90, 110, 1729);
+            let motion_diff = a_still
+                .iter()
+                .zip(a_lively.iter())
+                .map(|(x, y)| (x[0] - y[0]).abs().max((x[1] - y[1]).abs()))
+                .fold(0.0f32, f32::max);
+            assert!(
+                motion_diff > 0.04,
+                "{kind:?} motion should measurably alter output (diff={motion_diff})"
+            );
+        }
+
+        // PrismPluck: velocity tracking & held-note shimmer bloom (t > 0.18s).
+        let pp = Instrument::preset(Kind::PrismPluck);
+        let soft = render_voice(pp, 48_000, 330.0, 0.6, 38, 99);
+        let hard = render_voice(pp, 48_000, 330.0, 0.6, 122, 99);
+        assert!(
+            hf_ratio(&hard) > hf_ratio(&soft) * 1.10,
+            "PrismPluck hard velocity should be brighter than soft"
+        );
+
+        let mut stac_voice = Voice::new(pp, 48_000, 440.0, 0, (0.12 * 48_000.0) as usize, 110, 77);
+        let mut stac_buf = vec![[0.0; 2]; stac_voice.end];
+        stac_voice.render_controlled(0, &mut stac_buf, [1.0, 1.0], None, None);
+        assert_eq!(
+            stac_voice.prism_pluck.as_ref().unwrap().shimmer_bloom,
+            0.0,
+            "staccato PrismPluck (gate <= 0.18s) must not trigger shimmer bloom"
+        );
+
+        let mut held_voice = Voice::new(pp, 48_000, 440.0, 0, (0.80 * 48_000.0) as usize, 110, 77);
+        let pre_frames = (0.18 * 48_000.0) as usize;
+        let mut held_buf = vec![[0.0; 2]; held_voice.end];
+        held_voice.render_controlled(0, &mut held_buf[..pre_frames], [1.0, 1.0], None, None);
+        assert_eq!(
+            held_voice.prism_pluck.as_ref().unwrap().shimmer_bloom,
+            0.0,
+            "PrismPluck shimmer bloom must stay 0.0 for t <= 0.18s"
+        );
+        held_voice.render_controlled(
+            pre_frames,
+            &mut held_buf[pre_frames..],
+            [1.0, 1.0],
+            None,
+            None,
+        );
+        let bloom_final = held_voice.prism_pluck.as_ref().unwrap().shimmer_bloom;
+        assert!(
+            bloom_final > 0.5,
+            "held PrismPluck (t > 0.18s) should develop shimmer bloom (got {bloom_final})"
+        );
+        // Late held sustain should gain upper harmonic shimmer compared to pre-bloom settle window.
+        let pre_settle = &held_buf[(0.12 * 48_000.0) as usize..pre_frames];
+        let post_bloom = &held_buf[(0.45 * 48_000.0) as usize..(0.75 * 48_000.0) as usize];
+        assert!(
+            hf_ratio(post_bloom) > hf_ratio(pre_settle) * 1.05,
+            "held PrismPluck bloom should lift late harmonic shimmer (pre={}, post={})",
+            hf_ratio(pre_settle),
+            hf_ratio(post_bloom)
+        );
     }
 }

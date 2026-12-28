@@ -236,8 +236,9 @@ fn core02_rejects_fractional_discrete_params_corrupt_digest_and_bad_delay_ring()
 // ============================================================================
 
 #[test]
-fn adp01_all_31_dsp_voices_compile_trigger_and_render_finite_audio() {
+fn adp01_all_33_dsp_voices_compile_trigger_and_render_finite_audio() {
     let reg = default_registry();
+    assert_eq!(ALL_VOICE_KINDS.len(), 33);
     for &(_kind, name) in &ALL_VOICE_KINDS {
         let g = ModularGraph {
             schema: SCHEMA,
@@ -403,5 +404,53 @@ fn adp05_sympathetic_orbit_four_conditions_are_distinct_and_clean() {
             max_diff > 0.02,
             "closed-loop sympathetic orbit too close to condition {idx} (max_diff={max_diff})"
         );
+    }
+}
+
+#[test]
+fn adp06_hyper_glass_and_prism_pluck_adapters_checkpoint_bit_identically() {
+    let reg = default_registry();
+    for name in ["hyper_glass", "prism_pluck"] {
+        let g = ModularGraph {
+            schema: SCHEMA,
+            name: format!("ckpt-{name}"),
+            nodes: vec![
+                node("seq", "sequencer", &[("bpm", 140.0)], Value::Null),
+                node(
+                    "v",
+                    &format!("voice.{name}"),
+                    &[("base_hz", 261.63), ("gate_s", 0.45)],
+                    json!({ "max_voices": 4 }),
+                ),
+            ],
+            connections: vec![
+                conn("seq", "cv", "v", "pitch_oct", 1.0),
+                conn("seq", "trig", "v", "strike", 1.0),
+            ],
+            output: OutputBinding { node: "v".into(), port: "left".into() },
+            right_output: Some(OutputBinding { node: "v".into(), port: "right".into() }),
+            budgets: ResourceBudget::default(),
+        };
+
+        let split = 13_333u64;
+        let total = 24_000u64;
+        let mut h_full = ModularHarness::new(&g, &reg, 48_000, 2026).unwrap();
+        let mut full = Vec::with_capacity(total as usize);
+        h_full.render_frames(total, |c| { full.extend_from_slice(c); Ok(()) }).unwrap();
+
+        let mut h_a = ModularHarness::new(&g, &reg, 48_000, 2026).unwrap();
+        let mut split_audio = Vec::with_capacity(total as usize);
+        h_a.render_frames(split, |c| { split_audio.extend_from_slice(c); Ok(()) }).unwrap();
+        let ckpt = h_a.checkpoint(None).unwrap();
+
+        let mut h_b = ModularHarness::new(&g, &reg, 48_000, 2026).unwrap();
+        h_b.restore(&g, &reg, &ckpt, vec![]).unwrap();
+        h_b.render_frames(total - split, |c| { split_audio.extend_from_slice(c); Ok(()) }).unwrap();
+
+        assert_eq!(full.len(), split_audio.len());
+        for (i, (a, b)) in full.iter().zip(split_audio.iter()).enumerate() {
+            assert_eq!(a[0].to_bits(), b[0].to_bits(), "voice.{name} left mismatch at {i}");
+            assert_eq!(a[1].to_bits(), b[1].to_bits(), "voice.{name} right mismatch at {i}");
+        }
     }
 }

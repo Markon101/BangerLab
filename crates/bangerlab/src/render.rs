@@ -3,10 +3,10 @@ use crate::{
     check_rate,
     dsp::{
         analog_brass_voice_bytes, cascade_voice_bytes, concert_grand_voice_bytes,
-        flue_organ_voice_bytes, grand_piano_voice_bytes, pan, pulse_bass_voice_bytes,
-        reese_voice_bytes, smooth, spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf,
-        Chorus, HallReverb, Kind, MasterGlue, PianoBoard, PingPongDelay, Reverb, Stereo, TrackHpf,
-        Voice,
+        flue_organ_voice_bytes, grand_piano_voice_bytes, hyper_glass_voice_bytes, pan,
+        prism_pluck_voice_bytes, pulse_bass_voice_bytes, reese_voice_bytes, smooth,
+        spectral_pad_voice_bytes, wave_packet_voice_bytes, AirShelf, Chorus, HallReverb, Kind,
+        MasterGlue, PianoBoard, PingPongDelay, Reverb, Stereo, TrackHpf, Voice,
     },
     music::{ControlTarget, RoomMode, Score, Track, PPQ},
     neural::{FitReport, Model, WaveBank},
@@ -168,6 +168,8 @@ fn preflight(score: &Score, opt: Options) -> Result<(usize, usize)> {
                 Kind::WavePacket => wave_packet_voice_bytes() as isize,
                 Kind::AnalogBrass => analog_brass_voice_bytes() as isize,
                 Kind::PulseBass => pulse_bass_voice_bytes() as isize,
+                Kind::HyperGlass => hyper_glass_voice_bytes() as isize,
+                Kind::PrismPluck => prism_pluck_voice_bytes() as isize,
                 Kind::GrandPiano => grand_piano_voice_bytes() as isize,
                 Kind::ConcertGrand => concert_grand_voice_bytes() as isize,
                 Kind::FlueOrgan => flue_organ_voice_bytes(opt.rate, hz) as isize,
@@ -737,4 +739,88 @@ fn lane_cursor_matches_random_access() {
             );
         }
     }
+}
+
+#[test]
+fn preflight_and_render_hyper_glass_and_prism_pluck() {
+    use crate::music::{Note, Pitch};
+    let make_track = |name: &str, kind: Kind, midi: u8| Track {
+        name: name.into(),
+        instrument: crate::dsp::Instrument::preset(kind),
+        program: 81,
+        gain: 0.55,
+        pan: 0.0,
+        space: 0.0,
+        duck: 0.0,
+        drive: 0.0,
+        reverb: 0.0,
+        hpf_hz: 0.0,
+        chorus: 0.0,
+        delay: 0.0,
+        air: 0.0,
+        notes: vec![Note {
+            tick: 0,
+            duration: PPQ,
+            pitch: Pitch { midi, cents: 0 },
+            velocity: 108,
+            glide_cents: 0,
+            glide_ms: 0,
+        }],
+        automation: vec![],
+    };
+    let score = Score {
+        schema: crate::SCHEMA,
+        seed: 2026,
+        bars: 1,
+        tempo_us: 500_000,
+        meter: [4, 4],
+        timing: vec![],
+        genre: crate::music::Genre {
+            schema: crate::SCHEMA,
+            name: "afterglow-test".into(),
+            bpm: 120.0,
+            darkness: 0.4,
+            density: 0.5,
+            swing: 0.0,
+            tension: 0.4,
+            drive: 0.3,
+            space: 0.5,
+            motif: 0.6,
+        },
+        creativity: 0.5,
+        root_midi: 57,
+        motif: vec![0, 3, 7, 10],
+        phrases: vec![],
+        sections: vec![crate::music::Section {
+            start_bar: 0,
+            bars: 1,
+            kind: crate::music::SectionKind::Theme,
+        }],
+        harmony: vec![],
+        master_glue: false,
+        room: None,
+        tracks: vec![
+            make_track("glass", Kind::HyperGlass, 60),
+            make_track("pluck", Kind::PrismPluck, 72),
+        ],
+    };
+    struct Collect(Vec<Stereo>);
+    impl Sink for Collect {
+        fn mix(&mut self, _raw: &[Stereo], master: &[Stereo]) -> Result<()> {
+            self.0.extend_from_slice(master);
+            Ok(())
+        }
+    }
+    let mut s1 = Collect(Vec::new());
+    let mut s2 = Collect(Vec::new());
+    let r1 = process(&score, Options { rate: 48_000, threads: 1, ..Options::default() }, &mut s1).unwrap();
+    let r2 = process(&score, Options { rate: 48_000, threads: 2, ..Options::default() }, &mut s2).unwrap();
+    assert!(r1.master_peak > 0.05 && r1.master_peak < 1.0);
+    assert_eq!(s1.0.len(), s2.0.len());
+    assert_eq!(*s1.0.last().unwrap(), [0.0, 0.0]);
+    for (a, b) in s1.0.iter().zip(s2.0.iter()) {
+        assert_eq!(a[0].to_bits(), b[0].to_bits());
+        assert_eq!(a[1].to_bits(), b[1].to_bits());
+    }
+    assert_eq!(r1.estimated_engine_memory_bytes, r2.estimated_engine_memory_bytes);
 }
