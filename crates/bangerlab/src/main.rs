@@ -1,6 +1,8 @@
 use bangerlab::{
+    afterglow::{self, AfterglowOptions, AfterglowStyle},
     analysis, atlas, check_rate,
     composer_evo::{self, ComposerGenotype, GroundingMode},
+    desk::{self, DeskOptions},
     dsp::{Instrument, Kind, Stereo, Voice},
     evolve, export,
     foundry::{self, CurriculumStage, DatasetManifest, GenerativeRecipe},
@@ -294,6 +296,57 @@ enum Command {
     Modular {
         #[command(subcommand)]
         action: ModularAction,
+    },
+    /// Autonomous 3D acoustic world and spectral mixing desk for an exported bundle.
+    Desk {
+        bundle: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 0.72)]
+        carve: f32,
+        #[arg(long, default_value_t = 0.75)]
+        space: f32,
+        #[arg(long, default_value_t = 0.45)]
+        scatter: f32,
+        #[arg(long, default_value_t = 0.35)]
+        chamber: f32,
+        #[arg(long)]
+        no_binaural: bool,
+        #[arg(long, default_value_t = 0.90)]
+        target_peak: f32,
+    },
+    /// Closed-loop sound-to-score compositional ecology (AFG-01).
+    Afterglow {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 32)]
+        bars: u32,
+        #[arg(long)]
+        root: Option<String>,
+        #[arg(long, value_enum, default_value_t = AfterglowStyle::Velvet)]
+        style: AfterglowStyle,
+        #[arg(long, default_value_t = 0.90)]
+        listen_coupling: f32,
+        #[arg(long, default_value_t = 0.50)]
+        weirdness: f32,
+        #[arg(long, default_value_t = 0.82)]
+        sustain: f32,
+        #[arg(long, default_value_t = 0.78)]
+        space: f32,
+        #[arg(long, default_value_t = 0.75)]
+        desk: f32,
+        #[arg(long, default_value_t = 0.48)]
+        scatter: f32,
+        #[arg(long, default_value_t = 0.45)]
+        chamber: f32,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long)]
+        no_binaural: bool,
+        #[arg(long)]
+        no_stems: bool,
     },
     /// List bundled genre IDs.
     Genres,
@@ -931,7 +984,7 @@ fn parse_note(s: &str) -> Result<u8> {
     Ok(midi as u8)
 }
 
-const KINDS: [Kind; 31] = [
+const KINDS: [Kind; 33] = [
     Kind::Neural,
     Kind::Additive,
     Kind::Bass,
@@ -963,6 +1016,8 @@ const KINDS: [Kind; 31] = [
     Kind::GrandPiano,
     Kind::FlueOrgan,
     Kind::ConcertGrand,
+    Kind::HyperGlass,
+    Kind::PrismPluck,
 ];
 
 fn instrument(arg: &str) -> Result<Instrument> {
@@ -1985,8 +2040,63 @@ fn run(cli: Cli) -> Result<()> {
                 },
             }
         }
+        Command::Desk {
+            bundle,
+            out,
+            carve,
+            space,
+            scatter,
+            chamber,
+            no_binaural,
+            target_peak,
+        } => {
+            let opts = DeskOptions {
+                carve,
+                space,
+                scatter,
+                chamber,
+                binaural: !no_binaural,
+                target_peak,
+            };
+            print_json(&desk::process_bundle(&bundle, &out, &opts)?)
+        }
+        Command::Afterglow {
+            out,
+            seed,
+            bars,
+            root,
+            style,
+            listen_coupling,
+            weirdness,
+            sustain,
+            space,
+            desk,
+            scatter,
+            chamber,
+            rate,
+            no_binaural,
+            no_stems,
+        } => {
+            let opts = AfterglowOptions {
+                seed,
+                bars,
+                root: root.as_deref().map(parse_note).transpose()?,
+                style,
+                listen_coupling,
+                weirdness,
+                sustain,
+                space,
+                desk,
+                scatter,
+                chamber,
+                binaural: !no_binaural,
+                rate,
+                write_stems: !no_stems,
+            };
+            print_json(&afterglow::generate(&out, &opts)?)
+        }
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
-        Command::Instruments => print_json(&KINDS.map(Instrument::preset)),
+        Command::Instruments => print_json(&KINDS.map(Instrument::preset).as_slice()),
     }
 }
 

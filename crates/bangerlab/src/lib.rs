@@ -1,3 +1,4 @@
+pub mod afterglow;
 pub mod analysis;
 pub mod atlas;
 pub mod composer_evo;
