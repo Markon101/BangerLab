@@ -1,6 +1,7 @@
 pub mod analysis;
 pub mod atlas;
 pub mod composer_evo;
+pub mod desk;
 pub mod dsp;
 pub mod evolve;
 pub mod export;
