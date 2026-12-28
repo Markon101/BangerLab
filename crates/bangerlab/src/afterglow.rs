@@ -879,6 +879,152 @@ fn normalize_causal_slice(
     }
 }
 
+/// Renders a single strictly-causal hook slice with an extended silky cosine bloom
+/// attack (`~65–85 ms`) and release (`~160–240 ms`) into `out`, preventing sharp
+/// staccato brassy onset stabs while preserving strict `source_end <= dest_start`.
+fn render_silky_hook_slice(
+    source: &[Stereo],
+    slice: &HookSlice,
+    rate: u32,
+    attack_s: f32,
+    release_s: f32,
+    out: &mut [Stereo],
+) -> Result<usize> {
+    require(
+        slice.source_start < slice.source_end
+            && slice.source_end <= slice.dest_start
+            && slice.source_end <= source.len()
+            && slice.dest_start + slice.dest_frames <= out.len(),
+        "causal violation or out-of-bounds silky hook slice",
+    )?;
+    let src_sub = &source[slice.source_start..slice.source_end];
+    let src_len = src_sub.len();
+    let mut scratch = vec![[0.0_f32; 2]; src_len + slice.dest_frames];
+    let local = HookSlice {
+        source_start: 0,
+        source_end: src_len,
+        dest_start: src_len,
+        ..slice.clone()
+    };
+    let rendered = sampler::render_causal_hook(src_sub, &[local], rate, &mut scratch)?;
+    if rendered == 0 {
+        return Ok(0);
+    }
+    let slice_audio = &scratch[src_len..];
+    let n = slice_audio.len();
+    let att = ((attack_s * rate as f32).round() as usize).clamp(1, (n / 3).max(1));
+    let rel = ((release_s * rate as f32).round() as usize).clamp(1, (n / 2).max(1));
+    for (k, s) in slice_audio.iter().enumerate() {
+        let a_env = if k < att {
+            0.5 * (1.0 - (std::f32::consts::PI * k as f32 / att as f32).cos())
+        } else {
+            1.0
+        };
+        let rem = n - 1 - k;
+        let r_env = if rem < rel {
+            0.5 * (1.0 - (std::f32::consts::PI * rem as f32 / rel as f32).cos())
+        } else {
+            1.0
+        };
+        let env = a_env * r_env;
+        let dst = &mut out[slice.dest_start + k];
+        dst[0] += s[0] * env;
+        dst[1] += s[1] * env;
+    }
+    Ok(rendered)
+}
+
+/// Strictly causal vocal-ghost polish: 180 Hz HPF + style-matched 2-pole Butterworth
+/// warmth LPF + dreamy stereo dotted-eighth whisper delay damped at 2.4 kHz.
+fn apply_vocal_ghost_fx(
+    buf: &mut [Stereo],
+    start_frame: usize,
+    rate: u32,
+    style: AfterglowStyle,
+    dotted_eighth_frames: usize,
+) {
+    if start_frame >= buf.len() {
+        return;
+    }
+    let sr = f64::from(rate);
+    let lpf_hz = match style {
+        AfterglowStyle::Velvet => 3_400.0_f64,
+        AfterglowStyle::Prism => 4_400.0_f64,
+        AfterglowStyle::Obsidian => 2_100.0_f64,
+        AfterglowStyle::Drift => 2_900.0_f64,
+    }
+    .min(0.42 * sr);
+
+    // 2-pole Butterworth lowpass coefficients
+    let w0 = std::f64::consts::TAU * lpf_hz / sr;
+    let (sin_w0, cos_w0) = w0.sin_cos();
+    let alpha = sin_w0 * std::f64::consts::FRAC_1_SQRT_2;
+    let inv_a0 = 1.0 / (1.0 + alpha);
+    let b0 = (1.0 - cos_w0) * 0.5 * inv_a0;
+    let b1 = (1.0 - cos_w0) * inv_a0;
+    let b2 = b0;
+    let a1 = -2.0 * cos_w0 * inv_a0;
+    let a2 = (1.0 - alpha) * inv_a0;
+
+    let hpf_c = 1.0 - (-std::f64::consts::TAU * 180.0_f64.min(0.35 * sr) / sr).exp();
+    let damp_c = 1.0 - (-std::f64::consts::TAU * 2_400.0_f64.min(0.40 * sr) / sr).exp();
+
+    let d_l = dotted_eighth_frames.max(32);
+    let d_r = ((d_l as f64 * 1.3333).round() as usize).max(d_l + 16);
+    let mut ring_l = vec![0.0_f64; d_l];
+    let mut ring_r = vec![0.0_f64; d_r];
+    let mut cur_l = 0usize;
+    let mut cur_r = 0usize;
+
+    let mut hp_lp = [0.0_f64; 2];
+    let mut x1 = [0.0_f64; 2];
+    let mut x2 = [0.0_f64; 2];
+    let mut y1 = [0.0_f64; 2];
+    let mut y2 = [0.0_f64; 2];
+    let mut fb_lp = [0.0_f64; 2];
+
+    const WET: f64 = 0.24;
+    const FB: f64 = 0.28;
+
+    for sample in &mut buf[start_frame..] {
+        let mut filtered = [0.0_f64; 2];
+        for ch in 0..2 {
+            let x_raw = f64::from(sample[ch]);
+            // 180 Hz 1-pole HPF
+            hp_lp[ch] += hpf_c * (x_raw - hp_lp[ch]);
+            let x = x_raw - hp_lp[ch];
+            // 2-pole Butterworth warmth LPF
+            let y = b0 * x + b1 * x1[ch] + b2 * x2[ch] - a1 * y1[ch] - a2 * y2[ch];
+            x2[ch] = x1[ch];
+            x1[ch] = x;
+            y2[ch] = y1[ch];
+            y1[ch] = if y.abs() < 1e-24 { 0.0 } else { y };
+            filtered[ch] = y1[ch];
+        }
+
+        // Cross-fed stereo whisper delay damped at 2.4 kHz
+        let tap_l = ring_l[cur_l];
+        let tap_r = ring_r[cur_r];
+        fb_lp[0] += damp_c * (tap_l - fb_lp[0]);
+        fb_lp[1] += damp_c * (tap_r - fb_lp[1]);
+        let next_l = filtered[0] + FB * fb_lp[1];
+        let next_r = filtered[1] + FB * fb_lp[0];
+        ring_l[cur_l] = if next_l.abs() < 1e-24 { 0.0 } else { next_l };
+        ring_r[cur_r] = if next_r.abs() < 1e-24 { 0.0 } else { next_r };
+        cur_l += 1;
+        if cur_l == d_l {
+            cur_l = 0;
+        }
+        cur_r += 1;
+        if cur_r == d_r {
+            cur_r = 0;
+        }
+
+        sample[0] = (filtered[0] + WET * fb_lp[0]) as f32;
+        sample[1] = (filtered[1] + WET * fb_lp[1]) as f32;
+    }
+}
+
 #[derive(Default)]
 struct DiscoveryPool {
     items: Vec<AcousticDiscovery>,
@@ -3308,59 +3454,67 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                 let act3_start_tick = bar_ticks_bounds[act2_end as usize];
                 let act3_end_tick = bar_ticks_bounds[act3_end as usize];
                 let bridge_mid_tick = act3_start_tick + (act3_end_tick - act3_start_tick) / 2;
-                let mut bridge_slices = Vec::new();
-                for k in 0..3u32 {
-                    let t_at = bridge_mid_tick + k * (PPQ + PPQ / 2);
-                    if t_at + PPQ >= act3_end_tick {
+                let mut bridge_buf = vec![[0.0_f32; 2]; total_frames];
+                let mut bridge_count = 0usize;
+                for k in 0..2u32 {
+                    let t_at = bridge_mid_tick + k * (PPQ * 2);
+                    if t_at + PPQ + PPQ / 2 >= act3_end_tick {
                         break;
                     }
                     let d0 = score.frame(t_at, rate);
-                    let d1 = score.frame(t_at + PPQ, rate).min(act3_end_frame);
+                    let d1 = score.frame(t_at + PPQ + PPQ / 2, rate).min(act3_end_frame);
                     if d0 >= s1 && d1 > d0 + 64 {
                         let (pm, pc) = preview_pitches[(k as usize) % preview_pitches.len()];
-                        bridge_slices.push(HookSlice {
+                        let sl = HookSlice {
                             source_start: s0,
                             source_end: s1,
                             source_hz: bridge_src_hz,
                             dest_start: d0,
                             dest_frames: d1 - d0,
                             target_hz: Pitch { midi: pm, cents: pc }.hz(),
-                            pan: if k % 2 == 0 { -0.38 } else { 0.38 },
-                            level: 0.64,
-                            scoop_semitones: if k % 2 == 0 { -1.2 } else { 0.6 },
-                        });
+                            pan: if k % 2 == 0 { -0.40 } else { 0.40 },
+                            level: 0.40,
+                            scoop_semitones: if k % 2 == 0 { -0.8 } else { 0.4 },
+                        };
+                        bridge_count += render_silky_hook_slice(
+                            &cloud_src,
+                            &sl,
+                            rate,
+                            0.075,
+                            0.200,
+                            &mut bridge_buf,
+                        )?;
                     }
                 }
-                if !bridge_slices.is_empty() {
-                    total_hook_slices += sampler::render_causal_hook(
-                        &cloud_src,
-                        &bridge_slices,
-                        rate,
-                        &mut self_sample_stem,
-                    )?;
+                if bridge_count > 0 {
+                    let dot8 = score.frame(PPQ * 3 / 4, rate);
+                    apply_vocal_ghost_fx(&mut bridge_buf, ep_frame_start, rate, opts.style, dot8);
+                    for i in ep_frame_start..total_frames {
+                        self_sample_stem[i][0] += bridge_buf[i][0];
+                        self_sample_stem[i][1] += bridge_buf[i][1];
+                    }
+                    total_hook_slices += bridge_count;
                 }
             }
         }
 
-        // Act IV Foreground Discovered-Resonance Self-Sampled Central Hook!
+        // Act IV Silky, Sparse Vocal-Ghost Self-Sampled Central Hook (4-bar Call-and-Response!)
         if !hook_rendered && b_start >= act3_end && coda_start > act3_end {
             hook_rendered = true;
             let act2_end_frame = score.frame(bar_ticks_bounds[act2_end as usize], rate);
             let past_limit = act2_end_frame.min(ep_frame_start);
             if past_limit >= 2048 {
+                // Pure breathy vocal/choir + silky pad + chamber sustain (zero harsh pluck or brass buzz!)
                 let mut hook_src = vec![[0.0_f32; 2]; past_limit];
                 for i in 0..past_limit {
-                    hook_src[i][0] = 0.72 * track_stems[T_CANTOR][i][0]
-                        + 0.28 * track_stems[T_TOUCH][i][0]
-                        + 0.24 * track_stems[T_GLASS][i][0]
-                        + 0.18 * chamber_stem[i][0];
-                    hook_src[i][1] = 0.72 * track_stems[T_CANTOR][i][1]
-                        + 0.28 * track_stems[T_TOUCH][i][1]
-                        + 0.24 * track_stems[T_GLASS][i][1]
-                        + 0.18 * chamber_stem[i][1];
+                    hook_src[i][0] = 0.78 * track_stems[T_CANTOR][i][0]
+                        + 0.28 * track_stems[T_PAD][i][0]
+                        + 0.22 * chamber_stem[i][0];
+                    hook_src[i][1] = 0.78 * track_stems[T_CANTOR][i][1]
+                        + 0.28 * track_stems[T_PAD][i][1]
+                        + 0.22 * chamber_stem[i][1];
                 }
-                // Generous sustain pool so pitch-shifted chops sustain fully without cutting short!
-                let win_frames = ((1.45 * rate as f32) as usize)
+                let win_frames = ((1.50 * rate as f32) as usize)
                     .min(past_limit / 2)
                     .max(1024)
                     .min(past_limit);
@@ -3368,11 +3522,9 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                     sampler::find_richest_sustain(&hook_src, 0, past_limit, win_frames)
                         .unwrap_or((past_limit.saturating_sub(win_frames), past_limit));
 
-                // Strictly causal source normalization -> unmistakable foreground vocal hook presence!
-                normalize_causal_slice(&mut hook_src, h_start, h_end, 0.26, 0.60);
+                // Gentle strictly-causal normalization -> silky warm dynamic vocal source (no brassy saturation!)
+                normalize_causal_slice(&mut hook_src, h_start, h_end, 0.16, 0.42);
 
-                // Measure real fundamental pitch via FFT, octave-aligned into singing register so
-                // pitch-shift ratio stays lush & vocal (0.55..2.1x) rather than 4x chipmunking!
                 let src_obs = desk::analyze_tail_spectrum(
                     &hook_src[h_start..h_end],
                     rate,
@@ -3385,21 +3537,21 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                     .peaks
                     .first()
                     .map_or(ideal_vocal_hz, |p| p.hz.clamp(110.0, 1400.0));
-                while source_hz > ideal_vocal_hz * 2.1 {
+                while source_hz > ideal_vocal_hz * 2.0 {
                     source_hz *= 0.5;
                 }
                 while source_hz < ideal_vocal_hz * 0.52 {
                     source_hz *= 2.0;
                 }
 
-                // Build catchy syncopated 2-bar hook melody from discovered pitches vs matched control
+                // Lyrical 5-note discovered-pitch vocabulary vs matched seeded-motif control
                 let (hook_mode, hook_pitches): (String, Vec<(u8, i16, Option<usize>)>) =
                     if opts.listen_coupling > 0.0 && !discoveries.items.is_empty() {
                         let top = discoveries.top_distinct(4);
-                        let mut seq = Vec::with_capacity(7);
-                        for k in 0..7 {
+                        let mut seq = Vec::with_capacity(5);
+                        for k in 0..5 {
                             let d = &top[k % top.len()];
-                            let lift = if k == 3 || k == 6 {
+                            let lift = if k == 4 {
                                 if w >= 0.68 { 7 } else { 12 }
                             } else {
                                 0
@@ -3407,67 +3559,99 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                             let m = fold_midi_register(
                                 i32::from(d.adopted_midi) + lift,
                                 i32::from(base) + 12,
-                                i32::from(base) + 31,
+                                i32::from(base) + 30,
                             );
                             seq.push((m, d.adopted_cents, Some(d.epoch)));
                         }
                         ("discovered_acoustic".to_owned(), seq)
                     } else {
-                        let mut seq = Vec::with_capacity(7);
-                        for k in 0..7 {
+                        let mut seq = Vec::with_capacity(5);
+                        for k in 0..5 {
                             let m = pitch_off(base, 12 + motif[k % motif.len()]);
                             seq.push((m, 0, None));
                         }
                         ("seeded_motif_control".to_owned(), seq)
                     };
 
-                // Catchy syncopated 2-bar vocal-chop hook rhythm
-                const HOOK_PATTERN: [(f32, f32, f32, f32); 7] = [
-                    (0.0, 1.10, -0.16, -1.2),
-                    (1.25, 0.80, 0.18, 0.6),
-                    (2.25, 1.25, -0.12, -0.9),
-                    (3.75, 0.90, 0.14, 0.5),
-                    (4.50, 1.15, -0.20, -1.5),
-                    (5.75, 0.85, 0.22, 0.7),
-                    (6.75, 1.15, 0.06, -0.6),
+                // Style-calibrated level targeting Act IV RMS ~0.038..0.050 (-26 to -28.5 dBFS)
+                let style_level: f32 = match opts.style {
+                    AfterglowStyle::Velvet => 0.66,
+                    AfterglowStyle::Prism => 0.64,
+                    AfterglowStyle::Obsidian => 0.72, // Compensates for darker 2.1 kHz warmth LPF
+                    AfterglowStyle::Drift => 0.74,
+                };
+
+                // 4-bar call-and-response pattern (beats within 4-bar cycle):
+                // - Bars 0-1 (beats 0..8): Cantor + HyperGlass soar cleanly; self-sample whispers 2 delicate sustained answers
+                // - Bars 2-3 (beats 8..16): self-sample steps forward with a lush 3-note lyrical vocal-ghost phrase!
+                // (beat_off, dur_beats, pan_pos, scoop_st, level_mult, pitch_idx)
+                const CALL_RESPONSE_4BAR: [(f32, f32, f32, f32, f32, usize); 5] = [
+                    (2.50, 1.85, -0.34, -0.6, 0.78, 0), // Bar 0 whisper answer
+                    (6.00, 1.75, 0.36, 0.3, 0.74, 1),   // Bar 1 whisper echo
+                    (8.00, 1.90, -0.18, -0.9, 1.00, 2), // Bar 2 lyrical phrase start
+                    (10.50, 1.80, 0.22, 0.4, 0.96, 3),  // Bar 2.5 soaring turn
+                    (12.75, 2.50, -0.08, -0.5, 1.04, 4), // Bar 3 sustained floating bloom!
+                ];
+                // Compact 2-bar lyrical phrase for short 8..14 bar renders
+                const SHORT_2BAR: [(f32, f32, f32, f32, f32, usize); 3] = [
+                    (0.50, 1.85, -0.22, -0.8, 0.96, 0),
+                    (3.00, 1.75, 0.24, 0.4, 0.94, 2),
+                    (5.25, 2.25, -0.10, -0.5, 1.02, 4),
                 ];
 
-                let mut slices = Vec::new();
+                let act4_bars = coda_start - act3_end;
+                let use_4bar = act4_bars >= 4;
+                let step_bars = if use_4bar { 4u32 } else { 2u32 };
+
+                let mut hook_buf = vec![[0.0_f32; 2]; total_frames];
                 let mut promoted_notes = Vec::new();
+                let mut first_dest_frame: Option<usize> = None;
+                let mut rendered = 0usize;
                 let mut cycle_bar = act3_end;
+                let mut cycle_idx = 0usize;
+
                 while cycle_bar < coda_start {
                     let cyc_tick = bar_ticks_bounds[cycle_bar as usize];
-                    let cyc_end_bar = (cycle_bar + 2).min(coda_start);
+                    let cyc_end_bar = (cycle_bar + step_bars).min(coda_start);
                     let cyc_end_tick = bar_ticks_bounds[cyc_end_bar as usize];
                     let is_first_cycle = cycle_bar == act3_end;
                     let in_phase2 = cycle_bar >= arc.drop2_phase2;
+                    let pattern: &[(f32, f32, f32, f32, f32, usize)] =
+                        if use_4bar { &CALL_RESPONSE_4BAR } else { &SHORT_2BAR };
 
-                    for (idx, &(beat_off, dur_beats, pan_pos, scoop)) in
-                        HOOK_PATTERN.iter().enumerate()
+                    for (idx, &(beat_off, dur_beats, pan_pos, scoop, l_mult, p_idx)) in
+                        pattern.iter().enumerate()
                     {
                         let n_tick = cyc_tick + (beat_off * PPQ as f32).round() as u32;
-                        if n_tick >= cyc_end_tick {
+                        if n_tick + PPQ / 2 >= cyc_end_tick {
                             break;
                         }
-                        let n_end = (n_tick + (dur_beats * PPQ as f32).round() as u32)
-                            .min(cyc_end_tick);
+                        // Ensure every sustained note is >= 480 ticks (never sharp staccato!)
+                        let raw_dur = (dur_beats * PPQ as f32).round() as u32;
+                        let n_end = (n_tick + raw_dur.max(PPQ / 2)).min(cyc_end_tick);
                         let d_start = score.frame(n_tick, rate);
                         let d_end = score.frame(n_end, rate).min(total_frames);
-                        if d_start < h_end || d_end <= d_start + 32 {
+                        if d_start < h_end || d_end <= d_start + 64 {
                             continue;
                         }
-                        let (base_midi, cents, src_ep) = hook_pitches[idx % hook_pitches.len()];
-                        // Phase 2 climax lifts key hook peaks!
-                        let midi = if in_phase2 && (idx == 0 || idx == 4 || idx == 6) {
+
+                        // Subtle lyrical contour variation across 4-bar cycles & Phase 2 octave bloom
+                        let varied_idx = (p_idx + if cycle_idx % 2 == 1 && idx == 1 { 1 } else { 0 })
+                            % hook_pitches.len();
+                        let (base_midi, cents, src_ep) = hook_pitches[varied_idx];
+                        let midi = if in_phase2 && idx == pattern.len() - 1 {
                             fold_midi_register(
                                 i32::from(base_midi) + 12,
                                 i32::from(base) + 12,
-                                i32::from(base) + 34,
+                                i32::from(base) + 33,
                             )
                         } else {
                             base_midi
                         };
                         let target_hz = Pitch { midi, cents }.hz();
+                        if first_dest_frame.is_none() {
+                            first_dest_frame = Some(d_start);
+                        }
                         if is_first_cycle {
                             promoted_notes.push(PromotedHookNote {
                                 bar_offset_beats: beat_off,
@@ -3478,26 +3662,36 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                             });
                         }
 
-                        // High weirdness: expressive 16th-note double-chop glitch stutter into beats 1 & 4.5!
-                        if w >= 0.65 && (idx == 0 || idx == 4) {
-                            let stut_len = score.frame(PPQ / 4, rate).min((d_end - d_start) / 2);
-                            if stut_len >= 64 {
-                                slices.push(HookSlice {
+                        // At weirdness >= 0.72: ONE tasteful soft pickup whisper before Bar-2 phrase entry
+                        if w >= 0.72 && use_4bar && idx == 2 && n_tick >= cyc_tick + PPQ / 2 {
+                            let pre_tick = n_tick - PPQ / 2;
+                            let p0 = score.frame(pre_tick, rate);
+                            let p1 = score.frame(n_tick + PPQ / 4, rate).min(total_frames);
+                            if p0 >= h_end && p1 > p0 + 64 {
+                                let pickup = HookSlice {
                                     source_start: h_start,
                                     source_end: h_end,
                                     source_hz,
-                                    dest_start: d_start,
-                                    dest_frames: stut_len,
-                                    target_hz: target_hz * 1.0,
-                                    pan: -pan_pos * 1.5,
-                                    level: 0.78,
-                                    scoop_semitones: 1.5,
-                                });
+                                    dest_start: p0,
+                                    dest_frames: p1 - p0,
+                                    target_hz,
+                                    pan: (-pan_pos * 1.8).clamp(-0.62, 0.62),
+                                    level: style_level * 0.45,
+                                    scoop_semitones: 0.7,
+                                };
+                                rendered += render_silky_hook_slice(
+                                    &hook_src,
+                                    &pickup,
+                                    rate,
+                                    0.055,
+                                    0.150,
+                                    &mut hook_buf,
+                                )?;
                             }
                         }
 
-                        let main_level = if in_phase2 { 0.94 } else { 0.88 };
-                        slices.push(HookSlice {
+                        let phase_mult = if in_phase2 { 1.08 } else { 1.0 };
+                        let sl = HookSlice {
                             source_start: h_start,
                             source_end: h_end,
                             source_hz,
@@ -3505,46 +3699,38 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
                             dest_frames: d_end - d_start,
                             target_hz,
                             pan: pan_pos,
-                            level: main_level,
+                            level: style_level * l_mult * phase_mult,
                             scoop_semitones: scoop,
-                        });
-
-                        // Subtle opposite-pan dotted-eighth stereo echo on key hook landings
-                        if idx % 2 == 0 {
-                            let echo_tick = n_tick + (3 * PPQ) / 4;
-                            if echo_tick + PPQ / 2 <= cyc_end_tick {
-                                let e_start = score.frame(echo_tick, rate);
-                                let e_end = score
-                                    .frame(echo_tick + (3 * PPQ) / 4, rate)
-                                    .min(total_frames);
-                                if e_start >= h_end && e_end > e_start + 32 {
-                                    slices.push(HookSlice {
-                                        source_start: h_start,
-                                        source_end: h_end,
-                                        source_hz,
-                                        dest_start: e_start,
-                                        dest_frames: e_end - e_start,
-                                        target_hz,
-                                        pan: (-pan_pos * 2.2).clamp(-0.68, 0.68),
-                                        level: 0.34,
-                                        scoop_semitones: 0.0,
-                                    });
-                                }
-                            }
-                        }
+                        };
+                        rendered += render_silky_hook_slice(
+                            &hook_src,
+                            &sl,
+                            rate,
+                            0.072,
+                            0.210,
+                            &mut hook_buf,
+                        )?;
                     }
-                    cycle_bar += 2;
+                    cycle_bar += step_bars;
+                    cycle_idx += 1;
                 }
 
-                let rendered =
-                    sampler::render_causal_hook(&hook_src, &slices, rate, &mut self_sample_stem)?;
+                if rendered > 0 {
+                    // Style-matched warmth LPF + 180 Hz HPF + dreamy dotted-8th stereo whisper delay!
+                    let dot8 = score.frame(PPQ * 3 / 4, rate);
+                    apply_vocal_ghost_fx(&mut hook_buf, ep_frame_start, rate, opts.style, dot8);
+                    for i in ep_frame_start..total_frames {
+                        self_sample_stem[i][0] += hook_buf[i][0];
+                        self_sample_stem[i][1] += hook_buf[i][1];
+                    }
+                }
                 total_hook_slices += rendered;
                 promoted_hook = Some(PromotedHook {
                     mode: hook_mode,
                     source_start: h_start,
                     source_end: h_end,
                     source_hz,
-                    first_dest_frame: slices.first().map_or(ep_frame_start, |s| s.dest_start),
+                    first_dest_frame: first_dest_frame.unwrap_or(ep_frame_start),
                     slice_count: rendered,
                     notes: promoted_notes,
                 });
