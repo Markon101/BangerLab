@@ -1,5 +1,6 @@
 # Prior art
 
+2026-12-29 addendum — [Frontier math survey: Riemann, Navier–Stokes, OT, TDA, and scattering](FRONTIER_MATH_SYNTHESIS_SURVEY.md) (plus parallel companion surveys `WAVE_FIELD_AND_SPATIAL.md` and `EXPERIMENTAL_THEORY_AND_SYNTH.md`).
 2026-12-14 addendum — [Harmonic tension, recent symbolic generation, synthesis and evaluation](HARMONIC_TENSION.md).
 
 Living source survey, 2026-12-06. Performance, audio quality, and implementation
