@@ -3,6 +3,7 @@ use bangerlab::{
     analysis, atlas,
     band::EnsembleStyle,
     check_rate,
+    civilization::{self, Civilization, EnvironmentProfile, PerformanceRequest},
     composer_evo::{self, ComposerGenotype, GroundingMode},
     crosstalk::{self, CrosstalkOptions},
     desk::{self, DeskOptions},
@@ -11,13 +12,20 @@ use bangerlab::{
     foundry::{self, CurriculumStage, DatasetManifest, GenerativeRecipe},
     frontier,
     graph::Patch,
+    living_math::{self, CouplingConfig, LivingMathOptions, MorphMode},
     load_json,
-    modular::{self, ModularGraph, PersistentWorld},
+    modular::{
+        self,
+        ember::ecology::{CarryPolicy, PlasticityMode},
+        ModularGraph, PersistentWorld,
+    },
     music::{self, nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
-    require, save_json, Result, SCHEMA,
+    require, save_json,
+    unified_graph::{self, NodeCapability, UnifiedGraphSpec},
+    Result, SCHEMA,
 };
 use clap::{Args, Parser, Subcommand};
 use serde::{ser::Serializer, Serialize};
@@ -386,10 +394,247 @@ enum Command {
         #[arg(long)]
         no_stems: bool,
     },
+    /// Persistent musical civilizations linking Crosstalk ensembles to EmberEcology memory (Frontier 1).
+    Civilization {
+        #[command(subcommand)]
+        action: CivilizationAction,
+    },
+    /// Cross-coupled Living Mathematics orchestra (Sethares, Wasserstein, Sabra proxy, Kuramoto) (Frontier 2).
+    Orchestra {
+        #[command(subcommand)]
+        action: OrchestraAction,
+    },
+    /// Typed multirate unified musical event & signal graph IR and runtime (Frontier 3).
+    UnifiedGraph {
+        #[command(subcommand)]
+        action: UnifiedGraphAction,
+    },
     /// List bundled genre IDs.
     Genres,
     /// Print versioned instrument presets.
     Instruments,
+}
+
+#[derive(Subcommand)]
+enum CivilizationAction {
+    /// Create a persistent founder musical civilization linked to an EmberEcology.
+    Create {
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, value_enum, default_value_t = EnsembleStyle::VelvetBand)]
+        ensemble: EnsembleStyle,
+        #[arg(long, value_enum, default_value_t = EnvironmentProfile::GlassChamber)]
+        env: EnvironmentProfile,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+    /// Perform a coupled Crosstalk + EmberEcology session and commit bounded memory updates.
+    Perform {
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long)]
+        id: Option<String>,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 16)]
+        bars: u32,
+        #[arg(long, value_enum, default_value_t = CarryPolicy::ReservoirOnly)]
+        carry: CarryPolicy,
+        #[arg(long, value_enum, default_value_t = PlasticityMode::Weights)]
+        plasticity: PlasticityMode,
+        #[arg(long, default_value_t = 1.0)]
+        gap_s: f64,
+        #[arg(long)]
+        no_stems: bool,
+        #[arg(long)]
+        no_learn: bool,
+        /// Replay safely without double-learning when --id already exists in chronicle.jsonl.
+        #[arg(long)]
+        idempotent: bool,
+    },
+    /// Branch a persisted civilization into a descendant lineage under a target acoustic environment.
+    Branch {
+        #[arg(long)]
+        from: PathBuf,
+        #[arg(long)]
+        to: PathBuf,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, value_enum)]
+        env: Option<EnvironmentProfile>,
+        /// Optional lineage metadata seed tag (branch ancestry deterministically inherits parent founder_seed).
+        #[arg(long)]
+        seed: Option<u64>,
+    },
+    /// Transmit salient motifs and bounded relational norms from donor to receiver civilization.
+    Transmit {
+        #[arg(long)]
+        donor: PathBuf,
+        #[arg(long)]
+        receiver: PathBuf,
+        #[arg(long, default_value_t = 0.5)]
+        rate: f64,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+    },
+    /// Compare two saved civilization lineages across motif, relational, regime, and acoustic metrics.
+    Compare {
+        #[arg(long)]
+        a: PathBuf,
+        #[arg(long)]
+        b: PathBuf,
+    },
+    /// Open and cryptographically verify a saved civilization checkpoint and its chronicle.
+    Status {
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Run the controlled Frontier 1 Musical Civilization study (founder, zero-memory control, branching, transmission).
+    Study {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum OrchestraAction {
+    /// Render stereo audio, time-series trace, and manifest from the Living Mathematics orchestra.
+    Render {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 2026_0502)]
+        seed: u64,
+        #[arg(long, default_value_t = 16)]
+        bars: u16,
+        /// Root MIDI key (36..=72) or pitch name such as D3 (default D3 / 50).
+        #[arg(long)]
+        root: Option<String>,
+        /// Tempo in BPM (40..=220).
+        #[arg(long, default_value_t = 116.0)]
+        tempo: f64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        /// Enable Sethares/Plomp-Levelt adaptive microtonal tuning.
+        #[arg(
+            long,
+            default_value_t = true,
+            num_args = 0..=1,
+            default_missing_value = "true",
+            action = clap::ArgAction::Set
+        )]
+        sethares: bool,
+        /// Enable 1D Wasserstein optimal-transport spectral portamento (false = linear crossfade control).
+        #[arg(
+            long,
+            default_value_t = true,
+            num_args = 0..=1,
+            default_missing_value = "true",
+            action = clap::ArgAction::Set
+        )]
+        wasserstein: bool,
+        /// Enable reduced-order 16-shell helical Sabra turbulence modulation proxy.
+        #[arg(
+            long,
+            default_value_t = true,
+            num_args = 0..=1,
+            default_missing_value = "true",
+            action = clap::ArgAction::Set
+        )]
+        sabra: bool,
+        /// Enable 5-musician Kuramoto entrainment groove engine.
+        #[arg(
+            long,
+            default_value_t = true,
+            num_args = 0..=1,
+            default_missing_value = "true",
+            action = clap::ArgAction::Set
+        )]
+        kuramoto: bool,
+        /// Coupling weight: Sabra turbulence bursts -> Kuramoto coupling loosening (0..=1).
+        #[arg(long, default_value_t = 0.78)]
+        sabra_to_kuramoto: f64,
+        /// Coupling weight: Kuramoto desync -> Sethares sensory roughness (0..=1).
+        #[arg(long, default_value_t = 0.85)]
+        kuramoto_to_sethares: f64,
+        /// Coupling weight: live ModalChamber resonant modes -> Sethares tuning scale (0..=1).
+        #[arg(long, default_value_t = 0.42)]
+        chamber_to_sethares: f64,
+        /// Coupling weight: tension memory -> Wasserstein spectral portamento (0..=1).
+        #[arg(long, default_value_t = 0.80)]
+        tension_to_wasserstein: f64,
+        /// Tonal anchor preservation strength for unison/fifth/octave (0..=1).
+        #[arg(long, default_value_t = 0.65)]
+        anchor_strength: f64,
+        /// Base Sabra turbulence Reynolds forcing drive (0..=1).
+        #[arg(long, default_value_t = 0.55)]
+        reynolds_drive: f64,
+        /// Kuramoto external pulse grounding strength (0..=1).
+        #[arg(long, default_value_t = 0.72)]
+        groove_grounding: f64,
+        /// Disable all cross-coupling weights (sets all coupling weights to 0.0).
+        #[arg(long)]
+        no_coupling: bool,
+    },
+    /// Run the 6-condition matched-seed Living Mathematics ablation suite.
+    Ablation {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 2026_0502)]
+        seed: u64,
+        #[arg(long, default_value_t = 16)]
+        bars: u16,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+    },
+}
+
+#[derive(Subcommand)]
+enum UnifiedGraphAction {
+    /// Run the closed-loop (or --open-loop counterfactual) multirate unified graph vertical slice demo.
+    Demo {
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        /// Use delay_gain=0.0 for the matched open-loop counterfactual control.
+        #[arg(long)]
+        open_loop: bool,
+    },
+    /// Load and validate/compile a UnifiedGraphSpec JSON file, printing structured GraphDiagnostic JSON.
+    Validate {
+        spec_json: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+    },
+    /// Compile a UnifiedGraphSpec JSON and inspect nodes, stages, digest, capabilities, and causal paths.
+    Inspect {
+        spec_json: PathBuf,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        /// Query nodes declaring this capability (e.g. math_kernel, feedback_breaker, causal_delay, dsp_voice).
+        #[arg(long)]
+        capability: Option<String>,
+        /// Source node ID for causal path tracing (requires --to).
+        #[arg(long, requires = "to")]
+        from: Option<String>,
+        /// Target node ID for causal path tracing (requires --from).
+        #[arg(long, requires = "from")]
+        to: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -945,7 +1190,9 @@ impl CompositionArgs {
         )?;
         require(
             self.composer == Method::Undertow
-                || (self.coupling.is_none() && self.sustain.is_none() && self.undertow_trace.is_none()),
+                || (self.coupling.is_none()
+                    && self.sustain.is_none()
+                    && self.undertow_trace.is_none()),
             "coupling, sustain and undertow-trace require --composer undertow",
         )?;
         let genre = music::blend(&self.genre, self.genre_dir.as_deref())?;
@@ -1085,6 +1332,33 @@ struct Null;
 impl Sink for Null {
     fn mix(&mut self, _: &[Stereo], _: &[Stereo]) -> Result<()> {
         Ok(())
+    }
+}
+
+fn parse_node_capability(raw: &str) -> Result<NodeCapability> {
+    let compact: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    match compact.as_str() {
+        "scoresource" => Ok(NodeCapability::ScoreSource),
+        "mathkernel" => Ok(NodeCapability::MathKernel),
+        "dspvoice" => Ok(NodeCapability::DspVoice),
+        "spectralobserver" => Ok(NodeCapability::SpectralObserver),
+        "causaldelay" => Ok(NodeCapability::CausalDelay),
+        "memoryslot" => Ok(NodeCapability::MemorySlot),
+        "unitconvert" => Ok(NodeCapability::UnitConvert),
+        "rateconvert" => Ok(NodeCapability::RateConvert),
+        "agentintentsource" => Ok(NodeCapability::AgentIntentSource),
+        "audioproducer" => Ok(NodeCapability::AudioProducer),
+        "audioconsumer" => Ok(NodeCapability::AudioConsumer),
+        "feedbackbreaker" => Ok(NodeCapability::FeedbackBreaker),
+        "persistentstate" => Ok(NodeCapability::PersistentState),
+        _ => Err(format!(
+            "unknown node capability '{raw}' (expected one of: score_source, math_kernel, dsp_voice, spectral_observer, causal_delay, memory_slot, unit_convert, rate_convert, agent_intent_source, audio_producer, audio_consumer, feedback_breaker, persistent_state)"
+        )
+        .into()),
     }
 }
 
@@ -1890,7 +2164,8 @@ fn run(cli: Cli) -> Result<()> {
                         note,
                     } => {
                         let world = PersistentWorld::open(&dir)?;
-                        let ev = world.queue_control(&registry, node, param, value, at_frame, note)?;
+                        let ev =
+                            world.queue_control(&registry, node, param, value, at_frame, note)?;
                         print_json(&ev)
                     }
                     WorldAction::Status { dir } => {
@@ -2197,6 +2472,434 @@ fn run(cli: Cli) -> Result<()> {
                 "stem_count": if trace.options.write_stems { 16 } else { 0 },
             }))
         }
+        Command::Civilization { action } => match action {
+            CivilizationAction::Create {
+                dir,
+                name,
+                ensemble,
+                env,
+                seed,
+                rate,
+            } => {
+                let civ_name = name.unwrap_or_else(|| {
+                    dir.file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("founder-civilization")
+                        .to_string()
+                });
+                let civ = Civilization::create_founder(&dir, civ_name, ensemble, env, rate, seed)?;
+                print_json(&serde_json::json!({
+                    "schema_version": civ.schema_version,
+                    "dir": dir.display().to_string(),
+                    "lineage": civ.lineage,
+                    "carry_policy": civ.fast.carry_policy,
+                    "ember_founder_l2_distance": civ.ecology.founder_l2_distance(),
+                    "affinity_founder_l2_rel": civ.affinity_founder_l2_rel(),
+                    "trait_founder_l2_rel": civ.trait_founder_l2_rel(),
+                    "max_lexicon_len": civ.max_lexicon_len(),
+                }))
+            }
+            CivilizationAction::Perform {
+                dir,
+                id,
+                seed,
+                bars,
+                carry,
+                plasticity,
+                gap_s,
+                no_stems,
+                no_learn,
+                idempotent,
+            } => {
+                let mut civ = Civilization::open(&dir)?;
+                let performance_id = id.unwrap_or_else(|| {
+                    format!("perf-{:04}-s{seed}", civ.lineage.performances_committed + 1)
+                });
+                let req = PerformanceRequest {
+                    performance_id,
+                    seed,
+                    bars,
+                    plasticity_mode: plasticity,
+                    carry_policy: carry,
+                    virtual_gap_seconds: gap_s,
+                    update_meso_memory: !no_learn,
+                    write_stems: !no_stems,
+                    ecology_window_seconds: civilization::DEFAULT_ECOLOGY_WINDOW_SECONDS,
+                    write_ember_wav: false,
+                };
+                if idempotent {
+                    let entry = civ.perform_idempotent(&dir, &req)?;
+                    print_json(&serde_json::json!({
+                        "schema_version": civ.schema_version,
+                        "dir": dir.display().to_string(),
+                        "idempotent": true,
+                        "lineage_id": civ.lineage.lineage_id,
+                        "performances_committed": civ.lineage.performances_committed,
+                        "checkpoint_digest": civ.lineage.checkpoint_digest,
+                        "chronicle_entry": entry,
+                    }))
+                } else {
+                    let outcome = civ.perform(Some(&dir), &req)?;
+                    print_json(&serde_json::json!({
+                        "schema_version": civ.schema_version,
+                        "dir": dir.display().to_string(),
+                        "idempotent": false,
+                        "lineage_id": civ.lineage.lineage_id,
+                        "performances_committed": civ.lineage.performances_committed,
+                        "checkpoint_digest": civ.lineage.checkpoint_digest,
+                        "bundle_dir": outcome.bundle_dir,
+                        "chronicle_entry": outcome.chronicle_entry,
+                        "effective_options": outcome.effective_options,
+                        "audio_stats": outcome.audio_stats,
+                        "ember_report": outcome.ember_report,
+                    }))
+                }
+            }
+            CivilizationAction::Branch {
+                from,
+                to,
+                name,
+                env,
+                seed,
+            } => {
+                let target_env = match env {
+                    Some(e) => e,
+                    None => Civilization::open(&from)?.lineage.environment,
+                };
+                let branch_name = name.unwrap_or_else(|| {
+                    to.file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("branch-civilization")
+                        .to_string()
+                });
+                let civ = Civilization::branch(&from, &to, branch_name, target_env)?;
+                print_json(&serde_json::json!({
+                    "schema_version": civ.schema_version,
+                    "from": from.display().to_string(),
+                    "to": to.display().to_string(),
+                    "requested_seed": seed,
+                    "lineage": civ.lineage,
+                    "carry_policy": civ.fast.carry_policy,
+                    "ember_founder_l2_distance": civ.ecology.founder_l2_distance(),
+                    "affinity_founder_l2_rel": civ.affinity_founder_l2_rel(),
+                    "trait_founder_l2_rel": civ.trait_founder_l2_rel(),
+                    "max_lexicon_len": civ.max_lexicon_len(),
+                }))
+            }
+            CivilizationAction::Transmit {
+                donor,
+                receiver,
+                rate,
+                seed,
+            } => {
+                let donor_civ = Civilization::open(&donor)?;
+                let mut receiver_civ = Civilization::open(&receiver)?;
+                let report =
+                    receiver_civ.receive_culture(Some(&receiver), &donor_civ, rate, seed)?;
+                print_json(&report)
+            }
+            CivilizationAction::Compare { a, b } => {
+                let civ_a = Civilization::open(&a)?;
+                let civ_b = Civilization::open(&b)?;
+                print_json(&civilization::compare_lineages(&civ_a, &civ_b)?)
+            }
+            CivilizationAction::Status { dir } => {
+                let civ = Civilization::open(&dir)?;
+                let chronicle = civilization::verify_chronicle(&dir)?;
+                print_json(&serde_json::json!({
+                    "schema_version": civ.schema_version,
+                    "dir": dir.display().to_string(),
+                    "lineage": civ.lineage,
+                    "chronicle": chronicle,
+                    "carry_policy": civ.fast.carry_policy,
+                    "has_prior_performance": civ.fast.has_prior_performance,
+                    "affinity_founder_l2_rel": civ.affinity_founder_l2_rel(),
+                    "trait_founder_l2_rel": civ.trait_founder_l2_rel(),
+                    "ember_founder_l2_distance": civ.ecology.founder_l2_distance(),
+                    "max_lexicon_len": civ.max_lexicon_len(),
+                    "consolidations_applied": civ.meso.consolidations_applied,
+                    "cultural_transmissions_received": civ.meso.cultural_transmissions_received,
+                    "musicians": civ.meso.musicians.iter().map(|m| serde_json::json!({
+                        "musician": m.musician,
+                        "lexicon_len": m.lexicon.entries.len(),
+                        "lexicon_capacity": m.lexicon.capacity,
+                        "preferred_transform": m.preferred_transform,
+                        "performances_seen": m.performances_seen,
+                    })).collect::<Vec<_>>(),
+                }))
+            }
+            CivilizationAction::Study { out, seed, rate } => {
+                print_json(&civilization::run_civilization_study(&out, seed, rate)?)
+            }
+        },
+        Command::Orchestra { action } => match action {
+            OrchestraAction::Render {
+                out,
+                seed,
+                bars,
+                root,
+                tempo,
+                rate,
+                sethares,
+                wasserstein,
+                sabra,
+                kuramoto,
+                sabra_to_kuramoto,
+                kuramoto_to_sethares,
+                chamber_to_sethares,
+                tension_to_wasserstein,
+                anchor_strength,
+                reynolds_drive,
+                groove_grounding,
+                no_coupling,
+            } => {
+                let root_midi = root.as_deref().map(parse_note).transpose()?.unwrap_or(50);
+                let coupling = if no_coupling {
+                    CouplingConfig::none()
+                } else {
+                    CouplingConfig {
+                        sabra_to_kuramoto,
+                        kuramoto_to_sethares,
+                        chamber_to_sethares,
+                        tension_to_wasserstein,
+                    }
+                };
+                let mut opts = LivingMathOptions::cross_coupled_full(seed, rate, bars);
+                opts.condition_name = if no_coupling {
+                    "cli-uncoupled".to_string()
+                } else {
+                    "cli-living-orchestra".to_string()
+                };
+                opts.bpm = tempo;
+                opts.root_midi = root_midi;
+                opts.sethares_enabled = sethares;
+                opts.morph_mode = if wasserstein {
+                    MorphMode::WassersteinTransport
+                } else {
+                    MorphMode::LinearCrossfadeControl
+                };
+                opts.sabra_enabled = sabra;
+                opts.kuramoto_enabled = kuramoto;
+                opts.anchor_strength = anchor_strength;
+                opts.base_reynolds_drive = reynolds_drive;
+                opts.groove_grounding = groove_grounding;
+                opts.coupling = coupling;
+                opts.validate()?;
+                let report = living_math::render_living_orchestra(&opts, &out)?;
+                print_json(&serde_json::json!({
+                    "schema": report.schema,
+                    "engine": report.engine,
+                    "condition_name": report.condition_name,
+                    "out": out.display().to_string(),
+                    "master_wav": out.join(&report.master_wav).display().to_string(),
+                    "trace_json": out.join(&report.trace_json).display().to_string(),
+                    "manifest_json": out.join("manifest.json").display().to_string(),
+                    "seed": report.options.seed,
+                    "bars": report.options.bars,
+                    "bpm": report.options.bpm,
+                    "root_midi": report.options.root_midi,
+                    "rate": report.options.rate,
+                    "frames": report.invariants.frames,
+                    "duration_s": report.invariants.duration_s,
+                    "peak": report.invariants.peak,
+                    "rms_left": report.invariants.rms_left,
+                    "rms_right": report.invariants.rms_right,
+                    "clip_samples": report.invariants.clip_samples,
+                    "all_finite": report.invariants.all_finite,
+                    "spectral_centroid_hz": report.invariants.spectral_centroid_hz,
+                    "kernels": {
+                        "sethares": report.options.sethares_enabled,
+                        "wasserstein": report.options.morph_mode == MorphMode::WassersteinTransport,
+                        "sabra": report.options.sabra_enabled,
+                        "kuramoto": report.options.kuramoto_enabled,
+                    },
+                    "coupling": report.options.coupling,
+                    "coupling_disabled": no_coupling,
+                    "summary": report.summary,
+                    "reduced_order_caveat": report.reduced_order_caveat,
+                }))
+            }
+            OrchestraAction::Ablation {
+                out,
+                seed,
+                bars,
+                rate,
+            } => {
+                let report =
+                    living_math::run_living_math_ablation_with_bars(&out, seed, rate, bars)?;
+                print_json(&serde_json::json!({
+                    "schema": report.schema,
+                    "engine": report.engine,
+                    "out": out.display().to_string(),
+                    "ablation_report_json": out.join("ablation-report.json").display().to_string(),
+                    "seed": report.seed,
+                    "rate": report.rate,
+                    "bars": report.bars,
+                    "reduced_order_caveat": report.reduced_order_caveat,
+                    "conditions": report.conditions,
+                    "cross_coupled_vs_controls": report.cross_coupled_vs_controls,
+                }))
+            }
+        },
+        Command::UnifiedGraph { action } => match action {
+            UnifiedGraphAction::Demo {
+                out,
+                seed,
+                rate,
+                open_loop,
+            } => {
+                check_rate(rate)?;
+                if let Some(out_dir) = &out {
+                    require(
+                        !out_dir.exists(),
+                        format!(
+                            "refusing to overwrite existing output directory: {}",
+                            out_dir.display()
+                        ),
+                    )?;
+                }
+                let (spec, demo) = if open_loop {
+                    let spec = unified_graph::build_vertical_slice_spec(seed, 0.0)?;
+                    let mut compiled = spec
+                        .compile(rate, seed)
+                        .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) })?;
+                    let num_blocks =
+                        ((u64::from(rate) * 2) / u64::from(spec.block_frames)).max(16) as usize;
+                    let (audio, telemetry) = compiled.render_blocks(num_blocks)?;
+                    let demo = unified_graph::VerticalSliceDemoResult {
+                        spec_digest: compiled.graph_digest().to_string(),
+                        stages: compiled.stages().to_vec(),
+                        audio,
+                        telemetry,
+                    };
+                    (spec, demo)
+                } else {
+                    let demo = unified_graph::run_vertical_slice_demo(seed, rate)?;
+                    let spec = unified_graph::build_vertical_slice_spec(seed, 0.85)?;
+                    (spec, demo)
+                };
+                let report = serde_json::json!({
+                    "schema": unified_graph::UNIFIED_GRAPH_SCHEMA,
+                    "seed": seed,
+                    "rate": rate,
+                    "open_loop": open_loop,
+                    "delay_gain": if open_loop { 0.0 } else { 0.85 },
+                    "spec_digest": demo.spec_digest,
+                    "stages": demo.stages,
+                    "telemetry": demo.telemetry,
+                    "out": out.as_ref().map(|p| p.display().to_string()),
+                    "files": out.as_ref().map(|p| serde_json::json!({
+                        "master_wav": p.join("master.wav").display().to_string(),
+                        "graph_json": p.join("graph.json").display().to_string(),
+                        "report_json": p.join("report.json").display().to_string(),
+                    })),
+                });
+                if let Some(out_dir) = &out {
+                    if let Some(parent) = out_dir.parent() {
+                        if !parent.as_os_str().is_empty() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                    }
+                    std::fs::create_dir(out_dir)?;
+                    let wav_path = out_dir.join("master.wav");
+                    let mut wav = export::float_wav(&wav_path, rate)?;
+                    export::samples(&mut wav, &demo.audio)?;
+                    wav.finalize()?;
+                    save_json(&out_dir.join("graph.json"), &spec)?;
+                    save_json(&out_dir.join("report.json"), &report)?;
+                }
+                print_json(&report)
+            }
+            UnifiedGraphAction::Validate {
+                spec_json,
+                rate,
+                seed,
+            } => {
+                let spec: UnifiedGraphSpec = load_json(&spec_json)?;
+                match spec.compile(rate, seed) {
+                    Ok(compiled) => print_json(&serde_json::json!({
+                        "schema": unified_graph::UNIFIED_GRAPH_SCHEMA,
+                        "valid": true,
+                        "rate": rate,
+                        "summary": compiled.summary(),
+                        "diagnostics": Vec::<unified_graph::GraphDiagnostic>::new(),
+                    })),
+                    Err(err) => {
+                        print_json(&serde_json::json!({
+                            "schema": unified_graph::UNIFIED_GRAPH_SCHEMA,
+                            "valid": false,
+                            "rate": rate,
+                            "diagnostics": err.diagnostics,
+                        }))?;
+                        Err(Box::new(err))
+                    }
+                }
+            }
+            UnifiedGraphAction::Inspect {
+                spec_json,
+                rate,
+                seed,
+                capability,
+                from,
+                to,
+            } => {
+                let spec: UnifiedGraphSpec = load_json(&spec_json)?;
+                let compiled = spec
+                    .compile(rate, seed)
+                    .map_err(|e| -> Box<dyn std::error::Error + Send + Sync> { Box::new(e) })?;
+                let capability_query = capability
+                    .as_deref()
+                    .map(|cap_str| -> Result<_> {
+                        let cap = parse_node_capability(cap_str)?;
+                        Ok(serde_json::json!({
+                            "capability": cap,
+                            "matches": compiled.query_nodes_by_capability(cap),
+                        }))
+                    })
+                    .transpose()?;
+                let causal_paths = match (from.as_deref(), to.as_deref()) {
+                    (Some(src), Some(dst)) => Some(serde_json::json!({
+                        "from": src,
+                        "to": dst,
+                        "paths": compiled.trace_causal_paths(src, dst)?,
+                    })),
+                    _ => None,
+                };
+                let nodes: Vec<_> = compiled
+                    .spec()
+                    .nodes
+                    .iter()
+                    .map(|n| {
+                        let desc = n.descriptor();
+                        serde_json::json!({
+                            "id": n.id,
+                            "kind": desc.kind,
+                            "state_ownership": desc.state_ownership,
+                            "is_causal_delay": desc.is_causal_delay,
+                            "capabilities": desc.capabilities,
+                            "inputs": desc.inputs,
+                            "outputs": desc.outputs,
+                        })
+                    })
+                    .collect();
+                print_json(&serde_json::json!({
+                    "schema": unified_graph::UNIFIED_GRAPH_SCHEMA,
+                    "name": compiled.spec().name,
+                    "rate": compiled.sample_rate(),
+                    "block_frames": compiled.spec().block_frames,
+                    "bpm": compiled.spec().bpm,
+                    "meter": compiled.spec().meter,
+                    "graph_digest": compiled.graph_digest(),
+                    "summary": compiled.summary(),
+                    "stages": compiled.stages(),
+                    "nodes": nodes,
+                    "edge_count": compiled.spec().edges.len(),
+                    "audio_output": compiled.spec().audio_output,
+                    "capability_query": capability_query,
+                    "causal_paths": causal_paths,
+                }))
+            }
+        },
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
         Command::Instruments => print_json(&KINDS.map(Instrument::preset).as_slice()),
     }
