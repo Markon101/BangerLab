@@ -266,15 +266,27 @@ fn atomic_checkpoint_bit_exact_and_idempotent_chronicle_replay() {
     // Execute real coupled Crosstalk + EmberEcology performance
     let outcome1 = civ.perform(Some(&dir), &req1).unwrap();
     assert_eq!(outcome1.trace.beats.len(), 64);
-    assert_eq!(outcome1.chronicle_entry.plasticity_mode, PlasticityMode::Weights);
-    assert!(outcome1.ember_report.ledger_entry.effective_operator_delta_k > 0.0);
+    assert_eq!(
+        outcome1.chronicle_entry.plasticity_mode,
+        PlasticityMode::Weights
+    );
+    assert!(
+        outcome1
+            .ember_report
+            .ledger_entry
+            .effective_operator_delta_k
+            > 0.0
+    );
     assert!(dir.join("civilization.json").exists());
     assert!(dir.join("chronicle.jsonl").exists());
     assert!(dir.join("ember/ecology.json").exists());
 
     // Reload from disk and verify exact IEEE-754 bit-identity across ALL state fields
     let reloaded = Civilization::open(&dir).unwrap();
-    assert_eq!(civ.lineage.checkpoint_digest, reloaded.lineage.checkpoint_digest);
+    assert_eq!(
+        civ.lineage.checkpoint_digest,
+        reloaded.lineage.checkpoint_digest
+    );
     assert_eq!(civ.snapshot_bits(), reloaded.snapshot_bits());
     assert_eq!(civ.fast, reloaded.fast);
     assert_eq!(civ.meso, reloaded.meso);
@@ -329,16 +341,28 @@ fn atomic_checkpoint_bit_exact_and_idempotent_chronicle_replay() {
         "duplicate performance_id must be rejected to prevent double-learning"
     );
     assert_eq!(civ.lineage.checkpoint_digest, digest_before);
-    assert_eq!(fs::read(dir.join("civilization.json")).unwrap(), json_before);
-    assert_eq!(fs::read(dir.join("chronicle.jsonl")).unwrap(), chronicle_before);
+    assert_eq!(
+        fs::read(dir.join("civilization.json")).unwrap(),
+        json_before
+    );
+    assert_eq!(
+        fs::read(dir.join("chronicle.jsonl")).unwrap(),
+        chronicle_before
+    );
 
     // Idempotent chronicle replay via `perform_idempotent` returns committed entry as an exact no-op
     let mut reopened = Civilization::open(&dir).unwrap();
     let replayed = reopened.perform_idempotent(&dir, &req1).unwrap();
     assert_eq!(replayed, outcome1.chronicle_entry);
     assert_eq!(reopened.lineage.checkpoint_digest, digest_before);
-    assert_eq!(fs::read(dir.join("civilization.json")).unwrap(), json_before);
-    assert_eq!(fs::read(dir.join("chronicle.jsonl")).unwrap(), chronicle_before);
+    assert_eq!(
+        fs::read(dir.join("civilization.json")).unwrap(),
+        json_before
+    );
+    assert_eq!(
+        fs::read(dir.join("chronicle.jsonl")).unwrap(),
+        chronicle_before
+    );
     assert_eq!(read_chronicle(&dir).unwrap().len(), 1);
 
     let ver = verify_chronicle(&dir).unwrap();
@@ -459,9 +483,18 @@ fn bounded_memory_and_strict_founder_l2_invariant_over_25_updates() {
         "expected active bounded trait adaptation in (0.02, 0.25], got {max_trait_rel}"
     );
     // Melodic musicians received >> 16 unique motifs and must be cleanly saturated at exactly 16
-    assert_eq!(civ.meso.musicians[0].lexicon.entries.len(), MAX_LEXICON_ENTRIES);
-    assert_eq!(civ.meso.musicians[1].lexicon.entries.len(), MAX_LEXICON_ENTRIES);
-    assert_eq!(civ.meso.musicians[2].lexicon.entries.len(), MAX_LEXICON_ENTRIES);
+    assert_eq!(
+        civ.meso.musicians[0].lexicon.entries.len(),
+        MAX_LEXICON_ENTRIES
+    );
+    assert_eq!(
+        civ.meso.musicians[1].lexicon.entries.len(),
+        MAX_LEXICON_ENTRIES
+    );
+    assert_eq!(
+        civ.meso.musicians[2].lexicon.entries.len(),
+        MAX_LEXICON_ENTRIES
+    );
 
     // 3. Also verify repeated cultural transmission NEVER breaks lexicon cap or founder L2 ball
     let donor_dir = temp_dir("bounds-donor");
@@ -599,11 +632,19 @@ fn full_civilization_study_proves_control_divergence_branching_and_cultural_tran
         report.zero_memory_control.perf2_master_rms_diff
     );
     assert!(
-        report.zero_memory_control.learned_vs_control_lineage.relational_frobenius_delta > 0.0,
+        report
+            .zero_memory_control
+            .learned_vs_control_lineage
+            .relational_frobenius_delta
+            > 0.0,
         "learned civilization AffinityMatrix must diverge from zero-memory control"
     );
     assert!(
-        report.zero_memory_control.learned_vs_control_lineage.motif_jaccard_distance > 0.0,
+        report
+            .zero_memory_control
+            .learned_vs_control_lineage
+            .motif_jaccard_distance
+            > 0.0,
         "learned civilization MotifLexicon must diverge from zero-memory control"
     );
     assert!(
@@ -692,7 +733,9 @@ fn full_civilization_study_proves_control_divergence_branching_and_cultural_tran
     // 4. All strict bounds, reload bit-exactness, and chronicle verifications hold across all lineages
     assert!(report.bounds.max_observed_lexicon_len > 0);
     assert!(report.bounds.max_observed_lexicon_len <= MAX_LEXICON_ENTRIES);
-    assert!(report.bounds.max_observed_affinity_founder_l2_rel <= DEFAULT_MAX_FOUNDER_L2_REL + 1e-12);
+    assert!(
+        report.bounds.max_observed_affinity_founder_l2_rel <= DEFAULT_MAX_FOUNDER_L2_REL + 1e-12
+    );
     assert!(report.bounds.max_observed_trait_founder_l2_rel <= DEFAULT_MAX_FOUNDER_L2_REL + 1e-12);
     assert!(report.bounds.all_reloads_bit_exact);
     assert!(report.bounds.all_chronicles_verified);

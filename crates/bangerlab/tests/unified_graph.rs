@@ -133,7 +133,9 @@ fn rejects_unit_domain_rate_and_required_input_errors_with_structured_diagnostic
     let mut compiled_unit_ok = unit_ok
         .compile(48_000, 11)
         .expect("explicit UnitConvert should compile");
-    let (_, tel) = compiled_unit_ok.render_blocks(16).expect("render with UnitConvert");
+    let (_, tel) = compiled_unit_ok
+        .render_blocks(16)
+        .expect("render with UnitConvert");
     assert!(tel.finite);
 
     // 2. Domain mismatch: Audio -> NoteEvent.
@@ -447,7 +449,9 @@ fn hot_swap_node_preserves_untouched_state_and_rolls_back_on_error() {
 
     // Continue rendering after hot-swap: Sabra kernel takes over seamlessly while MemorySlot continues.
     let post_blocks = 120usize;
-    let (_, post_tel) = compiled.render_blocks(post_blocks).expect("render post-swap");
+    let (_, post_tel) = compiled
+        .render_blocks(post_blocks)
+        .expect("render post-swap");
     assert!(post_tel.finite && post_tel.peak > 0.005);
     assert_eq!(
         post_tel.last_math.as_ref().map(|m| m.kernel.as_str()),
@@ -473,7 +477,10 @@ fn semantic_queries_causal_paths_deterministic_mutation_and_equation_backend() {
     let breakers = query_nodes_by_capability(&spec, NodeCapability::FeedbackBreaker);
     assert_eq!(breakers.len(), 1);
     assert_eq!(breakers[0].node_id, "causal_delay");
-    assert_eq!(breakers[0].state_ownership, StateOwnership::NodeLocalDelayed);
+    assert_eq!(
+        breakers[0].state_ownership,
+        StateOwnership::NodeLocalDelayed
+    );
 
     let persistent = query_nodes_by_capability(&spec, NodeCapability::PersistentState);
     assert_eq!(persistent.len(), 1);
@@ -502,7 +509,9 @@ fn semantic_queries_causal_paths_deterministic_mutation_and_equation_backend() {
         !loop_paths.is_empty(),
         "expected closed feedback loop path on math_kernel"
     );
-    assert!(loop_paths.iter().all(|p| p.is_feedback_loop && p.total_delay_blocks == 1));
+    assert!(loop_paths
+        .iter()
+        .all(|p| p.is_feedback_loop && p.total_delay_blocks == 1));
     assert!(loop_paths
         .iter()
         .all(|p| p.hops.iter().any(|h| h.crosses_causal_delay)));
@@ -665,7 +674,9 @@ fn semantic_queries_causal_paths_deterministic_mutation_and_equation_backend() {
         gain: 1.0,
     });
 
-    let mut eq_run = eq_spec.compile(48_000, 123).expect("compile equation graph");
+    let mut eq_run = eq_spec
+        .compile(48_000, 123)
+        .expect("compile equation graph");
     let (full_audio, full_tel) = eq_run.render_blocks(80).expect("render equation graph");
     assert!(full_tel.finite && full_tel.peak > 0.01);
     assert_eq!(

@@ -407,7 +407,10 @@ fn persistence_h0_exact_mst_invariance_stability_and_motif_clustering() {
         clustered[2],
     ];
     let p_bars = persistence_h0_bars(&permuted).unwrap();
-    assert_eq!(c_bars, p_bars, "0D persistence must be permutation-invariant");
+    assert_eq!(
+        c_bars, p_bars,
+        "0D persistence must be permutation-invariant"
+    );
 
     let angle = 1.17_f64;
     let (sa, ca) = angle.sin_cos();
@@ -422,7 +425,10 @@ fn persistence_h0_exact_mst_invariance_stability_and_motif_clustering() {
 
     // Homothety scaling invariance: bars(alpha * X) == alpha * bars(X).
     let alpha = 3.25;
-    let scaled: Vec<[f64; 2]> = clustered.iter().map(|&[x, y]| [alpha * x, alpha * y]).collect();
+    let scaled: Vec<[f64; 2]> = clustered
+        .iter()
+        .map(|&[x, y]| [alpha * x, alpha * y])
+        .collect();
     let s_bars = persistence_h0_bars(&scaled).unwrap();
     for (a, b) in c_bars.iter().zip(&s_bars) {
         assert!((b.death - alpha * a.death).abs() < 1e-12);
@@ -459,9 +465,7 @@ fn persistence_h0_exact_mst_invariance_stability_and_motif_clustering() {
         [8.0, -1.0],
         [10.0, 0.0],
     ];
-    assert!(
-        total_persistence_h0(&clustered).unwrap() < total_persistence_h0(&dispersed).unwrap()
-    );
+    assert!(total_persistence_h0(&clustered).unwrap() < total_persistence_h0(&dispersed).unwrap());
 
     // Distance-matrix entry point agrees identically with Euclidean point cloud.
     let n = clustered.len();
@@ -473,10 +477,7 @@ fn persistence_h0_exact_mst_invariance_stability_and_motif_clustering() {
             dm[i * n + j] = dx.hypot(dy);
         }
     }
-    assert_eq!(
-        persistence_h0_from_distance_matrix(n, &dm).unwrap(),
-        c_bars
-    );
+    assert_eq!(persistence_h0_from_distance_matrix(n, &dm).unwrap(), c_bars);
 
     // Coincident points yield zero-length death bars; cyclic pitch-class torus distance works.
     let coincident = [[1.0, 2.0], [1.0, 2.0], [4.0, 6.0]];
@@ -499,14 +500,26 @@ fn persistence_h0_exact_mst_invariance_stability_and_motif_clustering() {
     assert_eq!(
         pc_bars,
         vec![
-            PersistenceBar { birth: 0.0, death: 1.0 },
-            PersistenceBar { birth: 0.0, death: 1.0 },
-            PersistenceBar { birth: 0.0, death: 5.0 },
+            PersistenceBar {
+                birth: 0.0,
+                death: 1.0
+            },
+            PersistenceBar {
+                birth: 0.0,
+                death: 1.0
+            },
+            PersistenceBar {
+                birth: 0.0,
+                death: 5.0
+            },
         ]
     );
 
     // Single point and validation checks.
-    assert_eq!(persistence_h0_bars(&[[42.0]]).unwrap(), Vec::<PersistenceBar>::new());
+    assert_eq!(
+        persistence_h0_bars(&[[42.0]]).unwrap(),
+        Vec::<PersistenceBar>::new()
+    );
     assert_eq!(total_persistence_h0(&[[42.0]]).unwrap(), 0.0);
     assert!(persistence_h0_bars::<[f64; 1]>(&[]).is_err());
     assert!(persistence_h0_bars(&[vec![1.0], vec![1.0, 2.0]]).is_err());
@@ -539,8 +552,14 @@ fn gray_scott_ring_bounds_cfl_symmetry_breaking_and_determinism() {
 
     for _ in 0..3_000 {
         ring_a.step(dt).unwrap();
-        assert!(ring_a.u().iter().all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
-        assert!(ring_a.v().iter().all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
+        assert!(ring_a
+            .u()
+            .iter()
+            .all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
+        assert!(ring_a
+            .v()
+            .iter()
+            .all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
     }
     ring_b.step_n(dt, 3_000).unwrap();
 
@@ -580,8 +599,14 @@ fn gray_scott_ring_bounds_cfl_symmetry_breaking_and_determinism() {
     let mut stress = GrayScottRing1D::new(16, 0.16, 0.08, 0.037, 0.060, 1.0).unwrap();
     stress.set_state(&vec![1.0; 16], &vec![0.99; 16]).unwrap();
     stress.step_n(stress.max_stable_dt() * 0.9, 50).unwrap();
-    assert!(stress.u().iter().all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
-    assert!(stress.v().iter().all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
+    assert!(stress
+        .u()
+        .iter()
+        .all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
+    assert!(stress
+        .v()
+        .iter()
+        .all(|&x| x.is_finite() && (0.0..=1.0).contains(&x)));
 
     // 3. Strict CFL & input validation.
     let bad_dt = ring_a.max_stable_dt() * 1.01;

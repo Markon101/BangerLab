@@ -171,7 +171,10 @@ pub fn poincare_distance(u: PoincarePoint, v: PoincarePoint) -> Result<f64> {
         "poincare_distance: point too close to ideal boundary",
     )?;
     let d = 2.0 * (diff / denom).asinh();
-    require(d.is_finite() && d >= 0.0, "poincare_distance: nonfinite result")?;
+    require(
+        d.is_finite() && d >= 0.0,
+        "poincare_distance: nonfinite result",
+    )?;
     Ok(d)
 }
 
@@ -180,11 +183,7 @@ pub fn poincare_distance(u: PoincarePoint, v: PoincarePoint) -> Result<f64> {
 ///
 /// Computed via Möbius transport `a ⊕ (t ⊗ ((-a) ⊕ b))` (`arXiv:1805.09112`),
 /// guaranteeing `d(a, gamma(t)) == t * d(a, b)` and `d(gamma(t), b) == (1 - t) * d(a, b)`.
-pub fn poincare_geodesic(
-    a: PoincarePoint,
-    b: PoincarePoint,
-    t: f64,
-) -> Result<PoincarePoint> {
+pub fn poincare_geodesic(a: PoincarePoint, b: PoincarePoint, t: f64) -> Result<PoincarePoint> {
     a.validate("poincare_geodesic(a)")?;
     b.validate("poincare_geodesic(b)")?;
     require(
@@ -219,7 +218,10 @@ pub const MAX_SIMPLEX_DIM: usize = 100_000;
 pub const SIMPLEX_SUM_TOL: f64 = 1e-9;
 
 fn validate_simplex_pair(p: &[f64], q: &[f64], label: &str) -> Result<(Vec<f64>, Vec<f64>)> {
-    require(!p.is_empty(), format!("{label}: simplex distribution is empty"))?;
+    require(
+        !p.is_empty(),
+        format!("{label}: simplex distribution is empty"),
+    )?;
     require(
         p.len() <= MAX_SIMPLEX_DIM,
         format!("{label}: simplex dimension exceeds {MAX_SIMPLEX_DIM}"),
@@ -315,7 +317,10 @@ pub fn fisher_rao_geodesic(p: &[f64], q: &[f64], t: f64) -> Result<Vec<f64>> {
         (1.0 - t, t)
     } else {
         let inv_sin = 1.0 / theta.sin();
-        (((1.0 - t) * theta).sin() * inv_sin, (t * theta).sin() * inv_sin)
+        (
+            ((1.0 - t) * theta).sin() * inv_sin,
+            (t * theta).sin() * inv_sin,
+        )
     };
 
     let mut out = Vec::with_capacity(xi.len());
@@ -701,10 +706,7 @@ impl UnionFind {
 /// Returns the `n - 1` finite merge bars `[0.0, d_k]` sorted in ascending order
 /// of death scale. The single universal essential component `[0.0, +inf)` is
 /// omitted so all returned bars are finite and JSON-serializable.
-pub fn persistence_h0_from_distance_matrix(
-    n: usize,
-    dist: &[f64],
-) -> Result<Vec<PersistenceBar>> {
+pub fn persistence_h0_from_distance_matrix(n: usize, dist: &[f64]) -> Result<Vec<PersistenceBar>> {
     require(
         (1..=MAX_PERSISTENCE_POINTS).contains(&n),
         format!("persistence_h0: point count must be in 1..={MAX_PERSISTENCE_POINTS}"),
@@ -783,7 +785,10 @@ pub fn persistence_h0_bars<P: AsRef<[f64]>>(points: &[P]) -> Result<Vec<Persiste
         format!("persistence_h0_bars: point count must be in 1..={MAX_PERSISTENCE_POINTS}"),
     )?;
     let dim = points[0].as_ref().len();
-    require(dim >= 1, "persistence_h0_bars: point dimension must be >= 1")?;
+    require(
+        dim >= 1,
+        "persistence_h0_bars: point dimension must be >= 1",
+    )?;
     for pt in points {
         let coords = pt.as_ref();
         require(
@@ -980,7 +985,10 @@ impl GrayScottRing1D {
         v_val: f64,
     ) -> Result<()> {
         let n = self.u.len();
-        require(center < n, "GrayScottRing1D::seed_pulse: center out of range")?;
+        require(
+            center < n,
+            "GrayScottRing1D::seed_pulse: center out of range",
+        )?;
         require(
             half_width <= n / 2,
             "GrayScottRing1D::seed_pulse: half_width must be <= len / 2",

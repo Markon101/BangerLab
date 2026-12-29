@@ -318,7 +318,9 @@ impl AdaptiveTuningEngine {
     pub fn new(root_hz: f64, config: AdaptiveTuningConfig) -> Result<Self> {
         config.validate()?;
         require(
-            root_hz.is_finite() && root_hz > 16.0 && root_hz < NYQUIST_GUARD_RATIO * f64::from(config.sample_rate),
+            root_hz.is_finite()
+                && root_hz > 16.0
+                && root_hz < NYQUIST_GUARD_RATIO * f64::from(config.sample_rate),
             "AdaptiveTuningEngine: root_hz must be finite and within playable Nyquist bounds",
         )?;
         Ok(Self {
@@ -453,7 +455,10 @@ impl AdaptiveTuningEngine {
             .iter()
             .copied()
             .filter(|&(r, _)| r >= 1.75 && r <= self.config.ratio_max)
-            .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| (a.0 - 2.0).abs().total_cmp(&(b.0 - 2.0).abs())))
+            .min_by(|a, b| {
+                a.1.total_cmp(&b.1)
+                    .then_with(|| (a.0 - 2.0).abs().total_cmp(&(b.0 - 2.0).abs()))
+            })
             .map(|(r, _)| r)
             .unwrap_or_else(|| {
                 curve
@@ -475,7 +480,8 @@ impl AdaptiveTuningEngine {
             let nominal_cents = 100.0 * deg as f64;
             let r_nom = 2.0_f64.powf(nominal_cents / 1200.0);
             let r_lo = (2.0_f64.powf((nominal_cents - max_shift) / 1200.0)).max(1.0);
-            let r_hi = (2.0_f64.powf((nominal_cents + max_shift) / 1200.0)).min(self.config.ratio_max);
+            let r_hi =
+                (2.0_f64.powf((nominal_cents + max_shift) / 1200.0)).min(self.config.ratio_max);
 
             let window: Vec<(f64, f64)> = curve
                 .iter()
@@ -667,7 +673,10 @@ impl TimbreSpectrum {
             coalesced.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
         let sum: f64 = coalesced.iter().map(|&(_, p)| p).sum();
-        require(sum.is_finite() && sum > 0.0, "TimbreSpectrum: invalid total power")?;
+        require(
+            sum.is_finite() && sum > 0.0,
+            "TimbreSpectrum: invalid total power",
+        )?;
         let out_f = coalesced.iter().map(|&(f, _)| f).collect();
         let out_p = coalesced.iter().map(|&(_, p)| p / sum).collect();
         Ok(Self {
@@ -730,8 +739,7 @@ impl TimbreSpectrum {
             SpectralPreset::Bell => {
                 // Classic tubular/carillon inharmonic partial ratios.
                 let ratios = [
-                    0.50, 1.00, 1.183, 1.506, 2.00, 2.514, 2.662, 3.011, 3.685, 4.166, 5.433,
-                    6.796,
+                    0.50, 1.00, 1.183, 1.506, 2.00, 2.514, 2.662, 3.011, 3.685, 4.166, 5.433, 6.796,
                 ];
                 let amps = [
                     0.34, 0.85, 0.62, 0.48, 0.72, 0.42, 0.35, 0.38, 0.24, 0.28, 0.20, 0.15,
@@ -785,7 +793,10 @@ impl TimbreSpectrum {
             .filter(|&hz| hz.is_finite() && hz > 16.0)
             .take(16)
             .collect();
-        require(!valid.is_empty(), "TimbreSpectrum::from_chamber_modes: no valid modes")?;
+        require(
+            !valid.is_empty(),
+            "TimbreSpectrum::from_chamber_modes: no valid modes",
+        )?;
         let chamber_root = valid[0];
         let scale = base_hz / chamber_root;
         let freqs: Vec<f64> = valid.iter().map(|&hz| (hz * scale).max(20.0)).collect();
@@ -879,7 +890,9 @@ impl WassersteinMorphVoice {
     ) -> Result<Self> {
         check_rate(rate)?;
         require(
-            base_hz.is_finite() && base_hz > 16.0 && base_hz < NYQUIST_GUARD_RATIO * f64::from(rate),
+            base_hz.is_finite()
+                && base_hz > 16.0
+                && base_hz < NYQUIST_GUARD_RATIO * f64::from(rate),
             "WassersteinMorphVoice: base_hz must be finite and within playable Nyquist bounds",
         )?;
         let rate_f = f64::from(rate);
@@ -1079,7 +1092,8 @@ impl WassersteinMorphVoice {
                     0.5,
                 )?;
                 let ref_mass: f64 = ref_mid.iter().map(|&(_, m)| m).sum();
-                let ref_mean: f64 = ref_mid.iter().map(|&(f, m)| f * m).sum::<f64>() / ref_mass.max(1e-30);
+                let ref_mean: f64 =
+                    ref_mid.iter().map(|&(f, m)| f * m).sum::<f64>() / ref_mass.max(1e-30);
                 let plan_mean: f64 = raw_paths
                     .iter()
                     .map(|&(f0, f1, dw)| 0.5 * (f0 + f1) * (dw / psum))
@@ -1125,8 +1139,10 @@ impl WassersteinMorphVoice {
                         end += 1;
                     }
                     if end - idx > 1 {
-                        let amps: Vec<f64> =
-                            self.paths[idx..end].iter().map(|p| p.power.sqrt()).collect();
+                        let amps: Vec<f64> = self.paths[idx..end]
+                            .iter()
+                            .map(|p| p.power.sqrt())
+                            .collect();
                         let ph = exact_l2_cluster_phases(&amps);
                         for (off, &theta) in ph.iter().enumerate() {
                             self.paths[idx + off].dest_leader = idx;
@@ -1172,7 +1188,11 @@ impl WassersteinMorphVoice {
                 let na = self.spec_a.freqs.len().min(MAX_MORPH_PATHS / 2);
                 let nb = self.spec_b.freqs.len().min(MAX_MORPH_PATHS - na);
                 for i in 0..na {
-                    let frac = if na > 1 { i as f64 / (na - 1) as f64 } else { 0.0 };
+                    let frac = if na > 1 {
+                        i as f64 / (na - 1) as f64
+                    } else {
+                        0.0
+                    };
                     let sign = if i % 2 == 0 { -1.0 } else { 1.0 };
                     let p_ang = (sign * (0.08 + 0.34 * frac) + 1.0) * FRAC_PI_4;
                     self.paths.push(MorphPath {
@@ -1193,7 +1213,11 @@ impl WassersteinMorphVoice {
                     }
                 }
                 for j in 0..nb {
-                    let frac = if nb > 1 { j as f64 / (nb - 1) as f64 } else { 0.0 };
+                    let frac = if nb > 1 {
+                        j as f64 / (nb - 1) as f64
+                    } else {
+                        0.0
+                    };
                     let sign = if j % 2 == 0 { -1.0 } else { 1.0 };
                     let p_ang = (sign * (0.08 + 0.34 * frac) + 1.0) * FRAC_PI_4;
                     self.paths.push(MorphPath {
@@ -1633,9 +1657,19 @@ impl SabraTurbulenceEngine {
 
     /// Runs an independent inviscid (`viscosity = 0`, `forcing = 0`) conservation check on
     /// the Sabra triad core to document numerical invariant accuracy.
-    pub fn inviscid_conservation_audit(steps: usize, dt: f64, seed: u64) -> Result<SabraConservationAudit> {
-        require((10..=20_000).contains(&steps), "inviscid audit steps must be 10..=20000")?;
-        require(dt.is_finite() && dt > 0.0 && dt <= 0.02, "inviscid audit dt must be in (0, 0.02]")?;
+    pub fn inviscid_conservation_audit(
+        steps: usize,
+        dt: f64,
+        seed: u64,
+    ) -> Result<SabraConservationAudit> {
+        require(
+            (10..=20_000).contains(&steps),
+            "inviscid audit steps must be 10..=20000",
+        )?;
+        require(
+            dt.is_finite() && dt > 0.0 && dt <= 0.02,
+            "inviscid audit dt must be in (0, 0.02]",
+        )?;
         let mut s = SabraCascade::new(1.0, 2.0, 0.0)?;
         let mut rng = Rng::new(derive(seed, &[0x5341_4252_4141_5544]));
         let mut init = [Complex64::new(0.0, 0.0); SABRA_SHELLS];
@@ -1671,7 +1705,10 @@ impl SabraTurbulenceEngine {
             "SabraTurbulenceEngine::step: dt must be finite and in (0.0, 1.0]",
         )?;
         require(
-            acoustic_rms.is_finite() && acoustic_rms >= 0.0 && acoustic_flux.is_finite() && acoustic_flux >= 0.0,
+            acoustic_rms.is_finite()
+                && acoustic_rms >= 0.0
+                && acoustic_flux.is_finite()
+                && acoustic_flux >= 0.0,
             "SabraTurbulenceEngine::step: acoustic_rms and acoustic_flux must be finite and >= 0",
         )?;
 
@@ -1688,7 +1725,8 @@ impl SabraTurbulenceEngine {
         let substeps = ((dt / 0.015).ceil() as usize).clamp(1, 64);
         let sub_dt = dt / substeps as f64;
         for _ in 0..substeps {
-            self.forcing_phase = (self.forcing_phase + sub_dt * (1.7 + 4.5 * self.config.reynolds_drive))
+            self.forcing_phase = (self.forcing_phase
+                + sub_dt * (1.7 + 4.5 * self.config.reynolds_drive))
                 .rem_euclid(TAU);
             let (s0, c0) = self.forcing_phase.sin_cos();
             let (s1, c1) = (self.forcing_phase * 1.618_033_988_75 + 0.85).sin_cos();
@@ -1728,7 +1766,11 @@ impl SabraTurbulenceEngine {
         let amps = self.cascade.normalized_amplitudes();
         let low_raw = amps[0..4].iter().map(|x| x * x).sum::<f64>().sqrt();
         let mid_raw = amps[4..9].iter().map(|x| x * x).sum::<f64>().sqrt();
-        let high_raw = amps[9..SABRA_SHELLS].iter().map(|x| x * x).sum::<f64>().sqrt();
+        let high_raw = amps[9..SABRA_SHELLS]
+            .iter()
+            .map(|x| x * x)
+            .sum::<f64>()
+            .sqrt();
 
         let env_alpha = 1.0 - (-dt / 0.08).exp();
         self.low_env += env_alpha * (low_raw - self.low_env);
@@ -1796,9 +1838,17 @@ impl SabraTurbulenceEngine {
     }
 
     /// Convenience causal audio-block coupler: computes block RMS and envelope rise, then steps.
-    pub fn step_from_audio(&mut self, block: &[Stereo], rate: u32, prev_rms: f64) -> Result<(SabraFrame, f64)> {
+    pub fn step_from_audio(
+        &mut self,
+        block: &[Stereo],
+        rate: u32,
+        prev_rms: f64,
+    ) -> Result<(SabraFrame, f64)> {
         check_rate(rate)?;
-        require(!block.is_empty(), "SabraTurbulenceEngine::step_from_audio: empty block")?;
+        require(
+            !block.is_empty(),
+            "SabraTurbulenceEngine::step_from_audio: empty block",
+        )?;
         let mut sq = 0.0_f64;
         for &[l, r] in block {
             let lf = if l.is_finite() { f64::from(l) } else { 0.0 };
@@ -1976,8 +2026,7 @@ impl KuramotoGrooveEngine {
         for (i, &p) in phases.iter().enumerate() {
             unwrapped_musicians[i] = wrap_pi(p);
         }
-        let init_mean_unwrapped =
-            unwrapped_musicians.iter().sum::<f64>() / GROOVE_MUSICIANS as f64;
+        let init_mean_unwrapped = unwrapped_musicians.iter().sum::<f64>() / GROOVE_MUSICIANS as f64;
 
         Ok(Self {
             config,
@@ -2043,8 +2092,7 @@ impl KuramotoGrooveEngine {
         if self.elapsed_s <= 1e-9 {
             return self.config.base_bpm;
         }
-        let mean_unwrapped =
-            self.unwrapped_musicians.iter().sum::<f64>() / GROOVE_MUSICIANS as f64;
+        let mean_unwrapped = self.unwrapped_musicians.iter().sum::<f64>() / GROOVE_MUSICIANS as f64;
         60.0 * ((mean_unwrapped - self.init_mean_unwrapped) / TAU) / self.elapsed_s
     }
 
@@ -2074,7 +2122,8 @@ impl KuramotoGrooveEngine {
         if self.config.rigid_clock {
             for i in 0..GROOVE_MUSICIANS {
                 self.unwrapped_musicians[i] = self.unwrapped_ext;
-                let sub = (self.unwrapped_ext * self.config.polymetric_ratios[i] / TAU).floor() as i64;
+                let sub =
+                    (self.unwrapped_ext * self.config.polymetric_ratios[i] / TAU).floor() as i64;
                 if sub > self.prev_sub_step[i] {
                     triggers[i] = true;
                     self.prev_sub_step[i] = sub;
@@ -2115,8 +2164,7 @@ impl KuramotoGrooveEngine {
             self.ensemble.omega[i] = ext_omega * (1.0 + dev);
         }
 
-        let prev_phases: [f64; GROOVE_MUSICIANS] =
-            std::array::from_fn(|i| self.ensemble.phase[i]);
+        let prev_phases: [f64; GROOVE_MUSICIANS] = std::array::from_fn(|i| self.ensemble.phase[i]);
         self.ensemble.step_rk4(dt, self.ext_phase, eff_ext_drive)?;
 
         let (order_r, psi) = self.ensemble.order_parameter();
@@ -2130,7 +2178,8 @@ impl KuramotoGrooveEngine {
             let dp = expected_dp + wrap_pi((self.ensemble.phase[i] - prev_phases[i]) - expected_dp);
             self.unwrapped_musicians[i] += dp;
             mean_dp += dp;
-            let sub = (self.unwrapped_musicians[i] * self.config.polymetric_ratios[i] / TAU).floor() as i64;
+            let sub = (self.unwrapped_musicians[i] * self.config.polymetric_ratios[i] / TAU).floor()
+                as i64;
             if sub > self.prev_sub_step[i] {
                 triggers[i] = true;
                 self.prev_sub_step[i] = sub;
@@ -2663,7 +2712,8 @@ impl SabraShimmerVoice {
     fn new(rate: f64, root_hz: f64, seed: u64) -> Self {
         let mut rng = Rng::new(derive(seed, &[0x5348_494d_4d45_5201]));
         let ratios = [2.0, 3.0, 4.5, 6.0, 7.5, 9.0];
-        let cur_hz = std::array::from_fn(|i| (root_hz * ratios[i]).min(NYQUIST_GUARD_RATIO * rate * 0.9));
+        let cur_hz =
+            std::array::from_fn(|i| (root_hz * ratios[i]).min(NYQUIST_GUARD_RATIO * rate * 0.9));
         let phase = std::array::from_fn(|_| f64::from(rng.unit()) * TAU);
         Self {
             rate,
@@ -2679,7 +2729,13 @@ impl SabraShimmerVoice {
         }
     }
 
-    fn update(&mut self, tuned_freqs: [f64; SHIMMER_PARTIALS], bands: [f64; 3], azimuth: f64, burst: f64) {
+    fn update(
+        &mut self,
+        tuned_freqs: [f64; SHIMMER_PARTIALS],
+        bands: [f64; 3],
+        azimuth: f64,
+        burst: f64,
+    ) {
         self.target_hz = tuned_freqs;
         self.target_bands = bands;
         self.target_azimuth = azimuth.clamp(-0.92, 0.92);
@@ -2783,10 +2839,8 @@ impl CrossCoupledOrchestra {
             energy_cap: 36.0,
             max_azimuth: 0.86,
         };
-        let sabra = SabraTurbulenceEngine::new(
-            sabra_cfg,
-            derive(opts.seed, &[0x5341_4252_414f_5243]),
-        )?;
+        let sabra =
+            SabraTurbulenceEngine::new(sabra_cfg, derive(opts.seed, &[0x5341_4252_414f_5243]))?;
 
         let groove_cfg = if opts.kuramoto_enabled {
             KuramotoGrooveConfig {
@@ -2801,10 +2855,8 @@ impl CrossCoupledOrchestra {
         } else {
             KuramotoGrooveConfig::rigid_control(opts.bpm)
         };
-        let groove = KuramotoGrooveEngine::new(
-            groove_cfg,
-            derive(opts.seed, &[0x4b55_5241_4f52_4348]),
-        )?;
+        let groove =
+            KuramotoGrooveEngine::new(groove_cfg, derive(opts.seed, &[0x4b55_5241_4f52_4348]))?;
 
         let chamber = ModalChamber::new(
             opts.rate,
@@ -2857,25 +2909,44 @@ impl CrossCoupledOrchestra {
 
         // 4-bar harmonic progression in D minor / Dorian (semitone offsets from root_midi):
         // Bar 0: Dm7 (0, 3, 7), Bar 1: BbMaj7 (-4, 0, 3), Bar 2: C9 (-2, 2, 5), Bar 3: Am7 (-5, -2, 2)
-        const CHORDS: [[i32; 3]; 4] = [
-            [0, 3, 7],
-            [-4, 0, 3],
-            [-2, 2, 5],
-            [-5, -2, 2],
-        ];
+        const CHORDS: [[i32; 3]; 4] = [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [-5, -2, 2]];
         const BASS_ROOTS: [i32; 4] = [-12, -16, -14, -17];
         // Expressive 16-step (eighth-note per 2 bars) Dorian/minor melodic motif (Option<semitone offset>).
         const MOTIF_A: [Option<i32>; 16] = [
-            Some(12), None, Some(15), Some(17),
-            Some(19), None, Some(17), Some(15),
-            Some(14), None, Some(12), Some(10),
-            Some(12), Some(15), None, Some(14),
+            Some(12),
+            None,
+            Some(15),
+            Some(17),
+            Some(19),
+            None,
+            Some(17),
+            Some(15),
+            Some(14),
+            None,
+            Some(12),
+            Some(10),
+            Some(12),
+            Some(15),
+            None,
+            Some(14),
         ];
         const MOTIF_B: [Option<i32>; 16] = [
-            Some(19), None, Some(22), Some(24),
-            Some(22), Some(19), None, Some(17),
-            Some(15), Some(17), Some(19), None,
-            Some(17), Some(14), Some(12), None,
+            Some(19),
+            None,
+            Some(22),
+            Some(24),
+            Some(22),
+            Some(19),
+            None,
+            Some(17),
+            Some(15),
+            Some(17),
+            Some(19),
+            None,
+            Some(17),
+            Some(14),
+            Some(12),
+            None,
         ];
 
         // Section milestones scaled proportionally to `bars` (works for 4..=64 bars).
@@ -2971,7 +3042,10 @@ impl CrossCoupledOrchestra {
                     ),
                     2 => (
                         TimbreSpectrum::preset(SpectralPreset::Bell, base_hz)?,
-                        TimbreSpectrum::from_chamber_modes(&self.chamber.mode_frequencies(), base_hz)?,
+                        TimbreSpectrum::from_chamber_modes(
+                            &self.chamber.mode_frequencies(),
+                            base_hz,
+                        )?,
                     ),
                     _ => (
                         TimbreSpectrum::preset(SpectralPreset::Organ, base_hz)?,
@@ -3042,7 +3116,12 @@ impl CrossCoupledOrchestra {
             let desync = (1.0 - groove_frame.order_r).clamp(0.0, 1.0);
             let phrase_arc = 0.5 - 0.5 * (TAU * (bar_pos / 4.0)).cos();
             let raw_tension = (0.55 * desync
-                + 0.30 * if self.opts.sabra_enabled { last_sabra.burst_intensity } else { 0.0 }
+                + 0.30
+                    * if self.opts.sabra_enabled {
+                        last_sabra.burst_intensity
+                    } else {
+                        0.0
+                    }
                 + 0.25 * phrase_arc * if section_idx == 2 { 1.35 } else { 0.75 })
             .clamp(0.0, 1.0);
             let mem_alpha = 1.0 - (-dt / 0.45).exp();
@@ -3057,9 +3136,12 @@ impl CrossCoupledOrchestra {
             let chord_idx = bar_idx % CHORDS.len();
             if prev_chord_idx != Some(chord_idx) && in_music {
                 let chord = CHORDS[chord_idx];
-                let chord_root_midi = (i32::from(self.opts.root_midi) + chord[0]).clamp(24, 96) as u8;
-                let accent_midi = (i32::from(self.opts.root_midi) + chord[2] + 12).clamp(24, 108) as u8;
-                current_chamber_root = active_tuning.freq_for_midi(self.opts.root_midi, chord_root_midi);
+                let chord_root_midi =
+                    (i32::from(self.opts.root_midi) + chord[0]).clamp(24, 96) as u8;
+                let accent_midi =
+                    (i32::from(self.opts.root_midi) + chord[2] + 12).clamp(24, 108) as u8;
+                current_chamber_root =
+                    active_tuning.freq_for_midi(self.opts.root_midi, chord_root_midi);
                 let accent_hz = active_tuning.freq_for_midi(self.opts.root_midi, accent_midi);
                 let weirdness = match section_idx {
                     0 => 0.16_f32,
@@ -3067,7 +3149,8 @@ impl CrossCoupledOrchestra {
                     2 => 0.62_f32,
                     _ => 0.22_f32,
                 };
-                self.chamber.retune_gently(current_chamber_root, Some(accent_hz), weirdness);
+                self.chamber
+                    .retune_gently(current_chamber_root, Some(accent_hz), weirdness);
                 prev_chord_idx = Some(chord_idx);
             }
 
@@ -3080,7 +3163,11 @@ impl CrossCoupledOrchestra {
                     let target_roughness = if self.opts.kuramoto_enabled
                         && self.opts.coupling.kuramoto_to_sethares > 0.0
                     {
-                        let drop_snap = if regime == GrooveRegime::Reunifying { 0.15 } else { 1.0 };
+                        let drop_snap = if regime == GrooveRegime::Reunifying {
+                            0.15
+                        } else {
+                            1.0
+                        };
                         (self.opts.coupling.kuramoto_to_sethares * desync * 2.2 * drop_snap)
                             .clamp(0.0, 0.92)
                     } else if section_idx == 2 {
@@ -3089,7 +3176,8 @@ impl CrossCoupledOrchestra {
                         0.0
                     };
                     self.tuning.set_target_roughness(target_roughness)?;
-                    self.tuning.set_chamber_weight(self.opts.coupling.chamber_to_sethares)?;
+                    self.tuning
+                        .set_chamber_weight(self.opts.coupling.chamber_to_sethares)?;
 
                     // Reference active timbre spectrum (blends slightly stretched glassy partials
                     // in development/turbulence with warm harmonic core in theme/drop).
@@ -3115,7 +3203,8 @@ impl CrossCoupledOrchestra {
                         .update_from_spectra(ref_root, &inst_f, &inst_a, modes_opt.as_deref())?
                         .clone();
                 } else {
-                    active_tuning = TuningSnapshot::equal_temperament(midi_to_hz(self.opts.root_midi));
+                    active_tuning =
+                        TuningSnapshot::equal_temperament(midi_to_hz(self.opts.root_midi));
                 }
 
                 // Update harmonic pad & shimmer pitches smoothly from active tuning.
@@ -3135,7 +3224,11 @@ impl CrossCoupledOrchestra {
                 });
                 let (bands, az, burst) = if self.opts.sabra_enabled {
                     (
-                        [last_sabra.low_band, last_sabra.mid_band, last_sabra.high_band],
+                        [
+                            last_sabra.low_band,
+                            last_sabra.mid_band,
+                            last_sabra.high_band,
+                        ],
                         last_sabra.stereo_azimuth,
                         last_sabra.burst_intensity,
                     )
@@ -3165,7 +3258,11 @@ impl CrossCoupledOrchestra {
                 });
                 self.shimmer.update(
                     shimmer_hz,
-                    [last_sabra.low_band, last_sabra.mid_band, last_sabra.high_band],
+                    [
+                        last_sabra.low_band,
+                        last_sabra.mid_band,
+                        last_sabra.high_band,
+                    ],
                     last_sabra.stereo_azimuth,
                     last_sabra.burst_intensity,
                 );
@@ -3181,14 +3278,16 @@ impl CrossCoupledOrchestra {
             };
             self.lead.set_morph(morph_t)?;
             if self.opts.sabra_enabled {
-                self.lead.set_pan((0.28 * last_sabra.stereo_azimuth).clamp(-0.45, 0.45))?;
+                self.lead
+                    .set_pan((0.28 * last_sabra.stereo_azimuth).clamp(-0.45, 0.45))?;
             } else {
                 self.lead.set_pan(0.0)?;
             }
 
             // 8. Melodic lead phrasing (shifted gently by Kuramoto musician 3 micro-timing).
             if in_music {
-                let lead_time_s = (time_s + groove_frame.micro_timing_s[GrooveMusician::Lead as usize]).max(0.0);
+                let lead_time_s =
+                    (time_s + groove_frame.micro_timing_s[GrooveMusician::Lead as usize]).max(0.0);
                 let eighth_idx = (lead_time_s / (0.5 * beat_s)).floor() as usize;
                 if prev_melody_step != Some(eighth_idx) {
                     let motif = if section_idx == 1 || section_idx == 3 {
@@ -3218,7 +3317,8 @@ impl CrossCoupledOrchestra {
                     let root_off = BASS_ROOTS[chord_idx];
                     let bass_midi = (i32::from(self.opts.root_midi) + root_off).clamp(24, 72) as u8;
                     let bass_hz = active_tuning.freq_for_midi(self.opts.root_midi, bass_midi);
-                    self.bass.trigger(bass_hz, if section_idx == 3 { 0.96 } else { 0.80 });
+                    self.bass
+                        .trigger(bass_hz, if section_idx == 3 { 0.96 } else { 0.80 });
                 }
                 if groove_frame.subdivision_triggers[GrooveMusician::Hat as usize] {
                     let hat_vel = if section_idx == 0 {
@@ -3288,7 +3388,8 @@ impl CrossCoupledOrchestra {
                 mix_f64[i][1] += lead_r + k + b + h[1];
             }
 
-            self.chamber.process_block(&chamber_in[..len], &mut chamber_out[..len]);
+            self.chamber
+                .process_block(&chamber_in[..len], &mut chamber_out[..len]);
 
             let ch_mix = self.opts.chamber_mix;
             let mut hop_sq = 0.0_f64;
@@ -3307,11 +3408,15 @@ impl CrossCoupledOrchestra {
                 let out_l = master_soft_knee(glued[0] * end_fade);
                 let out_r = master_soft_knee(glued[1] * end_fade);
                 require(
-                    out_l.is_finite() && out_r.is_finite() && out_l.abs() < 1.0 && out_r.abs() < 1.0,
+                    out_l.is_finite()
+                        && out_r.is_finite()
+                        && out_l.abs() < 1.0
+                        && out_r.abs() < 1.0,
                     "CrossCoupledOrchestra: master audio violated finite/headroom invariant",
                 )?;
                 master[frame_idx] = [out_l, out_r];
-                hop_sq += 0.5 * (f64::from(out_l) * f64::from(out_l) + f64::from(out_r) * f64::from(out_r));
+                hop_sq += 0.5
+                    * (f64::from(out_l) * f64::from(out_l) + f64::from(out_r) * f64::from(out_r));
             }
             self.prev_audio_rms = (hop_sq / len as f64).sqrt();
 
@@ -3353,26 +3458,51 @@ impl CrossCoupledOrchestra {
         } else {
             1.0
         };
-        let sabra_audit = SabraTurbulenceEngine::inviscid_conservation_audit(400, 1e-3, self.opts.seed)?;
+        let sabra_audit =
+            SabraTurbulenceEngine::inviscid_conservation_audit(400, 1e-3, self.opts.seed)?;
         let summary = LivingOrchestraSummary {
-            mean_order_r: if order_count > 0 { order_sum / order_count as f64 } else { 1.0 },
+            mean_order_r: if order_count > 0 {
+                order_sum / order_count as f64
+            } else {
+                1.0
+            },
             min_order_r,
             pre_drop_min_order_r: pre_drop_min_r,
             post_drop_mean_order_r: post_drop_mean_r,
             drop_reunification_delta_r: post_drop_mean_r - pre_drop_min_r,
             realized_mean_bpm: self.groove.realized_mean_bpm(),
-            mean_sethares_dissonance: if diss_count > 0 { diss_sum / diss_count as f64 } else { 0.0 },
-            mean_tuning_shift_cents: if diss_count > 0 { shift_sum / diss_count as f64 } else { 0.0 },
+            mean_sethares_dissonance: if diss_count > 0 {
+                diss_sum / diss_count as f64
+            } else {
+                0.0
+            },
+            mean_tuning_shift_cents: if diss_count > 0 {
+                shift_sum / diss_count as f64
+            } else {
+                0.0
+            },
             max_tuning_shift_cents: max_shift,
-            sabra_peak_energy: if self.opts.sabra_enabled { self.sabra.ledger().peak_energy } else { 0.0 },
+            sabra_peak_energy: if self.opts.sabra_enabled {
+                self.sabra.ledger().peak_energy
+            } else {
+                0.0
+            },
             sabra_mean_high_shell_share: if hi_share_count > 0 {
                 hi_share_sum / hi_share_count as f64
             } else {
                 0.0
             },
-            sabra_burst_count: if self.opts.sabra_enabled { self.sabra.ledger().burst_count } else { 0 },
+            sabra_burst_count: if self.opts.sabra_enabled {
+                self.sabra.ledger().burst_count
+            } else {
+                0
+            },
             sabra_inviscid_audit: sabra_audit,
-            mean_wasserstein_w1_hz: if w1_count > 0 { w1_sum / w1_count as f64 } else { 0.0 },
+            mean_wasserstein_w1_hz: if w1_count > 0 {
+                w1_sum / w1_count as f64
+            } else {
+                0.0
+            },
             mean_tension_memory: if tension_count > 0 {
                 tension_sum / tension_count as f64
             } else {
@@ -3562,7 +3692,10 @@ pub fn run_living_math_ablation_with_bars(
         let invariants = invariants_from_stats(&stats);
         require(
             invariants.all_finite && invariants.clip_samples == 0,
-            format!("ablation {} violated finite/zero-clip invariant", opts.condition_name),
+            format!(
+                "ablation {} violated finite/zero-clip invariant",
+                opts.condition_name
+            ),
         )?;
 
         save_json(&sub_dir.join("living-math-trace.json"), &trace)?;
@@ -3606,14 +3739,22 @@ pub fn run_living_math_ablation_with_bars(
 
     let full_idx = reports.len() - 1;
     let full_audio = &rendered_audio[full_idx];
-    let full_centroid = reports[full_idx].0.invariants.spectral_centroid_hz.unwrap_or(0.0);
+    let full_centroid = reports[full_idx]
+        .0
+        .invariants
+        .spectral_centroid_hz
+        .unwrap_or(0.0);
     let mut cross_coupled_vs_controls = Vec::with_capacity(full_idx);
     for idx in 0..full_idx {
         cross_coupled_vs_controls.push(CrossCoupledControlDiff {
             control_name: reports[idx].0.condition_name.clone(),
             waveform_l2_diff: stereo_l2_diff(full_audio, &rendered_audio[idx]),
             centroid_delta_hz: full_centroid
-                - reports[idx].0.invariants.spectral_centroid_hz.unwrap_or(0.0),
+                - reports[idx]
+                    .0
+                    .invariants
+                    .spectral_centroid_hz
+                    .unwrap_or(0.0),
         });
     }
 

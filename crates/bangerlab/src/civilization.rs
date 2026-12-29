@@ -516,9 +516,7 @@ impl MotifEntry {
         let chamber_hz = match v.get("chamber_hz_bits") {
             Some(Value::Null) | None => None,
             Some(val) => {
-                let bits = val
-                    .as_u64()
-                    .ok_or("invalid motif.chamber_hz_bits")?;
+                let bits = val.as_u64().ok_or("invalid motif.chamber_hz_bits")?;
                 let hz = f64::from_bits(bits);
                 require(hz.is_finite() && hz > 0.0, "non-finite motif chamber_hz")?;
                 Some(hz)
@@ -562,7 +560,10 @@ impl MotifLexicon {
     pub fn validate(&self) -> Result<()> {
         require(
             (1..=MAX_LEXICON_ENTRIES).contains(&self.capacity),
-            format!("lexicon capacity {} out of 1..={MAX_LEXICON_ENTRIES}", self.capacity),
+            format!(
+                "lexicon capacity {} out of 1..={MAX_LEXICON_ENTRIES}",
+                self.capacity
+            ),
         )?;
         require(
             self.entries.len() <= self.capacity,
@@ -764,15 +765,7 @@ impl MusicianIdentity {
         let (reg, dens, list, adv, spec, nov, init_tx) = match musician {
             MusicianId::Vox => (0.62, 0.52, 0.72, 0.48, 0.58, 0.50, MotifTransform::Echo),
             MusicianId::Glass => (0.50, 0.46, 0.78, 0.56, 0.62, 0.48, MotifTransform::Invert),
-            MusicianId::Spark => (
-                0.74,
-                0.62,
-                0.66,
-                0.60,
-                0.56,
-                0.58,
-                MotifTransform::Diminish,
-            ),
+            MusicianId::Spark => (0.74, 0.62, 0.66, 0.60, 0.56, 0.58, MotifTransform::Diminish),
             MusicianId::Floor => (0.24, 0.56, 0.60, 0.36, 0.68, 0.42, MotifTransform::Augment),
             MusicianId::Pulse | MusicianId::Ghost => {
                 (0.34, 0.66, 0.62, 0.42, 0.66, 0.52, MotifTransform::Diminish)
@@ -794,11 +787,11 @@ impl MusicianIdentity {
         let jitter = |r: &mut Rng| f64::from(r.signed()) * 0.025;
 
         let register_pref = (reg + jitter(&mut rng)).clamp(0.18, 0.82);
-        let density_pref =
-            (0.75 * dens + 0.25 * ac.density_bias + style_dens + jitter(&mut rng)).clamp(0.18, 0.82);
+        let density_pref = (0.75 * dens + 0.25 * ac.density_bias + style_dens + jitter(&mut rng))
+            .clamp(0.18, 0.82);
         let listening_pref = (list + jitter(&mut rng)).clamp(0.18, 0.82);
-        let adventure_pref =
-            (0.70 * adv + 0.30 * ac.weirdness_bias + style_adv + jitter(&mut rng)).clamp(0.18, 0.82);
+        let adventure_pref = (0.70 * adv + 0.30 * ac.weirdness_bias + style_adv + jitter(&mut rng))
+            .clamp(0.18, 0.82);
         let specialization_score = (spec + jitter(&mut rng)).clamp(0.18, 0.82);
         let novelty_setpoint =
             (0.75 * nov + 0.25 * ac.weirdness_bias + jitter(&mut rng)).clamp(0.18, 0.82);
@@ -866,7 +859,10 @@ impl MusicianIdentity {
         ] {
             require(
                 val.is_finite() && (0.05..=0.95).contains(&val),
-                format!("musician {:?} {name}={val} out of [0.05, 0.95]", self.musician),
+                format!(
+                    "musician {:?} {name}={val} out of [0.05, 0.95]",
+                    self.musician
+                ),
             )?;
         }
         for &w in &self.transform_weights {
@@ -935,7 +931,9 @@ impl MusicianIdentity {
     }
 }
 
-fn flatten_musician_traits(musicians: &[MusicianIdentity; ACTIVE_MUSICIANS]) -> [f64; TOTAL_TRAIT_DIM] {
+fn flatten_musician_traits(
+    musicians: &[MusicianIdentity; ACTIVE_MUSICIANS],
+) -> [f64; TOTAL_TRAIT_DIM] {
     let mut out = [0.0_f64; TOTAL_TRAIT_DIM];
     for (m, id) in musicians.iter().enumerate() {
         let arr = id.trait_array();
@@ -1030,11 +1028,7 @@ impl AffinityMatrix {
 
     /// Style-authentic, environment-nuanced deterministic founder relational prior with strictly
     /// positive Frobenius norm (`~1.5..2.0`) and entries strictly inside `[-0.45, 0.45]`.
-    pub fn founder_prior(
-        style: EnsembleStyle,
-        environment: EnvironmentProfile,
-        seed: u64,
-    ) -> Self {
+    pub fn founder_prior(style: EnsembleStyle, environment: EnvironmentProfile, seed: u64) -> Self {
         let mut rng = Rng::new(derive(seed, &[0x4349_5641_4646_494e]));
         let ac = environment.acoustics();
         let mut m = Self::zeros();
@@ -1080,12 +1074,14 @@ impl AffinityMatrix {
                 let j1 = f64::from(rng.signed()) * 0.03;
                 let j2 = f64::from(rng.signed()) * 0.03;
                 let j3 = f64::from(rng.signed()) * 0.03;
-                m.handoff_fluency[i][j] =
-                    clean_zero((base_handoff[i][j] + style_comp_bias + env_coop + j1).clamp(-0.45, 0.45));
+                m.handoff_fluency[i][j] = clean_zero(
+                    (base_handoff[i][j] + style_comp_bias + env_coop + j1).clamp(-0.45, 0.45),
+                );
                 m.theft_reciprocity[i][j] =
                     clean_zero((base_theft[i][j] - env_coop * 0.6 + j2).clamp(-0.45, 0.45));
-                m.spotlight_deference[i][j] =
-                    clean_zero((base_defer[i][j] + style_comp_bias + env_coop + j3).clamp(-0.45, 0.45));
+                m.spotlight_deference[i][j] = clean_zero(
+                    (base_defer[i][j] + style_comp_bias + env_coop + j3).clamp(-0.45, 0.45),
+                );
             }
         }
         m
@@ -1189,8 +1185,9 @@ impl AffinityMatrix {
                         if i == j {
                             m[i][j] = 0.0;
                         } else {
-                            m[i][j] =
-                                clean_zero((f[i][j] + (m[i][j] - f[i][j]) * scale).clamp(-1.0, 1.0));
+                            m[i][j] = clean_zero(
+                                (f[i][j] + (m[i][j] - f[i][j]) * scale).clamp(-1.0, 1.0),
+                            );
                         }
                     }
                 }
@@ -1437,7 +1434,10 @@ impl TraditionFingerprint {
             ),
         )?;
         for &p in &self.regime_dist {
-            require(p.is_finite() && (0.0..=1.0).contains(&p), "invalid regime_dist")?;
+            require(
+                p.is_finite() && (0.0..=1.0).contains(&p),
+                "invalid regime_dist",
+            )?;
         }
         for &p in &self.transform_dist {
             require(
@@ -1447,11 +1447,17 @@ impl TraditionFingerprint {
         }
         for (name, val) in [
             ("mean_spectral_centroid_hz", self.mean_spectral_centroid_hz),
-            ("mean_spectral_bandwidth_hz", self.mean_spectral_bandwidth_hz),
+            (
+                "mean_spectral_bandwidth_hz",
+                self.mean_spectral_bandwidth_hz,
+            ),
             ("mean_crest_factor_db", self.mean_crest_factor_db),
             ("mean_stereo_correlation", self.mean_stereo_correlation),
             ("mean_ember_wet_rms", self.mean_ember_wet_rms),
-            ("mean_ember_perceptual_reward", self.mean_ember_perceptual_reward),
+            (
+                "mean_ember_perceptual_reward",
+                self.mean_ember_perceptual_reward,
+            ),
             ("mean_handoffs_per_perf", self.mean_handoffs_per_perf),
             ("mean_thefts_per_perf", self.mean_thefts_per_perf),
             (
@@ -1484,7 +1490,10 @@ impl TraditionFingerprint {
 
     pub fn restore_bits(v: &Value) -> Result<Self> {
         let rv = f64_vec_from_bits_field(v, "regime_dist_bits")?;
-        require(rv.len() == NUM_REGIMES, "invalid tradition.regime_dist_bits")?;
+        require(
+            rv.len() == NUM_REGIMES,
+            "invalid tradition.regime_dist_bits",
+        )?;
         let mut regime_dist = [0.0_f64; NUM_REGIMES];
         regime_dist.copy_from_slice(&rv);
 
@@ -1568,7 +1577,8 @@ fn plasticity_cfg_restore_bits(v: &Value) -> Result<PlasticityConfig> {
             .ok_or("missing plasticity.adapt_partials")?,
     };
     require(
-        cfg.max_founder_l2_rel > 0.0 && cfg.max_founder_l2_rel <= DEFAULT_MAX_FOUNDER_L2_REL + 1e-12,
+        cfg.max_founder_l2_rel > 0.0
+            && cfg.max_founder_l2_rel <= DEFAULT_MAX_FOUNDER_L2_REL + 1e-12,
         format!(
             "civilization max_founder_l2_rel={} exceeds hard cap {DEFAULT_MAX_FOUNDER_L2_REL}",
             cfg.max_founder_l2_rel
@@ -1601,8 +1611,7 @@ impl PartialEq for MesoMemoryState {
             && self.plasticity.beta.to_bits() == other.plasticity.beta.to_bits()
             && self.plasticity.eta.to_bits() == other.plasticity.eta.to_bits()
             && self.plasticity.mu.to_bits() == other.plasticity.mu.to_bits()
-            && self.plasticity.max_step_delta.to_bits()
-                == other.plasticity.max_step_delta.to_bits()
+            && self.plasticity.max_step_delta.to_bits() == other.plasticity.max_step_delta.to_bits()
             && self.plasticity.max_founder_l2_rel.to_bits()
                 == other.plasticity.max_founder_l2_rel.to_bits()
             && self.plasticity.adapt_reservoirs == other.plasticity.adapt_reservoirs
@@ -2035,7 +2044,10 @@ impl Civilization {
     ) -> Result<Self> {
         check_rate(sample_rate)?;
         let name = name.into();
-        require(!name.trim().is_empty(), "civilization name must not be empty")?;
+        require(
+            !name.trim().is_empty(),
+            "civilization name must not be empty",
+        )?;
 
         fs::create_dir_all(dir)?;
         let ember_dir = dir.join("ember");
@@ -2333,8 +2345,11 @@ impl Civilization {
             - AffinityMatrix::mean_off_diagonal(&self.meso.founder_affinity.handoff_fluency);
         let theft_delta = AffinityMatrix::mean_off_diagonal(&self.meso.affinity.theft_reciprocity)
             - AffinityMatrix::mean_off_diagonal(&self.meso.founder_affinity.theft_reciprocity);
-        let defer_delta = AffinityMatrix::mean_off_diagonal(&self.meso.affinity.spotlight_deference)
-            - AffinityMatrix::mean_off_diagonal(&self.meso.founder_affinity.spotlight_deference);
+        let defer_delta =
+            AffinityMatrix::mean_off_diagonal(&self.meso.affinity.spotlight_deference)
+                - AffinityMatrix::mean_off_diagonal(
+                    &self.meso.founder_affinity.spotlight_deference,
+                );
 
         // 3. Long-term EmberEcology structural resonance displacement (strictly bounded)
         let ember_l2 = self.ecology.founder_l2_distance();
@@ -2362,19 +2377,14 @@ impl Civilization {
             }
         };
 
-        let competition = (ac.competition_bias
-            + 0.48 * theft_delta
-            - 0.42 * defer_delta
-            - 0.22 * fluency_delta
-            + 0.35 * spec_delta
-            + 0.08 * lex_fill
-            + fast_tension_shift)
-            .clamp(0.10, 0.98) as f32;
+        let competition =
+            (ac.competition_bias + 0.48 * theft_delta - 0.42 * defer_delta - 0.22 * fluency_delta
+                + 0.35 * spec_delta
+                + 0.08 * lex_fill
+                + fast_tension_shift)
+                .clamp(0.10, 0.98) as f32;
 
-        let listen_coupling = (0.76
-            + 0.85 * list_delta
-            + 0.32 * fluency_delta
-            + 0.10 * ember_shift)
+        let listen_coupling = (0.76 + 0.85 * list_delta + 0.32 * fluency_delta + 0.10 * ember_shift)
             .clamp(0.25, 0.98) as f32;
 
         let weirdness = (ac.weirdness_bias
@@ -2384,26 +2394,22 @@ impl Civilization {
             + 0.18 * nov_delta)
             .clamp(0.08, 0.96) as f32;
 
-        let density = (ac.density_bias
-            + 0.90 * dens_delta
-            + 0.06 * lex_fill
-            - 0.20 * defer_delta
+        let density = (ac.density_bias + 0.90 * dens_delta + 0.06 * lex_fill - 0.20 * defer_delta
             + fast_tension_shift * 0.5)
             .clamp(0.18, 0.95) as f32;
 
         let space = (ac.space_bias + 0.25 * defer_delta + 0.18 * ember_shift + fast_space_shift)
             .clamp(0.15, 0.98) as f32;
 
-        let chamber = (ac.chamber_bias
-            + 0.24 * ember_shift
-            + 0.14 * lex_chamber
-            + fast_space_shift * 0.6)
-            .clamp(0.10, 0.96) as f32;
+        let chamber =
+            (ac.chamber_bias + 0.24 * ember_shift + 0.14 * lex_chamber + fast_space_shift * 0.6)
+                .clamp(0.10, 0.96) as f32;
 
         let scatter = (ac.scatter_bias + 0.40 * nov_delta + 0.18 * ember_shift + 0.08 * lex_chroma)
             .clamp(0.12, 0.95) as f32;
 
-        let desk = (ac.desk_bias + 0.18 * defer_delta - 0.12 * theft_delta).clamp(0.30, 0.95) as f32;
+        let desk =
+            (ac.desk_bias + 0.18 * defer_delta - 0.12 * theft_delta).clamp(0.30, 0.95) as f32;
 
         let base_root = i32::from(style_base_root(self.lineage.ensemble_style));
         let reg_semi = (reg_delta * 16.0).round().clamp(-4.0, 4.0) as i32;
@@ -2447,7 +2453,11 @@ impl Civilization {
         Ok(cfg)
     }
 
-    fn has_committed_performance(&self, persist_dir: Option<&Path>, performance_id: &str) -> Result<bool> {
+    fn has_committed_performance(
+        &self,
+        persist_dir: Option<&Path>,
+        performance_id: &str,
+    ) -> Result<bool> {
         if self
             .lineage
             .recent_performance_ids
@@ -2710,7 +2720,11 @@ impl Civilization {
                     if other == li {
                         continue;
                     }
-                    let yielded = if di == other { -0.45 } else { 0.25 + 0.55 * f64::from(beat.openness) };
+                    let yielded = if di == other {
+                        -0.45
+                    } else {
+                        0.25 + 0.55 * f64::from(beat.openness)
+                    };
                     defer_obs[other][li] += yielded;
                     defer_n[other][li] += 1.0;
                 }
@@ -2722,9 +2736,9 @@ impl Civilization {
                 if let Some(prev) = prev_lead {
                     let pi = prev.index();
                     if pi < ACTIVE_MUSICIANS && li < ACTIVE_MUSICIANS && pi != li {
-                        let fluency =
-                            (0.35 + 0.65 * f64::from(beat.openness) - 0.35 * f64::from(beat.fatigue))
-                                .clamp(-1.0, 1.0);
+                        let fluency = (0.35 + 0.65 * f64::from(beat.openness)
+                            - 0.35 * f64::from(beat.fatigue))
+                        .clamp(-1.0, 1.0);
                         handoff_obs[pi][li] += fluency;
                         handoff_n[pi][li] += 1.0;
                     }
@@ -2885,17 +2899,20 @@ impl Civilization {
                         };
                         if !ivs.is_empty() {
                             let tx = self.meso.musicians[m_idx].preferred_transform;
-                            self.meso.musicians[m_idx].lexicon.observe_or_consolidate(MotifEntry {
-                                intervals: ivs,
-                                transform: tx,
-                                salience: 0.54 + 0.16 * (mus_rms[m_idx] / total_rms).clamp(0.0, 1.0),
-                                age: 0,
-                                reinforcements: 1,
-                                lineage_birth_id: lineage_id.clone(),
-                                origin_musician: mid,
-                                transmitted_from: None,
-                                chamber_hz: if m_idx < 3 { chamber_hint } else { None },
-                            });
+                            self.meso.musicians[m_idx]
+                                .lexicon
+                                .observe_or_consolidate(MotifEntry {
+                                    intervals: ivs,
+                                    transform: tx,
+                                    salience: 0.54
+                                        + 0.16 * (mus_rms[m_idx] / total_rms).clamp(0.0, 1.0),
+                                    age: 0,
+                                    reinforcements: 1,
+                                    lineage_birth_id: lineage_id.clone(),
+                                    origin_musician: mid,
+                                    transmitted_from: None,
+                                    chamber_hz: if m_idx < 3 { chamber_hint } else { None },
+                                });
                         }
                     }
                 }
@@ -2942,8 +2959,8 @@ impl Civilization {
                 + 0.25 * self.meso.musicians[i].lexicon.chromaticity()
                 + 0.20 * (mean_flux / 1.2).clamp(0.0, 1.0))
             .clamp(0.10, 0.92);
-            let obs_spec = (0.35 + 0.45 * (lead_share - dom_share).abs() + 0.40 * rms_share)
-                .clamp(0.10, 0.92);
+            let obs_spec =
+                (0.35 + 0.45 * (lead_share - dom_share).abs() + 0.40 * rms_share).clamp(0.10, 0.92);
             let obs_nov = (0.45 * mean_tens
                 + 0.35 * (mean_flux / 1.2).clamp(0.0, 1.0)
                 + 0.20 * f64::from(opts.competition))
@@ -2964,9 +2981,9 @@ impl Civilization {
             if tx_sum > 0.0 {
                 for k in 0..NUM_TRANSFORMS {
                     let emp = transform_counts[i][k] / tx_sum;
-                    self.meso.musicians[i].transform_weights[k] =
-                        (1.0 - cfg.beta) * self.meso.musicians[i].transform_weights[k]
-                            + cfg.beta * emp;
+                    self.meso.musicians[i].transform_weights[k] = (1.0 - cfg.beta)
+                        * self.meso.musicians[i].transform_weights[k]
+                        + cfg.beta * emp;
                 }
                 self.meso.musicians[i].refresh_preferred_transform();
             }
@@ -2994,8 +3011,8 @@ impl Civilization {
                 };
                 let f_hf = self.meso.founder_affinity.handoff_fluency[i][j];
                 let c_hf = self.meso.affinity.handoff_fluency[i][j];
-                let step_hf = (eta * (obs_hf - c_hf) - mu * (c_hf - f_hf))
-                    .clamp(-max_step, max_step);
+                let step_hf =
+                    (eta * (obs_hf - c_hf) - mu * (c_hf - f_hf)).clamp(-max_step, max_step);
                 self.meso.affinity.handoff_fluency[i][j] = (c_hf + step_hf).clamp(-1.0, 1.0);
 
                 // Channel 2: Motif-theft reciprocity (mutual balanced exchange positive, one-sided high-tension predation negative)
@@ -3008,15 +3025,16 @@ impl Civilization {
                     } else {
                         0.5
                     };
-                    ((fwd + rev) * 0.45 * symmetry - 0.35 * (avg_t - 0.5) + 0.15 * f64::from(opts.competition))
-                        .clamp(-1.0, 1.0)
+                    ((fwd + rev) * 0.45 * symmetry - 0.35 * (avg_t - 0.5)
+                        + 0.15 * f64::from(opts.competition))
+                    .clamp(-1.0, 1.0)
                 } else {
                     (0.25 * (f64::from(opts.competition) - 0.5)).clamp(-0.6, 0.6)
                 };
                 let f_tr = self.meso.founder_affinity.theft_reciprocity[i][j];
                 let c_tr = self.meso.affinity.theft_reciprocity[i][j];
-                let step_tr = (eta * (obs_tr - c_tr) - mu * (c_tr - f_tr))
-                    .clamp(-max_step, max_step);
+                let step_tr =
+                    (eta * (obs_tr - c_tr) - mu * (c_tr - f_tr)).clamp(-max_step, max_step);
                 self.meso.affinity.theft_reciprocity[i][j] = (c_tr + step_tr).clamp(-1.0, 1.0);
 
                 // Channel 3: Spotlight deference
@@ -3027,8 +3045,8 @@ impl Civilization {
                 };
                 let f_sd = self.meso.founder_affinity.spotlight_deference[i][j];
                 let c_sd = self.meso.affinity.spotlight_deference[i][j];
-                let step_sd = (eta * (obs_sd - c_sd) - mu * (c_sd - f_sd))
-                    .clamp(-max_step, max_step);
+                let step_sd =
+                    (eta * (obs_sd - c_sd) - mu * (c_sd - f_sd)).clamp(-max_step, max_step);
                 self.meso.affinity.spotlight_deference[i][j] = (c_sd + step_sd).clamp(-1.0, 1.0);
             }
         }
@@ -3354,8 +3372,9 @@ pub fn transmit_culture(
             for entry in sorted.into_iter().take(budget) {
                 let mut imported = entry;
                 let jitter = f64::from(rng.unit()) * 0.03;
-                imported.salience =
-                    clean_zero((imported.salience * (0.58 + 0.38 * rate) + jitter).clamp(0.18, 0.98));
+                imported.salience = clean_zero(
+                    (imported.salience * (0.58 + 0.38 * rate) + jitter).clamp(0.18, 0.98),
+                );
                 imported.age = 0;
                 imported.reinforcements = 1;
                 imported.transmitted_from = Some(donor.lineage.lineage_id.clone());
@@ -3519,13 +3538,10 @@ pub fn compare_lineages(a: &Civilization, b: &Civilization) -> Result<LineageCom
     let motif_jaccard_distance = jaccard_distance(&set_a, &set_b);
 
     let relational_frobenius_delta = a.meso.affinity.frobenius_distance(&b.meso.affinity);
-    let musician_trait_l2_delta =
-        musician_trait_l2_distance(&a.meso.musicians, &b.meso.musicians);
+    let musician_trait_l2_delta = musician_trait_l2_distance(&a.meso.musicians, &b.meso.musicians);
 
-    let regime_js_divergence = jensen_shannon_divergence(
-        &a.meso.tradition.regime_dist,
-        &b.meso.tradition.regime_dist,
-    );
+    let regime_js_divergence =
+        jensen_shannon_divergence(&a.meso.tradition.regime_dist, &b.meso.tradition.regime_dist);
     let transform_js_divergence = jensen_shannon_divergence(
         &a.meso.tradition.transform_dist,
         &b.meso.tradition.transform_dist,
@@ -3539,9 +3555,9 @@ pub fn compare_lineages(a: &Civilization, b: &Civilization) -> Result<LineageCom
     let ember_operator_distance_frob = 0.5 * (frob_ab + frob_ba);
     let ember_operator_distance_rel = 0.5 * (rel_ab + rel_ba);
 
-    let spectral_centroid_diff_hz =
-        (a.meso.tradition.mean_spectral_centroid_hz - b.meso.tradition.mean_spectral_centroid_hz)
-            .abs();
+    let spectral_centroid_diff_hz = (a.meso.tradition.mean_spectral_centroid_hz
+        - b.meso.tradition.mean_spectral_centroid_hz)
+        .abs();
     let cent_rel = spectral_centroid_diff_hz
         / (a.meso.tradition.mean_spectral_centroid_hz
             + b.meso.tradition.mean_spectral_centroid_hz
@@ -3554,13 +3570,15 @@ pub fn compare_lineages(a: &Civilization, b: &Civilization) -> Result<LineageCom
             + 100.0);
     let wet_rel = (a.meso.tradition.mean_ember_wet_rms - b.meso.tradition.mean_ember_wet_rms).abs()
         / (a.meso.tradition.mean_ember_wet_rms + b.meso.tradition.mean_ember_wet_rms + 0.05);
-    let stereo_diff = (a.meso.tradition.mean_stereo_correlation
-        - b.meso.tradition.mean_stereo_correlation)
-        .abs()
-        * 0.5;
-    let spectral_acoustic_divergence =
-        (0.35 * cent_rel + 0.15 * bw_rel + 0.20 * wet_rel + 0.10 * stereo_diff + 0.20 * ember_operator_distance_rel.min(2.0))
-            .max(0.0);
+    let stereo_diff =
+        (a.meso.tradition.mean_stereo_correlation - b.meso.tradition.mean_stereo_correlation).abs()
+            * 0.5;
+    let spectral_acoustic_divergence = (0.35 * cent_rel
+        + 0.15 * bw_rel
+        + 0.20 * wet_rel
+        + 0.10 * stereo_diff
+        + 0.20 * ember_operator_distance_rel.min(2.0))
+    .max(0.0);
 
     let composite_divergence = (0.28 * motif_jaccard_distance
         + 0.24 * (relational_frobenius_delta / 1.5).min(1.0)
@@ -3742,8 +3760,10 @@ pub fn run_civilization_study(
     let c_out1 = control.perform(Some(&ctrl_dir), &c_req1)?;
     let c_out2 = control.perform(Some(&ctrl_dir), &c_req2)?;
 
-    let perf1_options_identical = options_l2_delta(&f_out1.effective_options, &c_out1.effective_options) == 0.0;
-    let perf2_options_l2_delta = options_l2_delta(&f_out2.effective_options, &c_out2.effective_options);
+    let perf1_options_identical =
+        options_l2_delta(&f_out1.effective_options, &c_out1.effective_options) == 0.0;
+    let perf2_options_l2_delta =
+        options_l2_delta(&f_out2.effective_options, &c_out2.effective_options);
     let perf2_master_rms_diff = wav_rms_difference(
         &Path::new(&f_out2.bundle_dir).join("master.wav"),
         &Path::new(&c_out2.bundle_dir).join("master.wav"),

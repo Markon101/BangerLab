@@ -162,7 +162,9 @@ impl TimeContext {
     }
 
     pub fn tempo_us(&self) -> u32 {
-        (60_000_000.0 / self.bpm).round().clamp(200_000.0, 3_000_000.0) as u32
+        (60_000_000.0 / self.bpm)
+            .round()
+            .clamp(200_000.0, 3_000_000.0) as u32
     }
 
     pub fn bar_ticks(&self) -> u64 {
@@ -1743,10 +1745,10 @@ fn convert_unit_value(
     }
     let span = (max_val - min_val).max(1e-9);
     match (from, to) {
-        (SignalUnit::Hz, SignalUnit::Cents) => {
-            1200.0 * (val.max(1e-3) / ref_hz.max(1e-3)).log2()
+        (SignalUnit::Hz, SignalUnit::Cents) => 1200.0 * (val.max(1e-3) / ref_hz.max(1e-3)).log2(),
+        (SignalUnit::Cents, SignalUnit::Hz) => {
+            ref_hz * 2.0f64.powf(val.clamp(-7200.0, 7200.0) / 1200.0)
         }
-        (SignalUnit::Cents, SignalUnit::Hz) => ref_hz * 2.0f64.powf(val.clamp(-7200.0, 7200.0) / 1200.0),
         (SignalUnit::Linear, SignalUnit::Db) => 20.0 * val.abs().max(1e-12).log10(),
         (SignalUnit::Db, SignalUnit::Linear) => 10.0f64.powf(val.clamp(-120.0, 36.0) / 20.0),
         (SignalUnit::Hz, SignalUnit::Normalized)
@@ -1838,7 +1840,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidBlockSize,
-                        format!("MathKernel '{}' invalid block_frames {}", node.id, block_frames),
+                        format!(
+                            "MathKernel '{}' invalid block_frames {}",
+                            node.id, block_frames
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -1970,7 +1975,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidNodeConfig,
-                        format!("DspVoice '{}' invalid polyphony/gain/modulation parameters", node.id),
+                        format!(
+                            "DspVoice '{}' invalid polyphony/gain/modulation parameters",
+                            node.id
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -1979,7 +1987,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidBlockSize,
-                        format!("DspVoice '{}' invalid block_frames {}", node.id, block_frames),
+                        format!(
+                            "DspVoice '{}' invalid block_frames {}",
+                            node.id, block_frames
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -2047,7 +2058,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidNodeConfig,
-                        format!("CausalDelay '{}' has non-finite or unbounded gain/initial_scalar", node.id),
+                        format!(
+                            "CausalDelay '{}' has non-finite or unbounded gain/initial_scalar",
+                            node.id
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -2102,7 +2116,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidNodeConfig,
-                        format!("UnitConvert '{}' invalid ref_hz or [min_val, max_val]", node.id),
+                        format!(
+                            "UnitConvert '{}' invalid ref_hz or [min_val, max_val]",
+                            node.id
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -2135,7 +2152,10 @@ fn validate_node_config(
                 diagnostics.push(
                     GraphDiagnostic::error(
                         DiagnosticCode::InvalidNodeConfig,
-                        format!("AgentIntent '{}' has invalid rate or non-finite intent", node.id),
+                        format!(
+                            "AgentIntent '{}' has invalid rate or non-finite intent",
+                            node.id
+                        ),
                     )
                     .with_node(&node.id),
                 );
@@ -2330,7 +2350,12 @@ impl UnifiedGraphSpec {
             if let UnifiedNodeConfig::CausalDelay { delay_blocks, .. } = &node.config {
                 total_delay_blocks = total_delay_blocks.saturating_add(*delay_blocks);
             }
-            validate_node_config(node, sample_rate.clamp(8_000, 192_000), self.block_frames, &mut diagnostics);
+            validate_node_config(
+                node,
+                sample_rate.clamp(8_000, 192_000),
+                self.block_frames,
+                &mut diagnostics,
+            );
             descs.push(node.descriptor());
         }
 
@@ -2434,7 +2459,10 @@ impl UnifiedGraphSpec {
                     diagnostics.push(
                         GraphDiagnostic::error(
                             DiagnosticCode::UnknownSourceNode,
-                            format!("edge #{} references unknown source node '{}'", edge_idx, edge.from_node),
+                            format!(
+                                "edge #{} references unknown source node '{}'",
+                                edge_idx, edge.from_node
+                            ),
                         )
                         .with_edge(edge_idx),
                     );
@@ -2447,7 +2475,10 @@ impl UnifiedGraphSpec {
                     diagnostics.push(
                         GraphDiagnostic::error(
                             DiagnosticCode::UnknownTargetNode,
-                            format!("edge #{} references unknown target node '{}'", edge_idx, edge.to_node),
+                            format!(
+                                "edge #{} references unknown target node '{}'",
+                                edge_idx, edge.to_node
+                            ),
                         )
                         .with_edge(edge_idx),
                     );
@@ -2773,14 +2804,13 @@ impl UnifiedGraphSpec {
         seed: u64,
     ) -> std::result::Result<CompiledUnifiedGraph, GraphCompileError> {
         let plan = self.validate_and_plan(sample_rate)?;
-        let time = TimeContext::new(sample_rate, self.bpm, self.meter).map_err(|e| {
-            GraphCompileError {
+        let time =
+            TimeContext::new(sample_rate, self.bpm, self.meter).map_err(|e| GraphCompileError {
                 diagnostics: vec![GraphDiagnostic::error(
                     DiagnosticCode::InvalidTimeConfig,
                     format!("{e}"),
                 )],
-            }
-        })?;
+            })?;
 
         let mut runtime_nodes = Vec::with_capacity(self.nodes.len());
         let mut outputs: Vec<Vec<PortValue>> = Vec::with_capacity(self.nodes.len());
@@ -3225,7 +3255,8 @@ impl RuntimeNodeImpl for MathKernelRuntime {
                 detune_span_cents,
                 ext_phase,
             } => {
-                let coupling = (*base_coupling + *feedback_coupling_gain * feedback).clamp(0.0, 200.0);
+                let coupling =
+                    (*base_coupling + *feedback_coupling_gain * feedback).clamp(0.0, 200.0);
                 ensemble.set_coupling(coupling)?;
                 let omega_beat = TAU * (time.bpm / 60.0);
                 if beat_pulse {
@@ -3241,7 +3272,8 @@ impl RuntimeNodeImpl for MathKernelRuntime {
                 ensemble.step_rk4(dt, *ext_phase, drive)?;
                 let (order_r, psi) = ensemble.order_parameter();
                 let offsets = ensemble.micro_timing_offsets_s();
-                let tone_mod = (0.15 + 0.70 * order_r + 0.15 * feedback.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+                let tone_mod =
+                    (0.15 + 0.70 * order_r + 0.15 * feedback.clamp(0.0, 1.0)).clamp(0.0, 1.0);
                 let detune_cents = psi.sin() * *detune_span_cents * (0.35 + 0.65 * order_r);
                 let pitch_hz = (220.0 * 2.0f64.powf(detune_cents / 1200.0)).clamp(20.0, 8000.0);
 
@@ -3532,7 +3564,10 @@ impl VoiceRecipeBits {
 
     fn to_recipe(&self) -> Result<VoiceReplayRecipe> {
         let hz = f32::from_bits(self.hz_bits);
-        require(hz.is_finite() && hz > 0.0, "invalid hz_bits in voice snapshot")?;
+        require(
+            hz.is_finite() && hz > 0.0,
+            "invalid hz_bits in voice snapshot",
+        )?;
         Ok(VoiceReplayRecipe {
             note_id: self.note_id,
             instrument: self.instrument.to_instrument()?,
@@ -3715,10 +3750,9 @@ impl RuntimeNodeImpl for DspVoiceRuntime {
             }
         }
 
-        let effective_tone = (self.instrument.tone
-            + (tone_mod - 0.5) * self.tone_mod_depth
-            + intent_bright * 0.25)
-            .clamp(0.0, 1.0);
+        let effective_tone =
+            (self.instrument.tone + (tone_mod - 0.5) * self.tone_mod_depth + intent_bright * 0.25)
+                .clamp(0.0, 1.0);
         let effective_motion = (self.instrument.motion
             + (tone_mod - 0.5) * self.motion_mod_depth
             + (intent_energy - 0.5) * 0.2)
@@ -4020,7 +4054,10 @@ impl RuntimeNodeImpl for SpectralObserverRuntime {
             mid_share,
             high_share,
         };
-        require(obs.is_finite(), "SpectralObserver produced non-finite observation")?;
+        require(
+            obs.is_finite(),
+            "SpectralObserver produced non-finite observation",
+        )?;
 
         outputs[0] = PortValue::SpectralObs(obs);
         outputs[1] = PortValue::Control(centroid_hz);
@@ -4097,11 +4134,9 @@ impl RuntimeNodeImpl for CausalDelayRuntime {
         _inputs: &[Option<PortValue>],
         outputs: &mut [PortValue],
     ) -> Result<()> {
-        let front = self
-            .queue
-            .front()
-            .cloned()
-            .unwrap_or_else(|| PortValue::default_for(self.domain, self.block_frames, self.initial_scalar));
+        let front = self.queue.front().cloned().unwrap_or_else(|| {
+            PortValue::default_for(self.domain, self.block_frames, self.initial_scalar)
+        });
         outputs[0] = front.scaled(self.gain);
         Ok(())
     }
@@ -4111,8 +4146,13 @@ impl RuntimeNodeImpl for CausalDelayRuntime {
             .first()
             .and_then(Option::as_ref)
             .cloned()
-            .unwrap_or_else(|| PortValue::default_for(self.domain, self.block_frames, self.initial_scalar));
-        require(incoming.is_finite(), "CausalDelay received non-finite input")?;
+            .unwrap_or_else(|| {
+                PortValue::default_for(self.domain, self.block_frames, self.initial_scalar)
+            });
+        require(
+            incoming.is_finite(),
+            "CausalDelay received non-finite input",
+        )?;
         if self.queue.len() >= self.delay_blocks {
             self.queue.pop_front();
         }
@@ -4279,9 +4319,18 @@ impl RuntimeNodeImpl for UnitConvertRuntime {
             Some(PortValue::Control(x)) => *x,
             _ => 0.0,
         };
-        let converted =
-            convert_unit_value(v, self.from_unit, self.to_unit, self.ref_hz, self.min_val, self.max_val);
-        require(converted.is_finite(), "UnitConvert produced non-finite value")?;
+        let converted = convert_unit_value(
+            v,
+            self.from_unit,
+            self.to_unit,
+            self.ref_hz,
+            self.min_val,
+            self.max_val,
+        );
+        require(
+            converted.is_finite(),
+            "UnitConvert produced non-finite value",
+        )?;
         outputs[0] = PortValue::Control(converted);
         Ok(())
     }
@@ -4390,9 +4439,11 @@ fn build_runtime_node(
             track_filter.as_deref(),
             sample_rate,
         )?)),
-        UnifiedNodeConfig::MathKernel { backend, .. } => {
-            Ok(Box::new(MathKernelRuntime::new(backend, sample_rate, seed)?))
-        }
+        UnifiedNodeConfig::MathKernel { backend, .. } => Ok(Box::new(MathKernelRuntime::new(
+            backend,
+            sample_rate,
+            seed,
+        )?)),
         UnifiedNodeConfig::DspVoice {
             instrument,
             max_voices,
@@ -4409,9 +4460,9 @@ fn build_runtime_node(
             *tone_mod_depth,
             *motion_mod_depth,
         )?)),
-        UnifiedNodeConfig::SpectralObserver { fft_size, .. } => {
-            Ok(Box::new(SpectralObserverRuntime::new(sample_rate, *fft_size)))
-        }
+        UnifiedNodeConfig::SpectralObserver { fft_size, .. } => Ok(Box::new(
+            SpectralObserverRuntime::new(sample_rate, *fft_size),
+        )),
         UnifiedNodeConfig::CausalDelay {
             domain,
             delay_blocks,
@@ -4816,7 +4867,9 @@ impl CompiledUnifiedGraph {
         require(
             ckpt.time.sample_rate == self.sample_rate
                 && ckpt.time.sample_frame
-                    == ckpt.blocks_executed.saturating_mul(u64::from(self.spec.block_frames)),
+                    == ckpt
+                        .blocks_executed
+                        .saturating_mul(u64::from(self.spec.block_frames)),
             "checkpoint TimeContext does not match sample_rate or blocks_executed",
         )?;
         let actual_digest = fnv1a_hex(&serde_json::to_vec(&ckpt.node_states)?);
@@ -5061,14 +5114,7 @@ pub fn trace_causal_paths(
             } else if !visited[*next] {
                 visited[*next] = true;
                 dfs(
-                    *next,
-                    start,
-                    goal,
-                    adj,
-                    visited,
-                    path_hops,
-                    next_delay,
-                    results,
+                    *next, start, goal, adj, visited, path_hops, next_delay, results,
                 );
                 visited[*next] = false;
             }
@@ -5161,7 +5207,8 @@ pub fn mutate_graph_deterministic(
                 feedback_hz_span,
                 ..
             } => {
-                *base_root_hz = (*base_root_hz * (0.9 + 0.2 * f64::from(rng.unit()))).clamp(55.0, 880.0);
+                *base_root_hz =
+                    (*base_root_hz * (0.9 + 0.2 * f64::from(rng.unit()))).clamp(55.0, 880.0);
                 *feedback_hz_span =
                     (*feedback_hz_span + f64::from(rng.signed()) * 20.0).clamp(5.0, 240.0);
                 format!(

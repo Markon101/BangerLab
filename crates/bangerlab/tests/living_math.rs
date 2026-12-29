@@ -257,7 +257,13 @@ fn sethares_adaptive_tuning_shifts_stretched_intervals_and_preserves_anchors() {
 
     // Chord dissonance query succeeds and stays strictly finite.
     let chord_d = snap_with_ch
-        .chord_dissonance(57, &[57, 60, 64], &[1.0, 2.0, 3.0, 4.0], &[1.0, 0.5, 0.33, 0.25], 48_000)
+        .chord_dissonance(
+            57,
+            &[57, 60, 64],
+            &[1.0, 2.0, 3.0, 4.0],
+            &[1.0, 0.5, 0.33, 0.25],
+            48_000,
+        )
         .unwrap();
     assert!(chord_d.is_finite() && chord_d > 0.0);
 }
@@ -303,7 +309,9 @@ fn wasserstein_morph_phase_continuity_l2_balance_and_centroid_trajectory_vs_line
         let len = (total_frames - pos).min(step_full);
         let t = (pos as f64 / total_frames as f64).clamp(0.0, 1.0);
         voice_full.set_morph(t).unwrap();
-        voice_full.render_block(&mut out_full[pos..pos + len]).unwrap();
+        voice_full
+            .render_block(&mut out_full[pos..pos + len])
+            .unwrap();
         pos += len;
     }
 
@@ -691,8 +699,16 @@ fn cross_coupled_orchestra_bit_identity_zero_clips_and_ablation_divergence() {
     assert_eq!(trace_a.len(), trace_b.len());
     assert!(!trace_a.is_empty());
     for (i, (x, y)) in audio_a.iter().zip(&audio_b).enumerate() {
-        assert_eq!(x[0].to_bits(), y[0].to_bits(), "bit-identity L mismatch at {i}");
-        assert_eq!(x[1].to_bits(), y[1].to_bits(), "bit-identity R mismatch at {i}");
+        assert_eq!(
+            x[0].to_bits(),
+            y[0].to_bits(),
+            "bit-identity L mismatch at {i}"
+        );
+        assert_eq!(
+            x[1].to_bits(),
+            y[1].to_bits(),
+            "bit-identity R mismatch at {i}"
+        );
         assert!(x[0].is_finite() && x[1].is_finite());
         assert!(x[0].abs() < 1.0 && x[1].abs() < 1.0, "clip detected at {i}");
     }
@@ -802,9 +818,18 @@ fn cross_coupled_orchestra_bit_identity_zero_clips_and_ablation_divergence() {
         assert_eq!(cond.condition_name, expected);
         assert!(cond.invariants.all_finite);
         assert_eq!(cond.invariants.clip_samples, 0);
-        assert!(ablation_dir.join(&cond.dir_name).join("master.wav").exists());
-        assert!(ablation_dir.join(&cond.dir_name).join("manifest.json").exists());
-        assert!(ablation_dir.join(&cond.dir_name).join("living-math-trace.json").exists());
+        assert!(ablation_dir
+            .join(&cond.dir_name)
+            .join("master.wav")
+            .exists());
+        assert!(ablation_dir
+            .join(&cond.dir_name)
+            .join("manifest.json")
+            .exists());
+        assert!(ablation_dir
+            .join(&cond.dir_name)
+            .join("living-math-trace.json")
+            .exists());
         if expected != "01-baseline" {
             assert!(
                 cond.waveform_l2_diff_vs_baseline > 0.004,
@@ -834,11 +859,7 @@ fn cross_coupled_orchestra_bit_identity_zero_clips_and_ablation_divergence() {
 
 #[test]
 fn living_math_input_validation_rejects_invalid_configs() {
-    assert!(AdaptiveTuningEngine::new(
-        f64::NAN,
-        AdaptiveTuningConfig::default()
-    )
-    .is_err());
+    assert!(AdaptiveTuningEngine::new(f64::NAN, AdaptiveTuningConfig::default()).is_err());
     assert!(AdaptiveTuningEngine::new(
         220.0,
         AdaptiveTuningConfig {
