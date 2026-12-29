@@ -3,6 +3,7 @@ pub mod analysis;
 pub mod atlas;
 pub mod band;
 pub mod composer_evo;
+pub mod crosstalk;
 pub mod desk;
 pub mod dsp;
 pub mod evolve;

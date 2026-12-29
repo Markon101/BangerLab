@@ -1,7 +1,10 @@
 use bangerlab::{
     afterglow::{self, AfterglowOptions, AfterglowStyle},
-    analysis, atlas, check_rate,
+    analysis, atlas,
+    band::EnsembleStyle,
+    check_rate,
     composer_evo::{self, ComposerGenotype, GroundingMode},
+    crosstalk::{self, CrosstalkOptions},
     desk::{self, DeskOptions},
     dsp::{Instrument, Kind, Stereo, Voice},
     evolve, export,
@@ -336,6 +339,41 @@ enum Command {
         #[arg(long, default_value_t = 0.78)]
         space: f32,
         #[arg(long, default_value_t = 0.75)]
+        desk: f32,
+        #[arg(long, default_value_t = 0.48)]
+        scatter: f32,
+        #[arg(long, default_value_t = 0.45)]
+        chamber: f32,
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
+        #[arg(long)]
+        no_binaural: bool,
+        #[arg(long)]
+        no_stems: bool,
+    },
+    /// Beat-level competing band ecology with live causal audio-to-score feedback (AFG-02).
+    Crosstalk {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 1729)]
+        seed: u64,
+        #[arg(long, default_value_t = 32)]
+        bars: u32,
+        #[arg(long)]
+        root: Option<String>,
+        #[arg(long, value_enum, default_value_t = EnsembleStyle::VelvetBand)]
+        ensemble: EnsembleStyle,
+        #[arg(long, default_value_t = 0.78)]
+        competition: f32,
+        #[arg(long, default_value_t = 0.92)]
+        listen_coupling: f32,
+        #[arg(long, default_value_t = 0.50)]
+        weirdness: f32,
+        #[arg(long, default_value_t = 0.65)]
+        density: f32,
+        #[arg(long, default_value_t = 0.78)]
+        space: f32,
+        #[arg(long, default_value_t = 0.76)]
         desk: f32,
         #[arg(long, default_value_t = 0.48)]
         scatter: f32,
@@ -2094,6 +2132,70 @@ fn run(cli: Cli) -> Result<()> {
                 write_stems: !no_stems,
             };
             print_json(&afterglow::generate(&out, &opts)?)
+        }
+        Command::Crosstalk {
+            out,
+            seed,
+            bars,
+            root,
+            ensemble,
+            competition,
+            listen_coupling,
+            weirdness,
+            density,
+            space,
+            desk,
+            scatter,
+            chamber,
+            rate,
+            no_binaural,
+            no_stems,
+        } => {
+            let opts = CrosstalkOptions {
+                seed,
+                bars,
+                root: root.as_deref().map(parse_note).transpose()?,
+                ensemble,
+                competition,
+                listen_coupling,
+                weirdness,
+                density,
+                space,
+                desk,
+                scatter,
+                chamber,
+                binaural: !no_binaural,
+                rate,
+                write_stems: !no_stems,
+            };
+            let trace = crosstalk::generate_bundle(&opts, &out)?;
+            print_json(&serde_json::json!({
+                "schema": SCHEMA,
+                "generator": "crosstalk",
+                "ensemble": trace.options.ensemble,
+                "seed": trace.options.seed,
+                "bars": trace.options.bars,
+                "root_midi": trace.root_midi,
+                "tempo_bpm": trace.tempo_bpm,
+                "rate": trace.desk.rate,
+                "frames": trace.desk.frames,
+                "raw_peak": trace.desk.raw_peak,
+                "master_peak": trace.desk.master_peak,
+                "master_rms": trace.desk.master_rms,
+                "mono_sub_corr": trace.desk.mono_sub_corr,
+                "avg_repulsion_deg": trace.desk.avg_repulsion_deg,
+                "regime_sequence": trace.summary.regime_sequence,
+                "lead_handoffs": trace.summary.lead_handoffs,
+                "motif_thefts": trace.summary.motif_thefts,
+                "off_grid_chord_changes": trace.summary.off_grid_chord_changes,
+                "vacuum_drops": trace.summary.vacuum_drops,
+                "chamber_adoptions": trace.summary.chamber_adoptions,
+                "ghost_peak": trace.self_sample.peak,
+                "ghost_rms": trace.self_sample.rms,
+                "ghost_clouds": trace.self_sample.cloud_regions,
+                "ghost_slices": trace.self_sample.hook_slices,
+                "stem_count": if trace.options.write_stems { 16 } else { 0 },
+            }))
         }
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
         Command::Instruments => print_json(&KINDS.map(Instrument::preset).as_slice()),
