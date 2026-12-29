@@ -161,7 +161,7 @@ matched-seed experimental suite (default `bars = 16` per performance) and writes
 
 ## Verification and invariants
 
-Verified via `crates/bangerlab/tests/civilization.rs` (`RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test civilization` — **5/5 passed, 0 warnings, 0 `unsafe`, 0 new dependencies**):
+Independently verified on `main` (`ea5d15a`) via `RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test civilization` (**5/5 passed, 0 warnings, 0 `unsafe`, 0 new Cargo dependencies**; part of the verified **162/162** workspace suite = 155 Rust release + 7 Python tests). Observed release test timing on `aarch64-linux-android` (8-core Qualcomm `Oryon`, `384.0–4473.6 MHz`, `rustc 1.100.1`, default 8 libtest threads, unpinned, 2 repeats): `28.18 s` (Run 1 inside full workspace suite) and `67.04 s` harness / `67.15 s` wall (Run 2 standalone under concurrent mobile DVFS load):
 
 | Test Suite (`tests/civilization.rs`) | Verified Invariants |
 |---|---|

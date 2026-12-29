@@ -169,9 +169,7 @@ zero new deps, commit `f3ce080`):
 
 ## Verification and invariants
 
-Verified via `crates/bangerlab/tests/living_math.rs` (**6/6 passed, 0 warnings,
-0 `unsafe`, 0 new deps**) and `crates/bangerlab/tests/extended_math.rs` (**8/8
-passed, 0 warnings, 0 `unsafe`, 0 new deps**):
+Independently verified on `main` (`ea5d15a`) via `RUSTFLAGS="-D warnings" cargo test --release --locked --offline` (**6/6 passed** in `tests/living_math.rs` and **8/8 passed** in `tests/extended_math.rs`; `0` warnings, `0` `unsafe`, `0` new Cargo dependencies; part of the verified **162/162** workspace suite = 155 Rust release + 7 Python tests). Observed release test timings on `aarch64-linux-android` (8-core Qualcomm `Oryon`, `384.0–4473.6 MHz`, `rustc 1.100.1`, default 8 libtest threads, unpinned, 2 repeats): `living_math` `11.75 s` (Run 1 in full suite) / `20.51 s` harness (`20.58 s` wall, Run 2 standalone under concurrent mobile DVFS load); `extended_math` `0.01 s` (Run 1) / `0.01 s` harness (`0.09 s` wall, Run 2):
 
 | Test Suite | Verified Invariants |
 |---|---|
