@@ -2,11 +2,14 @@
 
 **Evolution has a sound.**
 
-BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates five research and production subsystems in a single binary (`bangerlab`):
+BangerLab is an offline-first, native-Rust computational music laboratory designed for Termux (`aarch64-linux-android`) and Linux. It integrates composition, closed-loop acoustic ecologies, modular synthesis, living mathematics, and automated evaluation in a single binary (`bangerlab`):
 
-- **GENESIS**: Deterministic multi-track procedural composition, 31 voice kernels, studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
+- **GENESIS**: Deterministic multi-track procedural composition (11 `--composer` modes), **33** built-in voice kernels (including `hyper_glass`, `prism_pluck`, `flue_organ`, `grand_piano`, and `concert_grand`), studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
+- **AFTERGLOW, CROSSTALK & DESK**: Strictly causal two-bar (`bangerlab afterglow`) and beat-level (`bangerlab crosstalk`) closed-loop sound-to-score ecologies, 24-mode `ModalChamber`, causal self-sampling (`sampler.rs`), score-guided harmonic motion (`bangerlab scatter`), and an autonomous 3D STFT spectral mixing desk (`bangerlab desk`).
+- **MODULAR & PROJECT EMBER**: Extensible **71**-module self-describing patch bay (`bangerlab modular`), durable pause/resume controller worlds (`modular world`), coupled reservoirs & 64-partial Laplacian networks + multi-horizon `K=8` JEPA (`modular ember study`), and persistent musical ecologies (`modular ember ecology`).
+- **LIVING MATHEMATICAL ORCHESTRA (Wave 1 Landed)**: Persistent musical civilizations (`civilization.rs`, [CIV-01](docs/experiments/civilization-01.md)), cross-coupled living-math engines (`living_math.rs`, [LM-01](docs/experiments/living-math-01.md)) + Wave-2 library kernels (`frontier/extended_math.rs`), and the typed multirate unified musical graph vertical slice (`unified_graph.rs`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md)).
 - **GENOME**: Hierarchical `ComposerGenotype` representation (`bangerlab genome`) with configurable grounding (`grounded`, `adaptive`, `exploratory`, `frontier`), structural mutation, cross-lineage subsystem crossover, and 4-archive evolutionary search.
-- **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`) and a typed register VM with MAP-Elites equation evolution.
+- **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`), verified research kernels (`frontier/lab_math.rs`, `frontier/extended_math.rs`), and a typed register VM with MAP-Elites equation evolution.
 - **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
 - **ORACLE**: Automated technical/spectral audio evaluation, symbolic anti-stagnation and coherence scoring, held-out multi-register + $2\times$-oversampled equation audits, conditioning-survival telemetry, minimal-friction human rating ledgers, and Bayesian active audition curation.
 - **ATLAS**: Inverse `SpectralCurve` parameter recovery from audio spectra and normalized pitch-class graph-Laplacian topology on symbolic scores.
@@ -19,13 +22,16 @@ BangerLab is an offline-first, native-Rust computational music laboratory design
 2. [Quick Reference: Top-Level Commands](#2-quick-reference-top-level-commands)
 3. [GENESIS: Composing & Rendering Songs](#3-genesis-composing--rendering-songs)
 4. [Voices, Patches & Sound Design](#4-voices-patches--sound-design)
-5. [FRONTIER: Mathematical Synthesis (`bangerlab math`)](#5-frontier-mathematical-synthesis-bangerlab-math)
-6. [ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)](#6-oracle-evaluation-audits--active-curation-bangerlab-oracle)
-7. [FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)](#7-foundry-synthetic--counterfactual-datasets-bangerlab-foundry)
-8. [ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)](#8-atlas-inverse-synthesis--topology)
-9. [Analysis, Benchmarking & Search Utilities](#9-analysis-benchmarking--search-utilities)
-10. [Practical Recipes](#10-practical-recipes)
-11. [Guardrails, Formats & Troubleshooting](#11-guardrails-formats--troubleshooting)
+5. [Closed-Loop Ecologies, 3D Desk & Scatter (`afterglow`, `crosstalk`, `desk`, `scatter`)](#5-closed-loop-ecologies-3d-desk--scatter-afterglow-crosstalk-desk-scatter)
+6. [Modular Runtime, Project Ember & Persistent Ecology (`bangerlab modular`)](#6-modular-runtime-project-ember--persistent-ecology-bangerlab-modular)
+7. [Living Mathematical Orchestra Subsystems (Wave 1 Library APIs)](#7-living-mathematical-orchestra-subsystems-wave-1-library-apis)
+8. [FRONTIER: Mathematical Synthesis (`bangerlab math`)](#8-frontier-mathematical-synthesis-bangerlab-math)
+9. [ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)](#9-oracle-evaluation-audits--active-curation-bangerlab-oracle)
+10. [FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)](#10-foundry-synthetic--counterfactual-datasets-bangerlab-foundry)
+11. [ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)](#11-atlas-inverse-synthesis--topology-bangerlab-atlas)
+12. [Analysis, Benchmarking & Search Utilities](#12-analysis-benchmarking--search-utilities)
+13. [Practical Recipes](#13-practical-recipes)
+14. [Guardrails, Formats & Troubleshooting](#14-guardrails-formats--troubleshooting)
 
 ---
 
@@ -76,8 +82,13 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `ensemble` | Shape note velocities around two named players |
 | `vary` | Write a variation of a saved score and print a recall report |
 | `nca-trace` | Export the NCA's warmup and song states from a saved score |
-| `instruments` | Print versioned factory presets for all 31 voice kernels |
+| `instruments` | Print versioned factory presets for all 33 built-in voice kernels |
 | `genome` | Export founding `ComposerGenotype`s (`founders`), execute (`compose`/`render`), or evolve (`evolve`) composers |
+| `modular` | Inspect the 71-module catalog, validate/auto-wire JSON graphs, run persistent `world`s, and run Project Ember / `EmberEcology` studies |
+| `desk` | Run the autonomous 3D acoustic world and STFT spectral mixing desk over an exported bundle |
+| `afterglow` | Compose and render a causal two-bar sound-to-score ecology with self-sampling (`AFG-01`) |
+| `crosstalk` | Compose and render a beat-level competing five-musician band ecology (`AFG-02`) |
+| `scatter` | Move overtones of pitched stems in an exported bundle and optionally layer additive Voltage (`PAR-03`) |
 
 ---
 
@@ -212,7 +223,7 @@ Every `generate` or `render` directory contains:
 
 ```sh
 bangerlab genres       # Lists: ambient, cinematic, hyperpop, industrial, progressive
-bangerlab instruments  # Prints JSON presets for all 31 built-in voice kinds
+bangerlab instruments  # Prints JSON presets for all 33 built-in voice kinds
 ```
 
 ### Built-In Voice Kernels (`Kind`)
@@ -232,6 +243,8 @@ bangerlab instruments  # Prints JSON presets for all 31 built-in voice kinds
 | | `wave_packet` | 0.018 / 0.85 | 0.54 / 0.65 | 16-mode `SpectralCurve` binaural Gaussian wave-packet bursts |
 | | `analog_brass` | 0.038 / 0.48 | 0.56 / 0.62 | Fat polyBLEP saw brass stack with filter contour |
 | | `air_choir` | 0.11 / 0.72 | 0.54 / 0.68 | Stereo detuned saw + breath noise + vibrato formant air |
+| | `hyper_glass` | 0.14 / 1.15 | 0.56 / 0.64 | 7 asymmetrically detuned stereo PolyBLEP supersaw voices + sub-octave sine anchor + upper shimmer partials + dual stereo SVF |
+| | `prism_pluck` | 0.002 / 0.72 | 0.60 / 0.52 | Stereo 2-operator FM glass transient into detuned stereo bell/pluck carrier with held-note shimmer bloom |
 | **Bass** | `bass` | 0.008 / 0.11 | 0.66 / 0.43 | PolyBLEP saw + resonant body lowpass + fundamental sine |
 | | `reese` | 0.012 / 0.24 | 0.48 / 0.58 | 5-voice stereo detuned polyBLEP unison + mono sub-sine + stereo SVF envelope + saturation |
 | | `pulse_bass` | 0.002 / 0.12 | 0.54 / 0.52 | Punchy analog pulse/sub bass with tight attack transient |
@@ -249,6 +262,7 @@ bangerlab instruments  # Prints JSON presets for all 31 built-in voice kinds
 | | `flue_organ` | 0.022 / 0.28 | 0.52 / 0.56 | Wind pressure, delayed jet flow, speaking chiff, and three resonant pipe ranks |
 | | `concert_grand` | 0.008 / 0.44 | 0.50 / 0.44 | Velocity-sensitive hammer, coupled unison strings, and shared modal soundboard |
 | | `grand_piano` | 0.003 / 0.31 | 0.57 / 0.41 | Velocity-shaped strike with stretched string partials and unison beating |
+| **Transition** | `riser` | 0.04 / 0.045 | 0.65 / 0.72 | Dual detuned sweeping polyBLEP saws + SVF bandpass whoosh + accelerating tremolo |
 
 ### Concert Grand voicing
 
@@ -279,8 +293,6 @@ and the full trial ledger. Use `--instrument pipe_organ` or
 `bangerlab synth --instrument runs/keyboard-search/pipe_organ/evolved.json`
 and embed it as a track's `instrument` when it suits your score.
 
-| **Transition** | `riser` | 0.04 / 0.045 | 0.65 / 0.72 | Dual detuned sweeping polyBLEP saws + SVF bandpass whoosh + accelerating tremolo |
-
 ### `synth` (Isolated Voice or Patch Audition)
 
 ```sh
@@ -302,7 +314,104 @@ See [docs/GRAPH_SPECIFICATION.md](docs/GRAPH_SPECIFICATION.md) for node domains 
 
 ---
 
-## 5. FRONTIER: Mathematical Synthesis (`bangerlab math`)
+## 5. Closed-Loop Ecologies, 3D Desk & Scatter (`afterglow`, `crosstalk`, `desk`, `scatter`)
+
+### `crosstalk` — Beat-Level Competing Band Ecology (`AFG-02`)
+
+Runs five competing stateful musicians (`Vox`, `Glass`, `Spark`, `Floor`, `Pulse`) plus a causal `Ghost` self-sampler and shared 24-mode `ModalChamber` (`16` aligned stems, `15` MIDI tracks), feeding real 4,096-sample FFT `BeatListener` measurements back into composition on every beat to produce spotlighted motif thefts, off-grid chord pivots, 2-beat silent vacuum drops, and non-template emergent song forms across four ensembles (`velvet-band`, `neon-bounce`, `iron-choir`, `glass-quartet`). See [AFG-02](docs/experiments/crosstalk-01.md).
+
+```sh
+# Flagship beat-level closed-loop band take
+bangerlab crosstalk --ensemble velvet-band --seed 8147 --root F3 --bars 32 \
+  --competition 0.80 --listen-coupling 0.92 --weirdness 0.50 --density 0.66 \
+  --out runs/crosstalk-velvet
+
+# Matched beat-listening control (--listen-coupling 0.0) or competition control (--competition 0.05)
+bangerlab crosstalk --ensemble velvet-band --seed 8147 --root F3 --bars 32 \
+  --competition 0.80 --listen-coupling 0.0 --no-stems --out runs/crosstalk-control
+```
+
+Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet>`, `--seed`, `--bars`, `--root`, `--competition` (`0.78`), `--listen-coupling` (`0.92`), `--weirdness` (`0.50`), `--density` (`0.65`), `--space` (`0.78`), `--desk` (`0.76`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate` (`48000`), `--no-binaural`, `--no-stems`.
+
+### `afterglow` — Two-Bar Sound-to-Score Ecology (`AFG-01`)
+
+Composes and synthesizes in strictly causal two-bar epochs (`velvet`, `prism`, `obsidian`, `drift`), discovering resonant tails from a 24-mode `ModalChamber` via 8,192-sample FFT to steer later harmony, replies, and a causal Act IV self-sampled vocal-ghost hook (`15` aligned stems). See [AFG-01](docs/experiments/afterglow-01.md).
+
+```sh
+bangerlab afterglow --style velvet --seed 7411 --root F3 --bars 32 \
+  --listen-coupling 0.92 --weirdness 0.48 --sustain 0.86 --out runs/afterglow-velvet
+```
+
+Key options: `--style <velvet|prism|obsidian|drift>`, `--seed`, `--bars`, `--root`, `--listen-coupling` (`0.90`, `0.0` for matched control), `--weirdness` (`0.50`), `--sustain` (`0.82`), `--space` (`0.78`), `--desk` (`0.75`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate`, `--no-binaural`, `--no-stems`.
+
+### `desk` — Autonomous 3D Acoustic World & STFT Spectral Mixing Desk
+
+Reads an exported bundle's `manifest.json` and all aligned stems, applying Mid-only dynamic spectral unmasking (`side_carve = 0.0`), transient low-mid ducking, Woodworth binaural ITD/ILD, early reflections, and causal azimuth repulsion while anchoring mono sub-bass:
+
+```sh
+bangerlab desk runs/crosstalk-velvet --carve 0.72 --space 0.75 \
+  --scatter 0.45 --chamber 0.35 --target-peak 0.90 --out runs/desk-remixed
+```
+
+Pass `--carve 0.0 --space 0.0 --scatter 0.0 --chamber 0.0 --no-binaural` for a matched static-mix control.
+
+### `scatter` — Score-Guided Harmonic Motion & Optional Voltage (`PAR-03`)
+
+Operates on an exported bundle with aligned stems, moving harmonic overtones (`orders 2..24`) in stereo while preserving channel sums and optionally adding an octave-down Voltage layer driven by the first listed track. See [PAR-03](docs/experiments/parallax-03.md).
+
+```sh
+bangerlab scatter runs/my-bundle --tracks ribbon,answer,prism-stabs \
+  --start-bar 0 --bars 8 --width 0.9 --speed 1.0 --synth 0.0 --morph 0.55 --arc \
+  --out runs/my-scatter
+```
+
+---
+
+## 6. Modular Runtime, Project Ember & Persistent Ecology (`bangerlab modular`)
+
+Exposes the 71-module self-describing catalog (`23` foundational + `33` polyphonic `voice.*` + `4` `frontier.*` + `9` `fx.*`/`stereo.*` + `ember.reservoir` & `ember.partial_network`), JSON graph compilation/auto-wiring, durable pause/resume controller worlds (`CORE-01`/`CORE-02`), Project Ember studies (`EMBER-01..07`), and persistent musical ecologies (`ECO-01..03`). See [CORE-01](docs/experiments/core-v1-modular.md), [ADP-01..05](docs/experiments/adp-01-patch-bay.md), and [EMBER-06..07 & ECO-01..03](docs/experiments/ember-06-ecology.md).
+
+```sh
+# Catalog, presets, and durable persistent world with bit-exact pause/resume
+bangerlab modular catalog
+bangerlab modular preset self-reg-synth --out runs/self-reg.json
+bangerlab modular world create runs/world-live --graph runs/self-reg.json --seed 1729 --rate 48000
+bangerlab modular world run runs/world-live --seconds 8 --out-wav runs/part1.wav
+bangerlab modular world control runs/world-live --node controller --param target --value 0.38
+bangerlab modular world run runs/world-live --seconds 8 --out-wav runs/part2.wav
+bangerlab modular world status runs/world-live
+
+# Project Ember 7-condition study (K=8 JEPA, perceptual-v2 rewards, budget=20)
+bangerlab modular ember study --out runs/ember-study --rate 48000 --seconds 16 \
+  --seed 1729 --predictor-horizon 8 --reward-profile perceptual-v2 --budget 20
+
+# Persistent Musical Ecology workflow (create, perform Score JSON, branch, compare, 7-arm study)
+bangerlab modular ember ecology create runs/my-eco --name "Nocturne-01" --seed 1729 --rate 48000
+bangerlab modular ember ecology perform runs/my-eco --score runs/my-score.json --carry reset
+bangerlab modular ember ecology branch runs/my-eco runs/my-eco-b --name "Branch-B"
+bangerlab modular ember ecology status runs/my-eco
+bangerlab modular ember ecology study --out runs/eco-study --rate 48000 \
+  --conditioning-seconds 10 --probe-seconds 16 --seed 1729
+```
+
+---
+
+## 7. Living Mathematical Orchestra Subsystems (Wave 1 Library APIs)
+
+Three new frontiers and four Wave-2 extended mathematical kernels landed as verified Rust library modules (`#![forbid(unsafe_code)]`, zero new dependencies, commits `f3ce080`..`ea5d15a`). Dedicated `bangerlab {civilization, orchestra, unified-graph}` CLI entry points and full 48 kHz listening studies are being integrated in Wave 2; until then, exercise and verify them directly via the Rust library and integration suites:
+
+- **Persistent Musical Civilizations (`crates/bangerlab/src/civilization.rs`, [CIV-01](docs/experiments/civilization-01.md))**: Three-timescale `Civilization` connecting Crosstalk and `EmberEcology`, bounded `MotifLexicon <= 16`, `<= 0.25` founder L2 projection, `Cathedral`/`NeonClub`/`GlassChamber`/`Wilderness` branching, provenance-tagged `transmit_culture`, atomic SHA-256 checkpoints + `chronicle.jsonl`, and `run_civilization_study`.
+- **Living Mathematics & Cross-Coupling (`crates/bangerlab/src/living_math.rs`, [LM-01](docs/experiments/living-math-01.md))**: Playable 48 kHz `AdaptiveTuningEngine` (Sethares + `ModalChamber`), `WassersteinMorphVoice` (vs. `LinearCrossfadeControl`), reduced-order 16-shell `SabraTurbulenceEngine` (non-Navier–Stokes), `KuramotoGrooveEngine`, `CrossCoupledOrchestra`, `render_living_orchestra`, and 6-condition `run_living_math_ablation`—plus four library-only Wave-2 `f64` kernels in `crates/bangerlab/src/frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](docs/research/LIVING_MATHEMATICS_EXTENDED.md)).
+- **Unified Musical Event & Signal Graph (`crates/bangerlab/src/unified_graph.rs`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md))**: Strongly typed multirate graph IR (8 domains, 8 units, 6 rates, structured `GraphDiagnostic`s, `CausalDelay`, real adapters, bit-exact `GraphCheckpoint`, atomic `hot_swap_node`, capability queries, causal path tracing, deterministic mutation, and `run_vertical_slice_demo`).
+
+```sh
+RUSTFLAGS="-D warnings" cargo test --release --locked --offline \
+  --test civilization --test living_math --test unified_graph --test extended_math
+```
+
+---
+
+## 8. FRONTIER: Mathematical Synthesis (`bangerlab math`)
 
 ```sh
 bangerlab math demo --seed 1729 --rate 48000 --out runs/frontier-01
@@ -319,7 +428,7 @@ bangerlab math frontier2 --seed 1729 --rate 48000 --out runs/frontier-02
 
 ---
 
-## 6. ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)
+## 9. ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)
 
 ### `oracle evaluate <PATH>`
 
@@ -362,7 +471,7 @@ Note that `weird-but-interesting` boosts exploration interest without penalizing
 
 ---
 
-## 7. FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)
+## 10. FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)
 
 ### `foundry generate`
 
@@ -388,7 +497,7 @@ bangerlab foundry replay runs/foundry-01/recipes/cf-kinetic-timbre-cascade.json 
 
 ---
 
-## 8. ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)
+## 11. ATLAS: Inverse Synthesis & Topology (`bangerlab atlas`)
 
 ### `atlas invert-spectrum`
 
@@ -409,7 +518,7 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 
 ---
 
-## 9. Analysis, Benchmarking & Search Utilities
+## 12. Analysis, Benchmarking & Search Utilities
 
 - **`analyze <SOURCE>`**: On `.json` prints score summary (bars, seed, motif, phrases, sections, tracks, harmonic functions); on `.wav` prints peak, RMS, DC, stereo correlation, clip count, spectral centroid/bandwidth, strongest bin, and crest factor.
 - **`bench`**: Times in-memory rendering across comma-separated worker counts (`--threads 1,2,4,6,8 --repeats 5`) into a null sink. Use `scripts/bench-device.sh` on Android/Termux to record CPU placement alongside timings.
@@ -418,7 +527,7 @@ bangerlab atlas topology runs/nocturnal-monolith/score.json
 
 ---
 
-## 10. Practical Recipes
+## 13. Practical Recipes
 
 ### Listen to a complete story
 
@@ -654,7 +763,7 @@ bangerlab oracle compare-conditioning \
 
 ---
 
-## 11. Guardrails, Formats & Troubleshooting
+## 14. Guardrails, Formats & Troubleshooting
 
 - **Target directory/file must not exist**: `generate`, `compose`, `render`, `synth`, `evolve`, `math demo/frontier2/render/evolve`, `foundry generate/replay`, and `oracle curate` intentionally refuse to overwrite existing outputs (`create_new`). Pick a fresh path for each run. (Only `oracle rate --ledger` updates an existing ledger atomically.)
 - **Nyquist guard (`0.45 * rate`)**: Pitched fundamentals at or above `0.45 * sample_rate` are rejected in `synth` and silenced by the renderer; all additive/modal/cascade/spectral-pad/wave-packet partials above `0.45 * rate` are pruned automatically.
