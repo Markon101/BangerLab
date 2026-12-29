@@ -141,16 +141,26 @@ Independently verified on `main` (`ea5d15a`) via `RUSTFLAGS="-D warnings" cargo 
 | `hot_swap_node_preserves_untouched_state_and_rolls_back_on_error` | At block 180, an incompatible swap (`math_kernel` → `AgentIntent`) fails with port diagnostics and leaves live graph digest, block count, and `MemorySlot` state untouched; swapping `math_kernel` from `Kuramoto` to `SabraCascade` preserves bit-exact state for all 5 untouched nodes (`score_source`, `dsp_voice`, `spectral_observer`, `causal_delay`, `memory_slot`) plus `TimeContext` and continues rendering cleanly. |
 | `semantic_queries_causal_paths_deterministic_mutation_and_equation_backend` | JSON round-trip preserves structural digest; `query_nodes_by_capability` identifies `FeedbackBreaker`, `PersistentState`, and `AudioProducer`; `trace_causal_paths` recovers feedforward and 1-block feedback loop paths; `mutate_graph_deterministic` yields valid reproducible graphs; canonical `(sample_offset, node_stable_id, seq)` sorting verified; `Equation::difference_product` + `Kind::Bass` + `AgentIntent` graph renders and checkpoints bit-identically across block 35 split. |
 
-## Replay commands
+## Replay commands & 48 kHz verification demo
 
-Library verification (landed on `main` commit `af2ff36`):
+CLI commands (landed on `main` commit `c171133`):
 
 ```sh
-RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test unified_graph
+./target/release/bangerlab unified-graph demo --out runs/ug-closed --seed 1729 --rate 48000
+./target/release/bangerlab unified-graph demo --out runs/ug-open --seed 1729 --rate 48000 --open-loop
+./target/release/bangerlab unified-graph validate runs/ug-closed/graph.json
+./target/release/bangerlab unified-graph inspect runs/ug-closed/graph.json --capability feedback_breaker --from score_source --to memory_slot
 ```
 
-*(Note: Dedicated `bangerlab unified-graph {demo, validate, inspect}` CLI entry
-points are being wired in Wave 2 and will be documented once verified.)*
+Library + CLI verification:
+
+```sh
+RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test unified_graph --test cli_living_orchestra
+```
+
+- **48 kHz vertical-slice audition (`2026-12-29_living-orchestra`, `1 s` wall clock for closed + open pair)**:
+  - Quantitative metrics (`750` blocks, `18` notes, `7` beats, finite): closed-loop (`delay_gain = 0.85`, `13a`) finished at `Kuramoto R = 0.995` and spectral centroid `419.5 Hz` vs. open-loop control (`delay_gain = 0.0`, `13b`) at `R = 0.836` and centroid `353.4 Hz`.
+  - Multimodal listening observation (directly heard full 2.0 s 24-bit FLACs `13a` and `13b` via native FLAC audio input): clean, click-free warm organ/synth verification chord; `13a` closed-loop carries an audibly brighter, more energized upper-mid sheen than `13b` open-loop.
 
 ## Known limitations and architectural review notes
 

@@ -7,7 +7,7 @@ BangerLab is an offline-first, native-Rust computational music laboratory design
 - **GENESIS**: Deterministic multi-track procedural composition (11 `--composer` modes), **33** built-in voice kernels (including `hyper_glass`, `prism_pluck`, `flue_organ`, `grand_piano`, and `concert_grand`), studio track FX (`drive`, `chorus`, `delay`, `hpf_hz`, `air`), modulated `HallReverb` & `MasterGlue`, float32 WAV/stems, and Type-1 MIDI export.
 - **AFTERGLOW, CROSSTALK & DESK**: Strictly causal two-bar (`bangerlab afterglow`) and beat-level (`bangerlab crosstalk`) closed-loop sound-to-score ecologies, 24-mode `ModalChamber`, causal self-sampling (`sampler.rs`), score-guided harmonic motion (`bangerlab scatter`), and an autonomous 3D STFT spectral mixing desk (`bangerlab desk`).
 - **MODULAR & PROJECT EMBER**: Extensible **71**-module self-describing patch bay (`bangerlab modular`), durable pause/resume controller worlds (`modular world`), coupled reservoirs & 64-partial Laplacian networks + multi-horizon `K=8` JEPA (`modular ember study`), and persistent musical ecologies (`modular ember ecology`).
-- **LIVING MATHEMATICAL ORCHESTRA (Wave 1 Landed)**: Persistent musical civilizations (`civilization.rs`, [CIV-01](docs/experiments/civilization-01.md)), cross-coupled living-math engines (`living_math.rs`, [LM-01](docs/experiments/living-math-01.md)) + Wave-2 library kernels (`frontier/extended_math.rs`), and the typed multirate unified musical graph vertical slice (`unified_graph.rs`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md)).
+- **LIVING MATHEMATICAL ORCHESTRA**: Persistent musical civilizations (`bangerlab civilization`, [CIV-01](docs/experiments/civilization-01.md)), cross-coupled living-math engines (`bangerlab orchestra`, [LM-01](docs/experiments/living-math-01.md)) + Wave-2 library kernels (`frontier/extended_math.rs`), and the typed multirate unified musical graph vertical slice (`bangerlab unified-graph`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md)).
 - **GENOME**: Hierarchical `ComposerGenotype` representation (`bangerlab genome`) with configurable grounding (`grounded`, `adaptive`, `exploratory`, `frontier`), structural mutation, cross-lineage subsystem crossover, and 4-archive evolutionary search.
 - **FRONTIER**: Mathematical sound synthesis primitives (`Hopf`, `Polygon`, `FractionalDft`, Fibonacci `Modes`, `RotatingNetwork`, `SpectralCascade`, `WavePacketField`, `SpectralCurve`), verified research kernels (`frontier/lab_math.rs`, `frontier/extended_math.rs`), and a typed register VM with MAP-Elites equation evolution.
 - **FOUNDRY**: Provenance-tracked synthetic, counterfactual, equation, and hybrid-conditioning datasets with leakage-free family-grouped `train`/`val`/`test` splits and bit-identical recipe replay.
@@ -24,7 +24,7 @@ BangerLab is an offline-first, native-Rust computational music laboratory design
 4. [Voices, Patches & Sound Design](#4-voices-patches--sound-design)
 5. [Closed-Loop Ecologies, 3D Desk & Scatter (`afterglow`, `crosstalk`, `desk`, `scatter`)](#5-closed-loop-ecologies-3d-desk--scatter-afterglow-crosstalk-desk-scatter)
 6. [Modular Runtime, Project Ember & Persistent Ecology (`bangerlab modular`)](#6-modular-runtime-project-ember--persistent-ecology-bangerlab-modular)
-7. [Living Mathematical Orchestra Subsystems (Wave 1 Library APIs)](#7-living-mathematical-orchestra-subsystems-wave-1-library-apis)
+7. [Living Mathematical Orchestra (`civilization`, `orchestra`, `unified-graph`)](#7-living-mathematical-orchestra-civilization-orchestra-unified-graph)
 8. [FRONTIER: Mathematical Synthesis (`bangerlab math`)](#8-frontier-mathematical-synthesis-bangerlab-math)
 9. [ORACLE: Evaluation, Audits & Active Curation (`bangerlab oracle`)](#9-oracle-evaluation-audits--active-curation-bangerlab-oracle)
 10. [FOUNDRY: Synthetic & Counterfactual Datasets (`bangerlab foundry`)](#10-foundry-synthetic--counterfactual-datasets-bangerlab-foundry)
@@ -396,17 +396,21 @@ bangerlab modular ember ecology study --out runs/eco-study --rate 48000 \
 
 ---
 
-## 7. Living Mathematical Orchestra Subsystems (Wave 1 Library APIs)
+## 7. Living Mathematical Orchestra (`civilization`, `orchestra`, `unified-graph`)
 
-Three new frontiers and four Wave-2 extended mathematical kernels landed as verified Rust library modules (`#![forbid(unsafe_code)]`, zero new dependencies, commits `f3ce080`..`ea5d15a`). Dedicated `bangerlab {civilization, orchestra, unified-graph}` CLI entry points and full 48 kHz listening studies are being integrated in Wave 2; until then, exercise and verify them directly via the Rust library and integration suites:
+All three frontiers are wired into the release CLI (`#![forbid(unsafe_code)]`, zero new dependencies):
 
-- **Persistent Musical Civilizations (`crates/bangerlab/src/civilization.rs`, [CIV-01](docs/experiments/civilization-01.md))**: Three-timescale `Civilization` connecting Crosstalk and `EmberEcology`, bounded `MotifLexicon <= 16`, `<= 0.25` founder L2 projection, `Cathedral`/`NeonClub`/`GlassChamber`/`Wilderness` branching, provenance-tagged `transmit_culture`, atomic SHA-256 checkpoints + `chronicle.jsonl`, and `run_civilization_study`.
-- **Living Mathematics & Cross-Coupling (`crates/bangerlab/src/living_math.rs`, [LM-01](docs/experiments/living-math-01.md))**: Playable 48 kHz `AdaptiveTuningEngine` (Sethares + `ModalChamber`), `WassersteinMorphVoice` (vs. `LinearCrossfadeControl`), reduced-order 16-shell `SabraTurbulenceEngine` (non-Navier–Stokes), `KuramotoGrooveEngine`, `CrossCoupledOrchestra`, `render_living_orchestra`, and 6-condition `run_living_math_ablation`—plus four library-only Wave-2 `f64` kernels in `crates/bangerlab/src/frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](docs/research/LIVING_MATHEMATICS_EXTENDED.md)).
-- **Unified Musical Event & Signal Graph (`crates/bangerlab/src/unified_graph.rs`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md))**: Strongly typed multirate graph IR (8 domains, 8 units, 6 rates, structured `GraphDiagnostic`s, `CausalDelay`, real adapters, bit-exact `GraphCheckpoint`, atomic `hot_swap_node`, capability queries, causal path tracing, deterministic mutation, and `run_vertical_slice_demo`).
+- **Persistent Musical Civilizations (`bangerlab civilization`, [CIV-01](docs/experiments/civilization-01.md))**: `create`, `perform`, `branch`, `transmit`, `compare`, `status`, and `study` — connecting `Crosstalk` and `EmberEcology` across three timescales with bounded `MotifLexicon <= 16`, `<= 0.25` founder L2 projection, `Cathedral`/`NeonClub`/`GlassChamber`/`Wilderness` branching, provenance-tagged cultural transmission, and atomic SHA-256 checkpoints + `chronicle.jsonl`.
+- **Living Mathematics & Cross-Coupling (`bangerlab orchestra`, [LM-01](docs/experiments/living-math-01.md))**: `render` and `ablation` — integrating Sethares + `ModalChamber` adaptive tuning, continuous-phase 1D Wasserstein spectral portamento (vs. `LinearCrossfadeControl`), reduced-order 16-shell Sabra turbulence (explicitly non-Navier–Stokes), and 5-musician Kuramoto groove/rubato/drop-reunification across 4 bounded cross-coupling channels. Wave-2 kernels in `frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](docs/research/LIVING_MATHEMATICS_EXTENDED.md)) remain library-only.
+- **Unified Musical Event & Signal Graph (`bangerlab unified-graph`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md))**: `demo` (`--open-loop`), `validate`, and `inspect` (`--capability`, `--from`, `--to`) over the typed multirate graph IR (`CausalDelay`, structured diagnostics, real adapters, bit-exact checkpoints, atomic `hot_swap_node`).
 
 ```sh
-RUSTFLAGS="-D warnings" cargo test --release --locked --offline \
-  --test civilization --test living_math --test unified_graph --test extended_math
+bangerlab civilization study --out runs/civ-study --seed 1729 --rate 48000
+bangerlab orchestra ablation --out runs/lm-ablation --seed 20261229 --bars 16 --rate 48000
+bangerlab orchestra render --out runs/lm-cathedral --seed 4409 --bars 32 --root A2 --tempo 92 --rate 48000
+bangerlab unified-graph demo --out runs/ug-closed --seed 1729 --rate 48000
+bangerlab unified-graph validate runs/ug-closed/graph.json
+bangerlab unified-graph inspect runs/ug-closed/graph.json --capability feedback_breaker --from score_source --to memory_slot
 ```
 
 ---

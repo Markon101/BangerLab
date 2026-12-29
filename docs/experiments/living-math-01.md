@@ -181,22 +181,40 @@ Independently verified on `main` (`ea5d15a`) via `RUSTFLAGS="-D warnings" cargo 
 | `living_math_input_validation_rejects_invalid_configs` | Rejects `NaN`, out-of-range `anchor_strength`, empty/negative spectra, invalid `reynolds_drive`, out-of-range BPM, and out-of-range coupling weights. |
 | `tests/extended_math.rs` (8 suites) | Verifies Poincaré axioms/isometry/geodesics, Fisher–Rao axioms/geodesics, Port-Hamiltonian `< 1e-11` conservation/power balance/passivity/cubic hardening, 0D persistence MST/isometry/`<= 2 * eps` stability/pitch-class torus, and Gray–Scott CFL/symmetry-breaking/determinism. |
 
-## Replay commands
+## Replay commands & 48 kHz ablation listening study
 
-Library verification (landed on `main` commits `f3ce080` and `ea5d15a`):
+CLI commands (landed on `main` commit `c171133`):
 
 ```sh
-RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test living_math
-RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test extended_math
+./target/release/bangerlab orchestra ablation --out runs/lm-ablation --seed 20261229 --bars 16 --rate 48000
+./target/release/bangerlab orchestra render --out runs/lm-cathedral --seed 4409 --bars 32 --root A2 --tempo 92 --rate 48000 --anchor-strength 0.55 --reynolds-drive 0.72 --groove-grounding 0.68
+./target/release/bangerlab orchestra render --out runs/lm-surge --seed 90210 --bars 32 --root 'F#3' --tempo 126 --rate 48000 --anchor-strength 0.75 --reynolds-drive 0.80 --groove-grounding 0.78
 ```
 
-*(Note: Dedicated `bangerlab orchestra` CLI entry points and a full 48 kHz
-16–32 bar listening pack + multimodal stereo audition under
-`/sdcard/Download/BangerLab/` are scheduled in Wave 2; exact CLI replay recipes
-and listening notes will be recorded once the studio audition lands.)*
+Library + CLI verification:
+
+```sh
+RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test living_math --test extended_math --test cli_living_orchestra
+```
+
+### 48 kHz Ablation & Showcase Listening Study (`2026-12-29_living-orchestra`)
+
+Rendered at 48 kHz on 8-core Qualcomm Oryon (`rustc 1.100.1`, portable `--release`): 6-condition 16-bar `orchestra ablation` finished in `9 s` wall clock; two 32-bar `orchestra render` showcases finished in `7 s` total. Linearly RMS-matched to `-16.0 dBFS` (zero dynamic compression) and stored as decode-verified 24-bit FLACs under `/sdcard/Download/BangerLab/2026-12-29_living-orchestra/` (`Study.md`, `metadata/ablation-report.json`, `checksums.sha256`).
+
+- **Quantitative ablation metrics (`seed = 20261229`, 16 bars, 48 kHz, `0` clips across all arms)**:
+  - `01-baseline`: centroid `526.1 Hz`, `R = 1.0`, `0.0 c` shift, Sabra inviscid E/H audit `1.70e-15 / 1.21e-14`.
+  - `02-sethares-tuning`: L2 diff `0.3519`, centroid `-9.24 Hz`, mean shift `27.08 c` (max `55.14 c`).
+  - `03-wasserstein-morph`: L2 diff `0.2711`, centroid `-22.10 Hz`, mean `W1 = 167.8 Hz`.
+  - `04-sabra-turbulence`: L2 diff `0.0215`, `12` bursts, peak energy `0.9854`.
+  - `05-kuramoto-groove`: L2 diff `0.3576`, `mean R = 0.9276`, `min R = 0.0659`, drop reunification `+0.928`, realized tempo `116.03 BPM`.
+  - `06-cross-coupled-full`: L2 diff `0.3828`, centroid `+8.53 Hz`, mean shift `30.0 c`, `9` bursts, drop reunification `+0.9312`, realized tempo `116.38 BPM`.
+- **Multimodal listening observations (separate from metrics; directly heard `01`–`07` over `0–20 s` excerpts and `08` full `62.45 s` via native FLAC audio input)**:
+  - **Audible mechanism separation**: All four kernels produce genuinely audible changes over `01-baseline`: `02` (`Sethares`) shifts cleanly onto stretched microtonal intervals while preserving tonal gravity; `03` (`Wasserstein`) is markedly smoother, rounder, and more vocal/brass-like as partials glide continuously rather than crossfading into `01`'s buzzier tone; `04` (`Sabra`) adds subtle spatial shimmer and micro-accents (smallest isolated audible delta); `05` (`Kuramoto`) loosens pulse phrasing with clear expressive rubato; `06` (`Cross-Coupled Full`) blends all four cleanly and sounds the most alive of the six arms.
+  - **Honest musical limitation**: The standalone `CrossCoupledOrchestra` synthesizer (`01`–`08`) still reads as a bright, reedy, organ/accordion-like dense synthesis etude with narrow stereo image (`corr ~0.975`) compared to `Crosstalk` or `Civilization`. Routing these four proven engines into `Crosstalk`'s 16-stem multi-instrument ensemble and 3D `AutonomousDesk` is the highest-leverage next musical upgrade. Human listening preference remains open.
 
 ## Known limitations and architectural review notes
 
+- **Standalone demo synth timbre**: As recorded in the multimodal listening study above, `CrossCoupledOrchestra` proves mathematical and audible mechanism separation cleanly, but its compact internal voices remain reedy and dense; wiring the four engines into `Crosstalk` / `render.rs` is open for Wave 3.
 - **Non-blocking code-review notes (`arch-critic`)**:
   1. `WassersteinMorphVoice::refresh_control_block` currently re-invokes
      `wasserstein_morph_1d` every 32-sample control block solely to update
@@ -208,12 +226,7 @@ and listening notes will be recorded once the studio audition lands.)*
      `drop_reunification`), `render_block` iterates only over `0..active_count`,
      so retired partial slots drop immediately at the section change rather than
      ramping smoothly to zero over the 32-sample control block.
-- **Listening audition pending**: All 6 ablation conditions and individual
-  coupling pathways are verified numerically at 48 kHz (8 bars in tests), but
-  the full-length 48 kHz listening pack, multimodal audio review, and human
-  A/B preference ratings remain pending the Wave 2 studio audition.
-- **Scope boundary**: `CrossCoupledOrchestra` uses compact internal synthesis
-  voices rather than driving the 33-voice `render.rs` symbolic-score pipeline,
-  and the four Wave-2 `extended_math.rs` kernels remain library-only pending
-  Wave 3 audio-engine wiring and $2\times$-oversampled alias audits (especially
-  for cubic hardening in `PortHamiltonianResonator`).
+- **Wave-2 extended kernels boundary**: The four Wave-2 `extended_math.rs`
+  kernels remain library-only pending Wave 3 audio-engine wiring and
+  $2\times$-oversampled alias audits (especially for cubic hardening in
+  `PortHamiltonianResonator`).

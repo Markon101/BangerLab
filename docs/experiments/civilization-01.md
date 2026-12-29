@@ -171,18 +171,38 @@ Independently verified on `main` (`ea5d15a`) via `RUSTFLAGS="-D warnings" cargo 
 | `timescale_separation_fast_carry_vs_meso_and_long_term` | Fresh founder performance #1 matches `compose_crosstalk_options` bit-for-bit (zero phantom carryover); subsequent `CarryPolicy::Continuous` vs `CarryPolicy::Reset` steers differently purely via `FastPerformanceState`; `reset_fast_state()` zeroes fast carryover while leaving `MesoMemoryState` and `EmberEcology` digest bit-identical. |
 | `full_civilization_study_proves_control_divergence_branching_and_cultural_transmission` | End-to-end `run_civilization_study` at `seed = 1729`, `rate = 12_000`: confirms `ZeroMemoryControl` parity on perf #1 and systematic divergence on perf #2 (`options_l2 > 0.01`, `master_rms > 0.005`, relational/motif/Ember > 0); confirms multi-metric `Cathedral` vs `NeonClub` divergence with exact `d(A, A) == 0` and `< 1e-12` symmetry; confirms provenance-tagged cultural transmission reduces Jaccard and relational distance; confirms `all_reloads_bit_exact` and `all_chronicles_verified`. |
 
-## Replay commands
+## Replay commands & 48 kHz listening study
 
-Library verification (landed on `main` commit `e9e57b4`):
+CLI commands (landed on `main` commit `c171133`):
 
 ```sh
-RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test civilization
+./target/release/bangerlab civilization create --dir runs/civ-founder --name founder --ensemble velvet-band --env glass-chamber --seed 1729 --rate 48000
+./target/release/bangerlab civilization perform --dir runs/civ-founder --id p1 --seed 1001 --bars 32 --no-stems
+./target/release/bangerlab civilization branch --from runs/civ-founder --to runs/civ-cathedral --name cathedral --env cathedral
+./target/release/bangerlab civilization transmit --donor runs/civ-neon --receiver runs/civ-cathedral --rate 0.65 --seed 42
+./target/release/bangerlab civilization compare --a runs/civ-cathedral --b runs/civ-neon
+./target/release/bangerlab civilization status --dir runs/civ-founder
+./target/release/bangerlab civilization study --out runs/civ-study --seed 1729 --rate 48000
 ```
 
-*(Note: Dedicated `bangerlab civilization` CLI subcommands and a full 48 kHz
-listening study under `/sdcard/Download/BangerLab/` are scheduled in Wave 2;
-replay CLI commands will be added here once the CLI wire-up and multimodal
-audition land.)*
+Library + CLI verification:
+
+```sh
+RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test civilization --test cli_living_orchestra
+```
+
+### 48 kHz Controlled Listening Study (`2026-12-29_living-orchestra`)
+
+Rendered via `bangerlab civilization study --seed 1729 --rate 48000` (`118 s` wall clock on 8-core Qualcomm Oryon, `rustc 1.100.1`, portable `--release`), linearly RMS-matched (`-16.0 dBFS` target, `-1.0 dBFS` ceiling), and exported as decode-verified 24-bit FLACs under `/sdcard/Download/BangerLab/2026-12-29_living-orchestra/` (`Study.md`, `checksums.sha256`, `metadata/civilization-study.json`).
+
+- **Quantitative metrics (48 kHz)**:
+  - Learned founder perf 2 vs. matched `ZeroMemoryControl` perf 2: `perf1_options_identical = true`, `perf2_master_rms_diff = 0.130`, `spectral_centroid_diff = 19.5 Hz`, `relational_frobenius_delta = 0.312`, `ember_operator_distance_frob = 2325.3`.
+  - `Cathedral` vs. `NeonClub` branches: `motif_jaccard_distance = 0.717`, `relational_frobenius_delta = 0.394`, `spectral_centroid_diff = 69.9 Hz`, `composite_divergence = 0.273`.
+  - Cultural transmission (`rate = 0.65`): transferred `30` motifs (`6` per musician) with retained donor provenance tags, reducing both motif Jaccard and relational Frobenius distance while preserving all bounds (`max_observed_lexicon_len = 16/16`, `max_observed_affinity_founder_l2_rel = 0.2500/0.25`, `all_reloads_bit_exact = true`, `all_chronicles_verified = true`).
+- **Multimodal listening observations (separate from metrics; directly heard full 46.85 s 24-bit FLACs `09`–`12` via native FLAC audio input)**:
+  - `09_civ_founder-learned-p2_s1729.flac` vs. `10_civ_zero-memory-ctrl-p2_s1729.flac`: both preserve studio-grade `Crosstalk` production; on identical seed and environment, the learned founder (`09`) blooms with a fuller mid-act harmonic/melodic swell and slightly shifted vocal/chime voicing compared to the reset control (`10`).
+  - `11_civ_branch-cathedral-p2_s1729.flac` vs. `12_civ_branch-neon-club-p2_s1729.flac`: clear, unmistakable lineage divergence from the same founder — `11` (`Cathedral`) opens into sweeping, cavernous choir/glass chords and stately phrasing, while `12` (`NeonClub`) locks into a tighter, drier, brighter syncopated club groove with sharper percussive snap and denser call-and-response.
+  - External Astra/Codex review (`orchestra_agents` shows local `codex` binary present, auth unverified) and human listening preference remain open.
 
 ## Known limitations and open questions
 
@@ -197,8 +217,6 @@ audition land.)*
   `chamber`, root) and consolidates personal `MotifLexicon`s and `AffinityMatrix`
   norms across performances, rather than injecting remembered lexicon motifs
   directly into `BandEcology`'s per-beat note generator.
-- **Listening evaluation pending**: Integration tests verify divergence,
-  bounds, branching, and bit-exact replay at `12 kHz` (`16` bars per
-  performance). A full `48 kHz` stereo listening study (`Cathedral` vs.
-  `NeonClub` vs. `ZeroMemoryControl` vs. `CulturalTransmission`), multimodal
-  audio audition, and human listening preference remain pending Wave 2.
+- **Human & external-critic evaluation**: Direct multimodal FLAC audition is
+  recorded above; human listening preference and independent Codex/Astra
+  critique remain open.
