@@ -185,7 +185,7 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             root_pool: [50, 48, 52, 53, 45], // D3, C3, E3, F3, A2
             kinds: [
                 Kind::AirChoir,    // VoxLead
-                Kind::PrismPluck,  // VoxTouch
+                Kind::GrandPiano,  // VoxTouch (intimate close felt-hammer accent, leaving PrismPluck to Spark!)
                 Kind::SpectralPad, // GlassPad
                 Kind::HyperGlass,  // GlassWall
                 Kind::Additive,    // GlassThread
@@ -208,8 +208,8 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             genre_spec: "hyperpop:0.70,ambient:0.15,progressive:0.15",
             root_pool: [53, 55, 50, 52, 48], // F3, G3, D3, E3, C3
             kinds: [
-                Kind::PrismPluck,  // VoxLead (warm tone cap!)
-                Kind::Orbit,       // VoxTouch
+                Kind::Formant,     // VoxLead (warm analog-saturated vocal synth, distinct from Spark PrismPluck!)
+                Kind::CrossPm,     // VoxTouch (soft glossy harmonic touch)
                 Kind::HyperGlass,  // GlassPad
                 Kind::SpectralPad, // GlassWall
                 Kind::AirChoir,    // GlassThread
@@ -224,8 +224,8 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
                 Kind::Crash,       // FxCrash
             ],
             ghost_lpf_hz: 4_400.0,
-            ghost_gain: 1.50,
-            bright_bias: -0.06, // Smooth warm analog-rounded hyperpop, avoiding 2-5 kHz harshness
+            ghost_gain: 1.42,
+            bright_bias: -0.05, // Warm analog-rounded hyperpop, avoiding 2-5 kHz harshness
             tone_cap: 0.62,
         },
         EnsembleStyle::IronChoir => EnsembleSpec {
@@ -249,7 +249,7 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             ],
             ghost_lpf_hz: 2_100.0,
             ghost_gain: 1.72, // Compensates for darker 2.1 kHz warmth LPF
-            bright_bias: -0.10,
+            bright_bias: -0.08,
             tone_cap: 0.72,
         },
         EnsembleStyle::GlassQuartet => EnsembleSpec {
@@ -257,11 +257,11 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             root_pool: [52, 50, 47, 55, 48], // E3, D3, B2, G3, C3
             kinds: [
                 Kind::ConcertGrand, // VoxLead
-                Kind::PrismPluck,   // VoxTouch
+                Kind::PrismPluck,   // VoxTouch (softened chamber pluck halo)
                 Kind::SpectralPad,  // GlassPad
                 Kind::HyperGlass,   // GlassWall
                 Kind::AirChoir,     // GlassThread
-                Kind::PrismPluck,   // SparkPluck
+                Kind::PrismPluck,   // SparkPluck (warm 0.48 tone cap + gentle 8ms attack + chorus)
                 Kind::Orbit,        // SparkOrbit
                 Kind::Reese,        // FloorBass
                 Kind::TunedDrop,    // FloorSub
@@ -315,8 +315,10 @@ fn midi_program_for(kind: Kind) -> u8 {
         Kind::ConcertGrand | Kind::GrandPiano => 0,
         Kind::FlueOrgan | Kind::PipeOrgan => 19,
         Kind::Reese | Kind::PulseBass | Kind::Bass => 38,
+        Kind::Formant => 53,
         Kind::AirChoir => 54,
         Kind::AnalogBrass => 62,
+        Kind::CrossPm => 80,
         Kind::PrismPluck | Kind::Orbit => 81,
         Kind::Cascade | Kind::WavePacket => 88,
         Kind::HyperGlass => 89,
@@ -346,39 +348,77 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
         let prog = midi_program_for(kind);
         let mut tr = match bt {
             BandTrack::VoxLead => {
-                let (gain, att, rel) = match kind {
-                    Kind::ConcertGrand => (0.54, 0.008, 0.78),
-                    Kind::PrismPluck => (0.43, 0.004, 0.72),
-                    _ => (0.56, 0.068, 0.68), // AirChoir
+                let (gain, att, rel) = match (opts.ensemble, kind) {
+                    (EnsembleStyle::GlassQuartet, Kind::ConcertGrand) => (0.58, 0.008, 0.80),
+                    (EnsembleStyle::NeonBounce, Kind::Formant) => (0.52, 0.036, 0.58),
+                    (EnsembleStyle::IronChoir, Kind::AirChoir) => (0.64, 0.052, 0.68),
+                    _ => (0.60, 0.048, 0.68), // VelvetBand intimate AirChoir
                 };
                 let mut t = make_track(bt.name(), kind, prog, gain, 0.0, att, rel);
-                t.instrument.tone = (0.49 + bb + w_bright * 0.55).clamp(0.24, spec.tone_cap);
-                t.instrument.motion = (0.46 + 0.28 * w).clamp(0.30, 0.86);
-                t.hpf_hz = if kind == Kind::ConcertGrand { 115.0 } else { 145.0 };
+                let vox_base_tone = if is_iron {
+                    0.58
+                } else if is_neon {
+                    0.54
+                } else {
+                    0.54
+                };
+                t.instrument.tone = (vox_base_tone + bb * 0.5 + w_bright * 0.55)
+                    .clamp(0.26, spec.tone_cap);
+                t.instrument.motion = (0.48 + 0.28 * w).clamp(0.32, 0.86);
+                t.hpf_hz = if kind == Kind::ConcertGrand {
+                    115.0
+                } else if is_iron {
+                    175.0
+                } else {
+                    155.0
+                };
                 t.delay = 0.16 + 0.08 * opts.space;
-                t.air = if is_neon { 0.18 } else { 0.28 };
+                t.air = if is_iron {
+                    0.42
+                } else if is_neon {
+                    0.35
+                } else if is_quartet {
+                    0.34
+                } else {
+                    0.38
+                };
                 if is_neon {
-                    t.drive = 0.09; // Warm analog saturation rounding on PrismPluck lead
+                    t.drive = 0.14; // Lush warm analog-saturated formant vocal lead
+                    t.chorus = 0.18;
+                } else if is_iron {
+                    t.drive = 0.08;
                 }
                 t
             }
             BandTrack::VoxTouch => {
-                let (gain, att, rel) = match kind {
-                    Kind::GrandPiano => (0.24, 0.004, 0.58),
-                    Kind::Orbit => (0.22, 0.012, 0.52),
-                    _ => (0.22, 0.004, 0.74), // PrismPluck
+                let (gain, att, rel) = match (opts.ensemble, kind) {
+                    (EnsembleStyle::VelvetBand, Kind::GrandPiano) => (0.24, 0.004, 0.56),
+                    (EnsembleStyle::IronChoir, Kind::GrandPiano) => (0.26, 0.004, 0.58),
+                    (EnsembleStyle::NeonBounce, Kind::CrossPm) => (0.21, 0.012, 0.44),
+                    (EnsembleStyle::GlassQuartet, Kind::PrismPluck) => (0.17, 0.012, 0.70),
+                    _ => (0.22, 0.006, 0.68),
                 };
                 let mut t = make_track(bt.name(), kind, prog, gain, -0.14, att, rel);
-                t.instrument.tone = (0.48 + bb + w_bright * 0.50).clamp(0.26, spec.tone_cap);
-                t.instrument.motion = (0.44 + 0.30 * w).clamp(0.28, 0.84);
-                t.hpf_hz = 220.0;
-                t.delay = 0.16;
-                t.air = if is_neon { 0.16 } else { 0.24 };
+                let touch_cap = if is_quartet {
+                    0.46
+                } else if is_neon {
+                    0.52
+                } else {
+                    spec.tone_cap
+                };
+                t.instrument.tone = (0.46 + bb + w_bright * 0.45).clamp(0.24, touch_cap);
+                t.instrument.motion = (0.42 + 0.28 * w).clamp(0.28, 0.82);
+                t.hpf_hz = if kind == Kind::GrandPiano { 205.0 } else { 235.0 };
+                t.delay = 0.15;
+                if is_quartet {
+                    t.chorus = 0.24;
+                }
+                t.air = if is_iron { 0.26 } else { 0.20 };
                 t
             }
             BandTrack::GlassPad => {
                 let (gain, att, rel) = match kind {
-                    Kind::AnalogBrass => (0.27, 0.24, 1.25),
+                    Kind::AnalogBrass => (0.26, 0.24, 1.25),
                     Kind::HyperGlass => (0.27, 0.24, 1.32),
                     _ => (0.26, 0.34, 1.40), // SpectralPad
                 };
@@ -391,8 +431,20 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
                 t.instrument.tone = (0.44 + bb * 0.8 + w_bright * 0.65).clamp(0.22, pad_cap);
                 t.instrument.motion = (0.42 + 0.38 * w).clamp(0.28, 0.88);
                 t.chorus = 0.40;
-                t.hpf_hz = 210.0;
-                t.duck = if is_quartet { 0.30 } else { 0.40 };
+                t.hpf_hz = if is_iron {
+                    280.0
+                } else if is_neon {
+                    260.0
+                } else {
+                    250.0
+                };
+                t.duck = if is_iron {
+                    0.72
+                } else if is_neon {
+                    0.70
+                } else {
+                    0.66
+                };
                 t.air = if is_iron { 0.16 } else { 0.22 };
                 if kind == Kind::AnalogBrass {
                     t.drive = 0.12;
@@ -401,16 +453,28 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
             }
             BandTrack::GlassWall => {
                 let (gain, att, rel) = match kind {
-                    Kind::SpectralPad => (0.31, 0.28, 1.38),
-                    _ => (0.32, 0.20, 1.32), // HyperGlass
+                    Kind::SpectralPad => (0.30, 0.28, 1.38),
+                    _ => (0.30, 0.20, 1.32), // HyperGlass
                 };
                 let mut t = make_track(bt.name(), kind, prog, gain, -0.08, att, rel);
                 t.instrument.tone = (0.47 + bb + w_bright * 0.80).clamp(0.24, spec.tone_cap);
                 t.instrument.motion = (0.38 + 0.42 * w).clamp(0.28, 0.88);
                 t.chorus = 0.36;
-                t.hpf_hz = 165.0;
-                t.duck = if is_quartet { 0.34 } else { 0.46 };
-                t.air = if is_neon { 0.16 } else { 0.24 };
+                t.hpf_hz = if is_iron {
+                    265.0
+                } else if is_neon {
+                    245.0
+                } else {
+                    240.0
+                };
+                t.duck = if is_iron {
+                    0.74
+                } else if is_quartet {
+                    0.66
+                } else {
+                    0.68
+                };
+                t.air = if is_neon { 0.16 } else { 0.22 };
                 if is_neon || is_iron {
                     t.drive = 0.08;
                 }
@@ -418,43 +482,57 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
             }
             BandTrack::GlassThread => {
                 let (gain, att, rel) = match kind {
-                    Kind::FlueOrgan => (0.36, 0.026, 0.46),
-                    Kind::AirChoir => (0.42, 0.072, 0.72),
-                    _ => (0.40, 0.14, 0.78), // Additive
+                    Kind::FlueOrgan => (0.46, 0.022, 0.46),
+                    Kind::AirChoir => (0.44, 0.064, 0.72),
+                    _ => (0.43, 0.12, 0.78), // Additive
                 };
-                let mut t = make_track(bt.name(), kind, prog, gain, 0.20, att, rel);
-                t.instrument.tone = (0.48 + bb + w_bright * 0.75).clamp(0.24, spec.tone_cap);
+                let mut t = make_track(bt.name(), kind, prog, gain, 0.22, att, rel);
+                let thread_base_tone = if is_iron { 0.58 } else { 0.52 };
+                t.instrument.tone = (thread_base_tone + bb * 0.5 + w_bright * 0.70)
+                    .clamp(0.26, spec.tone_cap);
                 t.instrument.motion = (0.44 + 0.34 * w).clamp(0.28, 0.86);
-                t.hpf_hz = 190.0;
-                t.chorus = 0.28;
+                t.hpf_hz = if is_iron { 235.0 } else { 215.0 };
+                t.chorus = 0.26;
                 t.delay = 0.20 + 0.06 * opts.space;
-                t.air = 0.22;
+                t.air = if is_iron { 0.36 } else { 0.30 };
                 t
             }
             BandTrack::SparkPluck => {
-                let (gain, att, rel) = match kind {
-                    Kind::Cascade => (0.34, 0.024, 0.82),
-                    _ => (0.33, 0.004, 0.88), // PrismPluck
+                let (gain, att, rel) = match (opts.ensemble, kind) {
+                    (EnsembleStyle::GlassQuartet, Kind::PrismPluck) => (0.31, 0.008, 0.84),
+                    (_, Kind::Cascade) => (0.36, 0.024, 0.82),
+                    _ => (0.34, 0.004, 0.86), // PrismPluck
                 };
-                let mut t = make_track(bt.name(), kind, prog, gain, 0.26, att, rel);
-                t.instrument.tone = (0.50 + bb + w_bright * 0.85).clamp(0.26, spec.tone_cap);
+                let mut t = make_track(bt.name(), kind, prog, gain, 0.28, att, rel);
+                let spark_cap = if is_quartet { 0.48 } else { spec.tone_cap };
+                t.instrument.tone = (0.48 + bb + w_bright * 0.80).clamp(0.26, spark_cap);
                 t.instrument.motion = (0.46 + 0.38 * w).clamp(0.30, 0.88);
-                t.hpf_hz = 220.0;
+                t.hpf_hz = 225.0;
                 t.delay = 0.22 + 0.08 * opts.space;
-                t.air = if is_neon { 0.18 } else { 0.26 };
+                if is_quartet {
+                    t.chorus = 0.28; // Softens transient sheen into chamber elegance
+                }
+                t.air = if is_neon {
+                    0.22
+                } else if is_quartet {
+                    0.18
+                } else {
+                    0.26
+                };
                 if is_neon {
-                    t.drive = 0.08;
+                    t.drive = 0.06;
                 }
                 t
             }
             BandTrack::SparkOrbit => {
                 let (gain, att, rel) = match kind {
-                    Kind::WavePacket => (0.18 + 0.14 * w, 0.018, 0.86),
-                    Kind::Cascade => (0.18 + 0.14 * w, 0.028, 0.78),
-                    _ => (0.16 + 0.14 * w, 0.016, 0.76), // Orbit
+                    Kind::WavePacket => (0.20 + 0.14 * w, 0.018, 0.86),
+                    Kind::Cascade => (0.19 + 0.14 * w, 0.028, 0.78),
+                    _ => (0.17 + 0.14 * w, 0.016, 0.76), // Orbit
                 };
                 let mut t = make_track(bt.name(), kind, prog, gain, -0.32, att, rel);
-                t.instrument.tone = (0.46 + bb + w_bright * 0.95).clamp(0.26, spec.tone_cap);
+                let orbit_cap = if is_quartet { 0.56 } else { spec.tone_cap };
+                t.instrument.tone = (0.46 + bb + w_bright * 0.90).clamp(0.26, orbit_cap);
                 t.instrument.motion = (0.42 + 0.44 * w).clamp(0.30, 0.90);
                 t.hpf_hz = 260.0;
                 t.chorus = 0.32 + 0.14 * w;
@@ -470,7 +548,7 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
                 let mut t = make_track(bt.name(), kind, prog, gain, 0.0, att, rel);
                 t.instrument.tone = tone;
                 t.instrument.motion = 0.32 + 0.18 * w;
-                t.duck = if is_quartet { 0.40 } else { 0.56 };
+                t.duck = if is_quartet { 0.44 } else { 0.58 };
                 t.drive = if is_iron { 0.20 } else { 0.12 };
                 t
             }
@@ -484,31 +562,78 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
                 t
             }
             BandTrack::PulseKick => {
-                let mut t = make_track(bt.name(), kind, 0, 0.70, 0.0, 0.001, 0.34);
-                t.instrument.tone = if is_neon {
-                    0.56
-                } else if is_iron {
-                    0.50
-                } else {
-                    0.54
+                let (gain, att, rel, tone, motion, drive) = match opts.ensemble {
+                    // Deep warm sub-rounded neo-soul kick
+                    EnsembleStyle::VelvetBand => (0.72, 0.0015, 0.36, 0.44, 0.58, 0.06),
+                    // Tight snappy UKG punch kick
+                    EnsembleStyle::NeonBounce => (0.72, 0.001, 0.22, 0.66, 0.44, 0.10),
+                    // Huge cavernous saturated industrial kick
+                    EnsembleStyle::IronChoir => (0.76, 0.001, 0.40, 0.52, 0.64, 0.22),
+                    // Soft organic chamber-electronic kick
+                    EnsembleStyle::GlassQuartet => (0.58, 0.002, 0.30, 0.38, 0.48, 0.0),
                 };
+                let mut t = make_track(bt.name(), kind, 0, gain, 0.0, att, rel);
+                t.instrument.tone = tone;
+                t.instrument.motion = motion;
+                t.drive = drive;
                 t
             }
             BandTrack::PulseSnare => {
-                let (gain, rel, tone) = if kind == Kind::GatedSnare {
-                    (0.58, 0.42, 0.56)
-                } else {
-                    (0.52, 0.28, if is_neon { 0.54 } else { 0.58 })
+                let (gain, att, rel, tone, motion, drive, reverb, space, hpf) = match opts.ensemble
+                {
+                    // Dusty warm soft-reverb snare
+                    EnsembleStyle::VelvetBand => {
+                        (0.50, 0.0015, 0.30, 0.48, 0.50, 0.0, 0.38, 0.14, 135.0)
+                    }
+                    // Crisp dry-punchy UKG snare
+                    EnsembleStyle::NeonBounce => {
+                        (0.54, 0.001, 0.22, 0.64, 0.56, 0.14, 0.18, 0.10, 160.0)
+                    }
+                    // Cavernous industrial GatedSnare
+                    EnsembleStyle::IronChoir => {
+                        (0.58, 0.001, 0.44, 0.54, 0.62, 0.18, 0.48, 0.22, 120.0)
+                    }
+                    // Delicate organic rim-like chamber snare
+                    EnsembleStyle::GlassQuartet => {
+                        (0.44, 0.002, 0.26, 0.46, 0.42, 0.0, 0.42, 0.18, 180.0)
+                    }
                 };
-                let mut t = make_track(bt.name(), kind, prog, gain, 0.02, 0.001, rel);
+                let mut t = make_track(bt.name(), kind, prog, gain, 0.02, att, rel);
                 t.instrument.tone = tone;
-                t.space = 0.18;
+                t.instrument.motion = motion;
+                t.drive = drive;
+                t.reverb = reverb;
+                t.space = space;
+                t.hpf_hz = hpf;
                 t
             }
             BandTrack::PulseHat => {
-                let mut t = make_track(bt.name(), kind, prog, 0.19, -0.22, 0.001, 0.11);
-                t.instrument.tone = if is_neon { 0.54 } else { 0.60 };
-                t.space = 0.14;
+                let (gain, att, rel, tone, motion, drive, reverb, space, hpf) = match opts.ensemble
+                {
+                    // Airy muted neo-soul hats
+                    EnsembleStyle::VelvetBand => {
+                        (0.18, 0.0015, 0.10, 0.48, 0.32, 0.0, 0.18, 0.14, 420.0)
+                    }
+                    // Bright skippy tight UKG hats
+                    EnsembleStyle::NeonBounce => {
+                        (0.20, 0.001, 0.085, 0.64, 0.38, 0.0, 0.08, 0.12, 520.0)
+                    }
+                    // Metallic dark industrial hats
+                    EnsembleStyle::IronChoir => {
+                        (0.19, 0.001, 0.13, 0.44, 0.46, 0.12, 0.26, 0.16, 380.0)
+                    }
+                    // Soft brushed chamber whisper hats
+                    EnsembleStyle::GlassQuartet => {
+                        (0.16, 0.002, 0.12, 0.48, 0.30, 0.0, 0.34, 0.16, 460.0)
+                    }
+                };
+                let mut t = make_track(bt.name(), kind, prog, gain, -0.22, att, rel);
+                t.instrument.tone = tone;
+                t.instrument.motion = motion;
+                t.drive = drive;
+                t.reverb = reverb;
+                t.space = space;
+                t.hpf_hz = hpf;
                 t
             }
             BandTrack::FxRiser => {
@@ -569,6 +694,99 @@ struct LiveEvent {
     seed: u64,
 }
 
+/// Lightweight strictly-causal 4-line orthogonal Walsh-Hadamard FDN room reverb for per-track
+/// percussion character (dusty room, tight UKG punch, cavernous industrial hall, organic chamber).
+struct TrackReverb {
+    lines: [Vec<f64>; 4],
+    cursor: [usize; 4],
+    decay: [f64; 4],
+    damp: [f64; 4],
+    damp_c: f64,
+    hpf: [f64; 4],
+    hpf_c: f64,
+    wet: f64,
+}
+
+impl TrackReverb {
+    fn new(rate: u32, amount: f32, damp_hz: f64) -> Self {
+        let sr = f64::from(rate.clamp(8_000, 192_000));
+        let amt = f64::from(amount.clamp(0.0, 1.0));
+        const DELAY_MS: [f64; 4] = [19.7, 27.1, 35.3, 44.9];
+        let t60 = 0.55 + 1.55 * amt;
+        const LN_1000: f64 = 6.907_755_278_982_137;
+        let lens = DELAY_MS.map(|ms| ((ms * 0.001 * sr).round() as usize).max(16));
+        let lines = lens.map(|n| vec![0.0_f64; n]);
+        let decay = lens.map(|n| (-LN_1000 * n as f64 / (t60 * sr)).exp());
+        let damp_c = 1.0 - (-std::f64::consts::TAU * damp_hz.min(0.42 * sr) / sr).exp();
+        let hpf_c = 1.0 - (-std::f64::consts::TAU * 240.0_f64.min(0.35 * sr) / sr).exp();
+        Self {
+            lines,
+            cursor: [0; 4],
+            decay,
+            damp: [0.0; 4],
+            damp_c,
+            hpf: [0.0; 4],
+            hpf_c,
+            wet: 0.60 * amt,
+        }
+    }
+
+    #[inline]
+    fn process(&mut self, sample: &mut Stereo) {
+        let in_l = if sample[0].is_finite() {
+            f64::from(sample[0])
+        } else {
+            0.0
+        };
+        let in_r = if sample[1].is_finite() {
+            f64::from(sample[1])
+        } else {
+            0.0
+        };
+
+        let mut y = [0.0_f64; 4];
+        for i in 0..4 {
+            let tap = self.lines[i][self.cursor[i]];
+            self.hpf[i] += self.hpf_c * (tap - self.hpf[i]);
+            if self.hpf[i].abs() < 1e-24 {
+                self.hpf[i] = 0.0;
+            }
+            let hp = tap - self.hpf[i];
+            self.damp[i] += self.damp_c * (hp - self.damp[i]);
+            if self.damp[i].abs() < 1e-24 {
+                self.damp[i] = 0.0;
+            }
+            y[i] = self.damp[i] * self.decay[i];
+        }
+
+        // 4x4 orthogonal Walsh-Hadamard feedback matrix
+        let m0 = 0.5 * (y[0] + y[1] + y[2] + y[3]);
+        let m1 = 0.5 * (y[0] - y[1] + y[2] - y[3]);
+        let m2 = 0.5 * (y[0] + y[1] - y[2] - y[3]);
+        let m3 = 0.5 * (y[0] - y[1] - y[2] + y[3]);
+
+        let next = [
+            m0 + 0.55 * in_l,
+            m1 + 0.55 * in_r,
+            m2 - 0.55 * in_l,
+            m3 - 0.55 * in_r,
+        ];
+        for i in 0..4 {
+            let v = next[i].clamp(-8.0, 8.0);
+            self.lines[i][self.cursor[i]] = if v.abs() < 1e-24 { 0.0 } else { v };
+            self.cursor[i] += 1;
+            if self.cursor[i] == self.lines[i].len() {
+                self.cursor[i] = 0;
+            }
+        }
+
+        let rev_l = 0.45 * (y[0] + y[2]) + 0.20 * (y[1] - y[3]);
+        let rev_r = 0.45 * (y[1] + y[3]) + 0.20 * (y[2] - y[0]);
+        sample[0] += (self.wet * rev_l) as f32;
+        sample[1] += (self.wet * rev_r) as f32;
+    }
+}
+
 struct LiveTrackEngine {
     instrument: Instrument,
     gain: Stereo,
@@ -592,6 +810,7 @@ struct LiveTrackEngine {
     chorus: Option<Chorus>,
     delay_fx: Option<PingPongDelay>,
     air_shelf: Option<AirShelf>,
+    reverb_fx: Option<TrackReverb>,
     piano_board: Option<PianoBoard>,
 }
 
@@ -651,6 +870,10 @@ impl LiveTrackEngine {
             delay_fx: (track.delay > 0.0)
                 .then(|| PingPongDelay::new(rate, score.tempo_us, track.delay)),
             air_shelf: (track.air > 0.0).then(|| AirShelf::new(rate, track.air)),
+            reverb_fx: (track.reverb > 0.0).then(|| {
+                let damp_hz = 2_600.0 + 3_400.0 * f64::from(track.instrument.tone);
+                TrackReverb::new(rate, track.reverb, damp_hz)
+            }),
             piano_board: (track.instrument.kind == Kind::ConcertGrand).then(|| {
                 PianoBoard::new(
                     rate,
@@ -815,6 +1038,9 @@ impl LiveTrackEngine {
             if let Some(air_shelf) = &mut self.air_shelf {
                 air_shelf.process(sample);
             }
+            if let Some(reverb_fx) = &mut self.reverb_fx {
+                reverb_fx.process(sample);
+            }
             if ring_len > 0 {
                 let first = if self.cursor >= self.tap {
                     self.cursor - self.tap
@@ -966,10 +1192,11 @@ fn commit_beat_events(
             0.5
         };
         if ev.target == ControlTarget::Tone {
-            let cap = if ensemble == EnsembleStyle::IronChoir && ev.track == BandTrack::GlassPad {
-                tone_cap.min(0.56)
-            } else {
-                tone_cap
+            let cap = match (ensemble, ev.track) {
+                (EnsembleStyle::IronChoir, BandTrack::GlassPad) => tone_cap.min(0.54),
+                (EnsembleStyle::NeonBounce, BandTrack::VoxLead) => tone_cap.min(0.62),
+                (EnsembleStyle::GlassQuartet, BandTrack::SparkPluck) => tone_cap.min(0.48),
+                _ => tone_cap,
             };
             val = val.min(cap);
         }
