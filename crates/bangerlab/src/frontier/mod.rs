@@ -1,5 +1,6 @@
 //! Opt-in Frontier Mathematical Synthesis experiments.
 pub mod equation;
+pub mod lab_math;
 pub mod primitives;
 
 use crate::{
