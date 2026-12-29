@@ -19,6 +19,7 @@ pub mod render;
 pub mod rng;
 pub mod sampler;
 pub mod scatter;
+pub mod unified_graph;
 
 use serde::{de::DeserializeOwned, Serialize};
 use std::{error::Error, io, path::Path};
