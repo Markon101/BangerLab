@@ -705,3 +705,219 @@ fn semantic_queries_causal_paths_deterministic_mutation_and_equation_backend() {
         );
     }
 }
+
+#[test]
+fn rate_convert_downsampling_latches_strictly_on_beat_and_bar_transitions() {
+    let seed = 31415u64;
+    let rate = 48_000u32;
+    let horizon_frames = 192_000u64; // 4.0 s = 2 bars = 8 beats at 120 BPM, 4/4.
+
+    let build_latch_spec = |block_frames: u32| {
+        let mut spec = build_vertical_slice_spec(seed, 0.85).expect("base spec");
+        spec.bpm = 120.0;
+        spec.meter = [4, 4];
+        spec.block_frames = block_frames;
+        for node in &mut spec.nodes {
+            match &mut node.config {
+                UnifiedNodeConfig::ScoreSource {
+                    block_frames: bf, ..
+                }
+                | UnifiedNodeConfig::MathKernel {
+                    block_frames: bf, ..
+                }
+                | UnifiedNodeConfig::DspVoice {
+                    block_frames: bf, ..
+                }
+                | UnifiedNodeConfig::SpectralObserver {
+                    block_frames: bf, ..
+                } => *bf = block_frames,
+                UnifiedNodeConfig::CausalDelay { rate: r, .. }
+                | UnifiedNodeConfig::MemorySlot { rate: r, .. } => {
+                    *r = ExecRate::ControlBlock(block_frames);
+                }
+                _ => {}
+            }
+        }
+        spec.nodes.push(UnifiedNodeSpec {
+            id: "beat_latch".into(),
+            config: UnifiedNodeConfig::RateConvert {
+                domain: PortDomain::Control,
+                unit: SignalUnit::Normalized,
+                from_rate: ExecRate::ControlBlock(block_frames),
+                to_rate: ExecRate::Beat,
+            },
+        });
+        spec.nodes.push(UnifiedNodeSpec {
+            id: "beat_mem".into(),
+            config: UnifiedNodeConfig::MemorySlot {
+                capacity: 16,
+                decay: 0.9,
+                rate: ExecRate::Beat,
+            },
+        });
+        spec.nodes.push(UnifiedNodeSpec {
+            id: "bar_latch".into(),
+            config: UnifiedNodeConfig::RateConvert {
+                domain: PortDomain::Control,
+                unit: SignalUnit::Normalized,
+                from_rate: ExecRate::ControlBlock(block_frames),
+                to_rate: ExecRate::Bar,
+            },
+        });
+        spec.nodes.push(UnifiedNodeSpec {
+            id: "bar_mem".into(),
+            config: UnifiedNodeConfig::MemorySlot {
+                capacity: 16,
+                decay: 0.9,
+                rate: ExecRate::Bar,
+            },
+        });
+        spec.edges.push(UnifiedEdgeSpec {
+            from_node: "math_kernel".into(),
+            from_port: "tone_mod".into(),
+            to_node: "beat_latch".into(),
+            to_port: "in".into(),
+            gain: 1.0,
+        });
+        spec.edges.push(UnifiedEdgeSpec {
+            from_node: "beat_latch".into(),
+            from_port: "out".into(),
+            to_node: "beat_mem".into(),
+            to_port: "ctrl_in".into(),
+            gain: 1.0,
+        });
+        spec.edges.push(UnifiedEdgeSpec {
+            from_node: "math_kernel".into(),
+            from_port: "tone_mod".into(),
+            to_node: "bar_latch".into(),
+            to_port: "in".into(),
+            gain: 1.0,
+        });
+        spec.edges.push(UnifiedEdgeSpec {
+            from_node: "bar_latch".into(),
+            from_port: "out".into(),
+            to_node: "bar_mem".into(),
+            to_port: "ctrl_in".into(),
+            gain: 1.0,
+        });
+        spec
+    };
+
+    fn control_val(
+        g: &bangerlab::unified_graph::CompiledUnifiedGraph,
+        node: &str,
+        port: &str,
+    ) -> f64 {
+        match g.node_output(node, port) {
+            Some(PortValue::Control(v)) => *v,
+            other => panic!("expected Control output for {node}.{port}, got {other:?}"),
+        }
+    }
+
+    let mut uninterrupted_128 = Vec::new();
+    for block_frames in [64u32, 128u32, 256u32] {
+        let spec = build_latch_spec(block_frames);
+        let mut graph = spec.compile(rate, seed).expect("compile latch graph");
+        let n_blocks = (horizon_frames / u64::from(block_frames)) as usize;
+
+        let mut prev_beat: Option<u64> = None;
+        let mut prev_bar: Option<u64> = None;
+        let mut held_beat = 0.0f64;
+        let mut held_bar = 0.0f64;
+        let mut beat_latches = 0usize;
+        let mut bar_latches = 0usize;
+        let mut ignored_upstream_changes = 0usize;
+
+        for _ in 0..n_blocks {
+            let t = graph.time();
+            graph.step_block().expect("step block");
+            let upstream = control_val(&graph, "math_kernel", "tone_mod");
+            let beat_out = control_val(&graph, "beat_latch", "out");
+            let bar_out = control_val(&graph, "bar_latch", "out");
+
+            if prev_beat != Some(t.beat) {
+                assert_eq!(
+                    beat_out.to_bits(),
+                    upstream.to_bits(),
+                    "block_frames={block_frames}: beat_latch must update on beat transition {} -> {}",
+                    prev_beat.map_or("init".into(), |b| b.to_string()),
+                    t.beat
+                );
+                held_beat = beat_out;
+                prev_beat = Some(t.beat);
+                beat_latches += 1;
+            } else {
+                assert_eq!(
+                    beat_out.to_bits(),
+                    held_beat.to_bits(),
+                    "block_frames={block_frames}: beat_latch changed mid-beat at frame {} (beat {})",
+                    t.sample_frame,
+                    t.beat
+                );
+                if upstream.to_bits() != held_beat.to_bits() {
+                    ignored_upstream_changes += 1;
+                }
+            }
+
+            if prev_bar != Some(t.bar) {
+                assert_eq!(
+                    bar_out.to_bits(),
+                    upstream.to_bits(),
+                    "block_frames={block_frames}: bar_latch must update on bar transition {} -> {}",
+                    prev_bar.map_or("init".into(), |b| b.to_string()),
+                    t.bar
+                );
+                held_bar = bar_out;
+                prev_bar = Some(t.bar);
+                bar_latches += 1;
+            } else {
+                assert_eq!(
+                    bar_out.to_bits(),
+                    held_bar.to_bits(),
+                    "block_frames={block_frames}: bar_latch changed mid-bar at frame {} (bar {})",
+                    t.sample_frame,
+                    t.bar
+                );
+            }
+
+            if block_frames == 128 {
+                uninterrupted_128.push((beat_out.to_bits(), bar_out.to_bits()));
+            }
+        }
+
+        assert_eq!(
+            beat_latches, 8,
+            "block_frames={block_frames}: expected 8 beat latches across 2 bars"
+        );
+        assert_eq!(
+            bar_latches, 2,
+            "block_frames={block_frames}: expected 2 bar latches across 2 bars"
+        );
+        assert!(
+            ignored_upstream_changes > n_blocks / 4,
+            "block_frames={block_frames}: expected non-vacuous mid-beat upstream changes, got {ignored_upstream_changes}"
+        );
+    }
+
+    // Mid-beat checkpoint/restore preserves last_latched_index without spurious re-latching.
+    let spec_128 = build_latch_spec(128);
+    let mut paused = spec_128.compile(rate, seed).expect("compile paused");
+    paused.render_blocks(50).expect("render pre-checkpoint");
+    assert_eq!(paused.time().beat, 0);
+    let ckpt = paused.checkpoint().expect("checkpoint mid-beat");
+    let ckpt_json = serde_json::to_string(&ckpt).expect("serialize ckpt");
+    let restored_ckpt = serde_json::from_str(&ckpt_json).expect("deserialize ckpt");
+
+    let mut resumed = spec_128.compile(rate, seed).expect("compile resumed");
+    resumed.restore(&restored_ckpt).expect("restore ckpt");
+    for block_idx in 50..300 {
+        resumed.step_block().expect("step resumed");
+        let beat_bits = control_val(&resumed, "beat_latch", "out").to_bits();
+        let bar_bits = control_val(&resumed, "bar_latch", "out").to_bits();
+        assert_eq!(
+            (beat_bits, bar_bits),
+            uninterrupted_128[block_idx],
+            "mid-beat checkpoint/restore diverged at block {block_idx}"
+        );
+    }
+}

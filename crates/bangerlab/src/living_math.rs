@@ -867,6 +867,7 @@ pub struct WassersteinMorphVoice {
     osc_pan_l: [f64; MAX_MORPH_PATHS],
     osc_pan_r: [f64; MAX_MORPH_PATHS],
     active_count: usize,
+    render_count: usize,
     samples_until_ctrl: usize,
     ctrl_step_len: usize,
     // Gentle DC blocker
@@ -923,6 +924,7 @@ impl WassersteinMorphVoice {
             osc_pan_l: [FRAC_PI_4.cos(); MAX_MORPH_PATHS],
             osc_pan_r: [FRAC_PI_4.sin(); MAX_MORPH_PATHS],
             active_count: 0,
+            render_count: 0,
             samples_until_ctrl: 0,
             ctrl_step_len: VOICE_CTRL_BLOCK,
             dc_coeff: 1.0 - (-TAU * 12.0 / rate_f).exp(),
@@ -1103,6 +1105,7 @@ impl WassersteinMorphVoice {
                         && (plan_mean - ref_mean).abs() <= 1e-6 * ref_mean.max(1.0),
                     "WassersteinMorphVoice: transport plan diverged from lab_math::wasserstein_morph_1d",
                 )?;
+                self.last_mass_sum = ref_mass;
 
                 self.paths.clear();
                 let n = raw_paths.len();
@@ -1181,8 +1184,14 @@ impl WassersteinMorphVoice {
                     }
                 }
                 self.active_count = self.paths.len();
+                self.render_count = if initialize_phases {
+                    self.active_count
+                } else {
+                    self.render_count.max(self.active_count)
+                };
             }
             MorphMode::LinearCrossfadeControl => {
+                self.last_mass_sum = 1.0;
                 // Source partials stay fixed at `f_a`, target partials fixed at `f_b`.
                 self.paths.clear();
                 let na = self.spec_a.freqs.len().min(MAX_MORPH_PATHS / 2);
@@ -1238,7 +1247,15 @@ impl WassersteinMorphVoice {
                     }
                 }
                 self.active_count = self.paths.len();
+                self.render_count = if initialize_phases {
+                    self.active_count
+                } else {
+                    self.render_count.max(self.active_count)
+                };
             }
+        }
+        if !initialize_phases {
+            self.samples_until_ctrl = 0;
         }
         Ok(())
     }
@@ -1260,20 +1277,6 @@ impl WassersteinMorphVoice {
         }
         let t = self.morph.clamp(0.0, 1.0);
         let pitch_scale = self.pitch_hz / self.base_hz;
-
-        // Authoritative 1D Wasserstein transport query directly from `lab_math`.
-        if self.mode == MorphMode::WassersteinTransport {
-            let morphed = wasserstein_morph_1d(
-                &self.spec_a.freqs,
-                &self.spec_a.powers,
-                &self.spec_b.freqs,
-                &self.spec_b.powers,
-                t,
-            )?;
-            self.last_mass_sum = morphed.iter().map(|&(_, m)| m).sum();
-        } else {
-            self.last_mass_sum = 1.0;
-        }
 
         let pan_ang = (self.pan + 1.0) * FRAC_PI_4;
         let voice_l = pan_ang.cos() * std::f64::consts::SQRT_2;
@@ -1368,16 +1371,33 @@ impl WassersteinMorphVoice {
             self.osc_pan_r[k] = path.pan_r * voice_r;
         }
 
-        // Zero any inactive slots smoothly.
+        // Zero or smoothly ramp down any inactive/retired slots over the control block.
+        let mut max_render = n;
         for k in n..MAX_MORPH_PATHS {
             if snap_amps {
                 self.cur_amp[k] = 0.0;
                 self.amp_step[k] = 0.0;
-            } else {
+                self.dphi[k] = 0.0;
+                self.step_s[k] = 0.0;
+                self.step_c[k] = 1.0;
+            } else if self.cur_amp[k].abs() > 1e-12 {
                 self.amp_step[k] = -self.cur_amp[k] * inv_block;
+                let (s, c) = self.phase[k].sin_cos();
+                self.osc_s[k] = s;
+                self.osc_c[k] = c;
+                let (ss, sc) = self.dphi[k].sin_cos();
+                self.step_s[k] = ss;
+                self.step_c[k] = sc;
+                max_render = k + 1;
+            } else {
+                self.cur_amp[k] = 0.0;
+                self.amp_step[k] = 0.0;
+                self.dphi[k] = 0.0;
+                self.step_s[k] = 0.0;
+                self.step_c[k] = 1.0;
             }
-            self.dphi[k] = 0.0;
         }
+        self.render_count = if snap_amps { n } else { max_render };
 
         self.last_l2_sq = l2_sq;
         if p_norm_sum > 1e-15 {
@@ -1399,12 +1419,12 @@ impl WassersteinMorphVoice {
                 self.refresh_control_block(false)?;
             }
             let step = (total - cursor).min(self.samples_until_ctrl);
-            let n = self.active_count.min(MAX_MORPH_PATHS);
+            let render_n = self.render_count.min(MAX_MORPH_PATHS);
 
             for frame in &mut out[cursor..cursor + step] {
                 let mut sum_l = 0.0_f64;
                 let mut sum_r = 0.0_f64;
-                for k in 0..n {
+                for k in 0..render_n {
                     let a = self.cur_amp[k];
                     let y = self.osc_s[k] * a;
                     sum_l += y * self.osc_pan_l[k];
@@ -1426,7 +1446,7 @@ impl WassersteinMorphVoice {
             }
 
             let step_f = step as f64;
-            for k in 0..n {
+            for k in 0..render_n {
                 self.phase[k] = (self.phase[k] + self.dphi[k] * step_f).rem_euclid(TAU);
             }
 

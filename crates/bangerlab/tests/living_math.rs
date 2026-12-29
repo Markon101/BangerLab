@@ -462,6 +462,98 @@ fn wasserstein_morph_phase_continuity_l2_balance_and_centroid_trajectory_vs_line
     assert!(stereo_rms(&hi_buf).is_finite());
 }
 
+#[test]
+fn wasserstein_morph_caches_mass_sum_and_smoothly_ramps_retired_partials() {
+    let rate = 48_000u32;
+    let base_hz = 220.0;
+    let rich_a = TimbreSpectrum::preset(SpectralPreset::Saw, base_hz).unwrap();
+    let rich_b = TimbreSpectrum::preset(SpectralPreset::Glass, base_hz).unwrap();
+    let sparse_a = TimbreSpectrum::from_powers(&[base_hz, base_hz * 2.0], &[0.65, 0.35]).unwrap();
+    let sparse_b = TimbreSpectrum::from_powers(&[base_hz, base_hz * 3.0], &[0.55, 0.45]).unwrap();
+
+    for mode in [
+        MorphMode::WassersteinTransport,
+        MorphMode::LinearCrossfadeControl,
+    ] {
+        let mut voice =
+            WassersteinMorphVoice::new(rate, base_hz, rich_a.clone(), rich_b.clone(), mode, 1337)
+                .unwrap();
+        let before_paths = voice.telemetry().active_paths;
+        assert!(
+            before_paths >= 12,
+            "expected rich spectrum with >= 12 active paths in {mode:?}, got {before_paths}"
+        );
+
+        // Sweep morph across multiple control blocks and verify cached mass sum stays invariant.
+        let mut scratch = vec![[0.0_f32; 2]; 128];
+        for &t in &[0.0, 0.25, 0.5, 0.75, 1.0] {
+            voice.set_morph(t).unwrap();
+            voice.render_block(&mut scratch).unwrap();
+            let telem = voice.telemetry();
+            assert!(
+                (telem.transported_mass_sum - 1.0).abs() < 1e-12,
+                "transported_mass_sum drifted in {mode:?} at t={t}: {}",
+                telem.transported_mass_sum
+            );
+        }
+
+        // Settle steady pre-boundary signal at mid-morph.
+        voice.set_morph_immediate(0.5).unwrap();
+        let mut pre = vec![[0.0_f32; 2]; 512];
+        voice.render_block(&mut pre).unwrap();
+        let pre_max_d = max_sample_derivative(&pre);
+
+        // Lower active_count sharply via sparse endpoint spectra.
+        voice
+            .set_endpoints(sparse_a.clone(), sparse_b.clone(), 4242)
+            .unwrap();
+        let after_paths = voice.telemetry().active_paths;
+        assert!(
+            after_paths < before_paths && after_paths <= 4,
+            "expected active_count reduction in {mode:?}: before={before_paths}, after={after_paths}"
+        );
+
+        // Render across the 32-sample ramp-down block and verify zero jump discontinuity.
+        let mut post = vec![[0.0_f32; 2]; 512];
+        voice.render_block(&mut post).unwrap();
+
+        let pre_last = pre[pre.len() - 1];
+        let boundary_jump = (f64::from(post[0][0]) - f64::from(pre_last[0]))
+            .abs()
+            .max((f64::from(post[0][1]) - f64::from(pre_last[1])).abs());
+        let mut combined = Vec::with_capacity(pre.len() + post.len());
+        combined.extend_from_slice(&pre);
+        combined.extend_from_slice(&post);
+        let combined_max_d = max_sample_derivative(&combined);
+
+        assert!(
+            stereo_rms(&combined).is_finite(),
+            "nonfinite sample across active_count reduction in {mode:?}"
+        );
+        assert!(
+            boundary_jump <= pre_max_d * 2.0 + 0.02,
+            "jump discontinuity on active_count reduction in {mode:?}: boundary_jump={boundary_jump:.5}, pre_max_d={pre_max_d:.5}"
+        );
+        assert!(
+            combined_max_d < 0.25,
+            "unexpected spike across retired-partial ramp-down in {mode:?}: max_d={combined_max_d:.5}"
+        );
+
+        let telem_after = voice.telemetry();
+        assert_eq!(telem_after.active_paths, after_paths);
+        assert!(
+            (telem_after.transported_mass_sum - 1.0).abs() < 1e-12,
+            "cached mass sum drifted after set_endpoints in {mode:?}: {}",
+            telem_after.transported_mass_sum
+        );
+        assert!(
+            (telem_after.spectral_l2_norm_sq - 1.0).abs() < 1e-11,
+            "spectral L2 norm drifted after ramp-down in {mode:?}: {}",
+            telem_after.spectral_l2_norm_sq
+        );
+    }
+}
+
 // ============================================================================
 // 3. Sabra Turbulence Engine Tests
 // ============================================================================

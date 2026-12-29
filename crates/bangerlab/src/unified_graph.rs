@@ -94,6 +94,16 @@ impl ExecRate {
             _ => true,
         }
     }
+
+    fn rate_tier(self) -> u8 {
+        match self {
+            Self::AudioSample => 0,
+            Self::AudioBlock(_) | Self::ControlBlock(_) => 1,
+            Self::Beat => 2,
+            Self::Bar => 3,
+            Self::PerformanceBoundary => 4,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -4346,27 +4356,48 @@ impl RuntimeNodeImpl for UnitConvertRuntime {
 
 struct RateConvertRuntime {
     domain: PortDomain,
+    from_rate: ExecRate,
+    to_rate: ExecRate,
     block_frames: usize,
     held: PortValue,
+    last_latched_index: Option<u64>,
 }
 
 impl RuntimeNodeImpl for RateConvertRuntime {
     fn execute(
         &mut self,
         _node_id: &str,
-        _time: TimeContext,
+        time: TimeContext,
         _block_frames: usize,
         inputs: &[Option<PortValue>],
         outputs: &mut [PortValue],
     ) -> Result<()> {
         if let Some(val) = inputs.first().and_then(Option::as_ref) {
-            let should_update = match val {
+            let has_payload = match val {
                 PortValue::BeatEvent(ev) => !ev.is_empty(),
                 PortValue::NoteEvent(ev) => !ev.is_empty(),
                 _ => true,
             };
+            let downsampling = self.to_rate.rate_tier() > self.from_rate.rate_tier();
+            let boundary_index = if downsampling {
+                match self.to_rate {
+                    ExecRate::Beat => Some(time.beat),
+                    ExecRate::Bar => Some(time.bar),
+                    ExecRate::PerformanceBoundary => Some(0),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let should_update = match boundary_index {
+                Some(idx) => has_payload && self.last_latched_index != Some(idx),
+                None => has_payload,
+            };
             if should_update {
                 self.held = val.clone();
+                if let Some(idx) = boundary_index {
+                    self.last_latched_index = Some(idx);
+                }
             }
         }
         outputs[0] = self.held.clone();
@@ -4374,17 +4405,40 @@ impl RuntimeNodeImpl for RateConvertRuntime {
     }
 
     fn snapshot_state(&self) -> Value {
-        self.held.to_exact_json()
+        json!({
+            "held": self.held.to_exact_json(),
+            "last_latched_index": self.last_latched_index,
+        })
     }
 
     fn restore_state(&mut self, state: &Value) -> Result<()> {
-        let val = PortValue::from_exact_json(state)?;
+        let (held_val, latched) = if let Some(obj) = state.as_object() {
+            if obj.contains_key("held") && obj.contains_key("last_latched_index") {
+                let held_json = obj
+                    .get("held")
+                    .ok_or("RateConvert snapshot missing 'held'")?;
+                let latched =
+                    match obj.get("last_latched_index") {
+                        Some(Value::Null) | None => None,
+                        Some(v) => Some(v.as_u64().ok_or(
+                            "RateConvert snapshot 'last_latched_index' must be u64 or null",
+                        )?),
+                    };
+                (held_json, latched)
+            } else {
+                (state, None)
+            }
+        } else {
+            (state, None)
+        };
+        let val = PortValue::from_exact_json(held_val)?;
         require(
             val.domain() == self.domain,
             "RateConvert snapshot domain mismatch",
         )?;
         let _ = self.block_frames;
         self.held = val;
+        self.last_latched_index = latched;
         Ok(())
     }
 }
@@ -4493,10 +4547,18 @@ fn build_runtime_node(
             min_val: *min_val,
             max_val: *max_val,
         })),
-        UnifiedNodeConfig::RateConvert { domain, .. } => Ok(Box::new(RateConvertRuntime {
+        UnifiedNodeConfig::RateConvert {
+            domain,
+            from_rate,
+            to_rate,
+            ..
+        } => Ok(Box::new(RateConvertRuntime {
             domain: *domain,
+            from_rate: *from_rate,
+            to_rate: *to_rate,
             block_frames: graph_block_frames as usize,
             held: PortValue::default_for(*domain, graph_block_frames as usize, 0.0),
+            last_latched_index: None,
         })),
         UnifiedNodeConfig::AgentIntent { initial_intent, .. } => Ok(Box::new(AgentIntentRuntime {
             intent: initial_intent.clone(),
