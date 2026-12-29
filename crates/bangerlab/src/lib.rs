@@ -2,6 +2,7 @@ pub mod afterglow;
 pub mod analysis;
 pub mod atlas;
 pub mod band;
+pub mod civilization;
 pub mod composer_evo;
 pub mod crosstalk;
 pub mod desk;
