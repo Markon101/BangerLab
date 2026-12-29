@@ -1,5 +1,7 @@
 # Known issues
 
+- [Crosstalk](experiments/crosstalk-01.md) (`bangerlab crosstalk`) advances its causal listening loop on a constant 4/4 beat clock rather than sample-level or polymetric timing. In Round 2 listening, `neon-bounce`'s `Kind::Formant` lead retains a slight mid-register nasal/talkbox color on sustained notes, entering a non-coda `stillness` regime at beat `96` (`01-velvet-band-live`, `04-iron-choir`) can merge with the beat-120 coda into a 25–28 s beatless tail, and brief high-register pitch-bend quirks can occur in quiet stillness endings. Human listening preference remains pending.
+
 - [Afterglow](experiments/afterglow-01.md) and `bangerlab desk` operate on a two-bar causal epoch cadence rather than sample-level composer feedback, and draw from a fixed four-style vocabulary (`velvet`, `prism`, `obsidian`, `drift`). On already cleanly unmasked arrangements (Round 3), the autonomous desk's Mid-only carving averages `0.46 dB` and settled into a subtle blind A/B near-tie against the static 15-stem sum (whereas Round 2's denser mix showed a clear autonomous desk win). Independent Codex/Astra second-ear review was blocked by external quota/output limits, and human listening preference remains open.
 
 - [Undertow](experiments/undertow-01.md) still has a recognizable family sound. The last two bars can truncate a late entrance. Its optional granular and sampled returns are offline additions outside the MIDI and native renderer.
