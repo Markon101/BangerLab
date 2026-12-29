@@ -12,6 +12,7 @@ pub mod export;
 pub mod foundry;
 pub mod frontier;
 pub mod graph;
+pub mod living_math;
 pub mod modular;
 pub mod music;
 pub mod neural;
