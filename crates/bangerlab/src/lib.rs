@@ -1,6 +1,7 @@
 pub mod afterglow;
 pub mod analysis;
 pub mod atlas;
+pub mod band;
 pub mod composer_evo;
 pub mod desk;
 pub mod dsp;
