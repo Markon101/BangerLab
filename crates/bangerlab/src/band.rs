@@ -1614,7 +1614,14 @@ impl BandEcology {
         };
 
         // Pre-coda lock-in guard: leave >= 16 full beats before coda so late climax rides smoothly home!
-        if beat + 16 >= coda_start || self.regime_age_beats < min_dwell {
+        // Exception: when already in Stillness at moderate/high density, allow a crisp non-vacuum wake-up
+        // down to 10 beats before coda so tracks never stall in a 30+ beat beatless tail!
+        let min_guard: u32 = if self.regime == GrooveRegime::Stillness && self.cfg.density >= 0.45 {
+            10
+        } else {
+            16
+        };
+        if beat + min_guard >= coda_start || self.regime_age_beats < min_dwell {
             return (false, false, false, false, None);
         }
 
@@ -1630,7 +1637,7 @@ impl BandEcology {
         let threshold = 0.88 + 0.18 * self.ecology_rng.unit();
 
         if pressure >= threshold || self.regime_age_beats >= max_dwell {
-            let next_regime = self.choose_next_regime(sensors);
+            let next_regime = self.choose_next_regime(beat, coda_start, sensors);
             let profile = style_profile(self.cfg.style);
 
             // Decide if a dramatic 2-beat Vacuum drop precedes this impact arrival, with vacuum-drought
@@ -1659,7 +1666,11 @@ impl BandEcology {
             let via_vacuum = allow_vacuum && self.ecology_rng.unit() < vac_prob;
 
             // Align arrival cleanly on a bar boundary 4..=6 beats ahead so turnaround + vacuum land on beat 1!
-            let min_room: u32 = 16;
+            let min_room: u32 = if self.regime == GrooveRegime::Stillness && self.cfg.density >= 0.45 {
+                10
+            } else {
+                16
+            };
             let impact_beat = if next_regime.is_full_groove() {
                 let earliest = beat + if via_vacuum { 6 } else { 4 };
                 let rem_to_bar = (4 - (earliest % 4)) % 4;
@@ -1712,7 +1723,12 @@ impl BandEcology {
         )
     }
 
-    fn choose_next_regime(&mut self, sensors: &EffectiveSensors) -> GrooveRegime {
+    fn choose_next_regime(
+        &mut self,
+        beat: u32,
+        coda_start: u32,
+        sensors: &EffectiveSensors,
+    ) -> GrooveRegime {
         let cur = self.regime;
         let d = self.cfg.density;
         let w = self.cfg.weirdness;
@@ -1735,8 +1751,15 @@ impl BandEcology {
             // Dynamical fit from coupled fatigue, tension, and real audio sensors
             let dynamic_fit = match cand {
                 GrooveRegime::Stillness => {
+                    // Avoid merging a late Stillness pocket into an overly long beatless pre-coda tail
+                    let late_tail_pen = if beat + 36 >= coda_start && d >= 0.35 {
+                        -0.82
+                    } else {
+                        0.0
+                    };
                     self.fatigue * 0.92 + (1.0 - d) * 0.34 - self.tension * 0.22
                         + sensors.low_mid_rms * 0.85
+                        + late_tail_pen
                 }
                 GrooveRegime::MicroPulse => {
                     self.fatigue * 0.62 + sensors.openness * 0.34 + 0.18
@@ -2481,7 +2504,10 @@ impl BandEcology {
             _ => BandTrack::SparkPluck,
         };
         let profile = style_profile(self.cfg.style);
-        let allow_glide = to == MusicianId::Vox && profile.vox_allows_glide;
+        let allow_glide = to == MusicianId::Vox
+            && profile.vox_allows_glide
+            && self.regime != GrooveRegime::Stillness
+            && start_beat < self.total_beats.saturating_sub(10);
 
         // Rhythmic spacing in ticks per transform (crisp, memorable phrasing across 4..=6 beats)
         let step_ticks: u32 = match transform {
@@ -2641,7 +2667,10 @@ impl BandEcology {
             _ => BandTrack::SparkPluck,
         };
         let profile = style_profile(self.cfg.style);
-        let allow_glide = lead == MusicianId::Vox && profile.vox_allows_glide;
+        let allow_glide = lead == MusicianId::Vox
+            && profile.vox_allows_glide
+            && self.regime != GrooveRegime::Stillness
+            && beat < self.total_beats.saturating_sub(10);
         let w = self.cfg.weirdness;
         let bloom = self.climax_bloom(beat);
 
@@ -5718,7 +5747,7 @@ mod tests {
                     }
                     if p.notes
                         .iter()
-                        .any(|n| n.track == BandTrack::FloorBass && n.glide_cents != 0)
+                        .any(|n| n.track == BandTrack::FloorBass && n.glide_cents <= -200)
                     {
                         has_turn_bass_glide = true;
                     }
@@ -5796,5 +5825,31 @@ mod tests {
             }
         }
         assert!(style_turnaround_fingerprints.len() >= 4);
+
+        // 6. High-density 36-bar NeonBounce must never lock into a 30+ beat beatless tail
+        let mut neon36 = BandEcology::new(BandConfig {
+            seed: 77711,
+            bars: 36,
+            root_midi: 55,
+            style: EnsembleStyle::NeonBounce,
+            competition: 0.92,
+            listen_coupling: 0.0,
+            weirdness: 0.44,
+            density: 0.84,
+        })
+        .unwrap();
+        let mut neon_plans = Vec::with_capacity(144);
+        for b in 0..144 {
+            neon_plans.push(neon36.step_beat(b, None));
+        }
+        let trailing_stillness = neon_plans
+            .iter()
+            .rev()
+            .take_while(|p| p.trace.regime == GrooveRegime::Stillness)
+            .count();
+        assert!(
+            trailing_stillness <= 20,
+            "High-density NeonBounce stalled in Stillness for {trailing_stillness} trailing beats"
+        );
     }
 }

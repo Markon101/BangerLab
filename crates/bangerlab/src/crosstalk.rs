@@ -208,11 +208,11 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             genre_spec: "hyperpop:0.70,ambient:0.15,progressive:0.15",
             root_pool: [53, 55, 50, 52, 48], // F3, G3, D3, E3, C3
             kinds: [
-                Kind::Formant,     // VoxLead (warm analog-saturated vocal synth, distinct from Spark PrismPluck!)
+                Kind::AirChoir,    // VoxLead (velvety airy vocal synth — zero talkbox nasality, distinct from Spark PrismPluck!)
                 Kind::CrossPm,     // VoxTouch (soft glossy harmonic touch)
                 Kind::HyperGlass,  // GlassPad
                 Kind::SpectralPad, // GlassWall
-                Kind::AirChoir,    // GlassThread
+                Kind::Additive,    // GlassThread (glassy harmonic shimmer, distinct from VoxLead AirChoir)
                 Kind::PrismPluck,  // SparkPluck
                 Kind::Cascade,     // SparkOrbit
                 Kind::PulseBass,   // FloorBass
@@ -225,8 +225,8 @@ fn ensemble_spec(style: EnsembleStyle) -> EnsembleSpec {
             ],
             ghost_lpf_hz: 4_400.0,
             ghost_gain: 1.42,
-            bright_bias: -0.05, // Warm analog-rounded hyperpop, avoiding 2-5 kHz harshness
-            tone_cap: 0.62,
+            bright_bias: -0.04, // Warm analog-rounded hyperpop, avoiding 2-5 kHz harshness
+            tone_cap: 0.68,
         },
         EnsembleStyle::IronChoir => EnsembleSpec {
             genre_spec: "industrial:0.50,cinematic:0.35,ambient:0.15",
@@ -350,7 +350,7 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
             BandTrack::VoxLead => {
                 let (gain, att, rel) = match (opts.ensemble, kind) {
                     (EnsembleStyle::GlassQuartet, Kind::ConcertGrand) => (0.58, 0.008, 0.80),
-                    (EnsembleStyle::NeonBounce, Kind::Formant) => (0.52, 0.036, 0.58),
+                    (EnsembleStyle::NeonBounce, Kind::AirChoir) => (0.56, 0.022, 0.56),
                     (EnsembleStyle::IronChoir, Kind::AirChoir) => (0.64, 0.052, 0.68),
                     _ => (0.60, 0.048, 0.68), // VelvetBand intimate AirChoir
                 };
@@ -358,7 +358,7 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
                 let vox_base_tone = if is_iron {
                     0.58
                 } else if is_neon {
-                    0.54
+                    0.60
                 } else {
                     0.54
                 };
@@ -376,15 +376,15 @@ fn build_ensemble_tracks(opts: &CrosstalkOptions) -> Vec<Track> {
                 t.air = if is_iron {
                     0.42
                 } else if is_neon {
-                    0.35
+                    0.46
                 } else if is_quartet {
                     0.34
                 } else {
                     0.38
                 };
                 if is_neon {
-                    t.drive = 0.14; // Lush warm analog-saturated formant vocal lead
-                    t.chorus = 0.18;
+                    t.drive = 0.10; // Glossy warm hyperpop airy vocal lead
+                    t.chorus = 0.24;
                 } else if is_iron {
                     t.drive = 0.08;
                 }
@@ -1194,7 +1194,7 @@ fn commit_beat_events(
         if ev.target == ControlTarget::Tone {
             let cap = match (ensemble, ev.track) {
                 (EnsembleStyle::IronChoir, BandTrack::GlassPad) => tone_cap.min(0.54),
-                (EnsembleStyle::NeonBounce, BandTrack::VoxLead) => tone_cap.min(0.62),
+                (EnsembleStyle::NeonBounce, BandTrack::VoxLead) => tone_cap.min(0.68),
                 (EnsembleStyle::GlassQuartet, BandTrack::SparkPluck) => tone_cap.min(0.48),
                 _ => tone_cap,
             };

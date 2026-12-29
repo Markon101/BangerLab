@@ -3,7 +3,7 @@
 
 use crate::{
     check_rate,
-    dsp::{MasterGlue, Stereo},
+    dsp::{Kind, MasterGlue, Stereo},
     export, load_json,
     music::Score,
     require,
@@ -801,6 +801,29 @@ pub enum TrackRole {
 }
 
 impl TrackRole {
+    /// Instrument-aware role classifier so poetic track names (e.g. Undertow's
+    /// `"floor"` Reese bass or `"felt"`/`"touch"` piano accents) receive accurate
+    /// bass anchoring and spatial hierarchy on any BangerLab bundle.
+    pub fn from_track_meta(name: &str, kind: Kind) -> Self {
+        let by_name = Self::from_track_name(name, kind.percussion());
+        if by_name != Self::Pad {
+            return by_name;
+        }
+        match kind {
+            Kind::Bass | Kind::Reese | Kind::PulseBass | Kind::TunedDrop | Kind::Rumble => {
+                Self::Bass
+            }
+            Kind::Riser | Kind::Swell | Kind::Crash => Self::Fx,
+            Kind::GrandPiano
+            | Kind::ConcertGrand
+            | Kind::Orbit
+            | Kind::PrismPluck
+            | Kind::Modal
+            | Kind::Waveguide => Self::Scavenger,
+            _ => Self::Pad,
+        }
+    }
+
     pub fn from_track_name(name: &str, percussion: bool) -> Self {
         let lower = name.to_ascii_lowercase();
         if lower.contains("hook")
@@ -2316,8 +2339,7 @@ pub fn process_bundle(bundle: &Path, out: &Path, opts: &DeskOptions) -> Result<D
             if let Some(idx) = score_idx {
                 matched_score[idx] = true;
                 let track = &score.tracks[idx];
-                let role =
-                    TrackRole::from_track_name(&track.name, track.instrument.kind.percussion());
+                let role = TrackRole::from_track_meta(&track.name, track.instrument.kind);
                 stem_meta.push((track.name.clone(), role, track.pan, samples));
             } else {
                 let role = TrackRole::from_track_name(clean_name, false);
@@ -2329,7 +2351,7 @@ pub fn process_bundle(bundle: &Path, out: &Path, opts: &DeskOptions) -> Result<D
             let stem_path = bundle.join(format!("stems/{:02}-{}.wav", i + 1, track.name));
             let (rate, samples) = read_stereo_wav(&stem_path)?;
             check_and_record(rate, samples.len(), &track.name)?;
-            let role = TrackRole::from_track_name(&track.name, track.instrument.kind.percussion());
+            let role = TrackRole::from_track_meta(&track.name, track.instrument.kind);
             stem_meta.push((track.name.clone(), role, track.pan, samples));
         }
 
@@ -3604,6 +3626,12 @@ mod tests {
         assert_eq!(TrackRole::from_track_name("sweep-riser-fx", false), TrackRole::Fx);
         assert_eq!(TrackRole::from_track_name("fx-crash", true), TrackRole::Fx);
         assert_eq!(TrackRole::from_track_name("fx-riser", false), TrackRole::Fx);
+        // Instrument-aware classification catches poetic names like Undertow's "floor" / "felt" / "touch"
+        assert_eq!(TrackRole::from_track_meta("floor", Kind::Reese), TrackRole::Bass);
+        assert_eq!(TrackRole::from_track_meta("felt", Kind::GrandPiano), TrackRole::Scavenger);
+        assert_eq!(TrackRole::from_track_meta("touch", Kind::GrandPiano), TrackRole::Scavenger);
+        assert_eq!(TrackRole::from_track_meta("lead", Kind::AirChoir), TrackRole::Lead);
+        assert_eq!(TrackRole::from_track_meta("body", Kind::AnalogBrass), TrackRole::Pad);
 
         assert!(DeskOptions::default().validate().is_ok());
         assert!(DeskOptions {
