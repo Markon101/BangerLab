@@ -5,8 +5,9 @@ For exhaustive flags, voice tables, and recipes, see [USER_GUIDE.md](USER_GUIDE.
 
 ## 1. Build & Verify
 
+Run from the repository root (on Termux, commonly `~/projects/BangerLab`):
+
 ```sh
-cd ~/projects/BangerLab
 cargo build --release --locked --offline
 cargo test --release --locked --offline
 ./target/release/bangerlab --help
@@ -20,7 +21,7 @@ Every command requires a **fresh** `--out` path (it refuses to overwrite existin
 
 **Crosstalk (competing band with beat-level causal audio feedback)**
 Ensembles: `velvet-band`, `neon-bounce`, `iron-choir`, `glass-quartet`.
-`--root` is a MIDI number (`36..=72`, e.g., `45`=A2, `48`=C3, `51`=Eb3, `54`=F#3).
+`--root` accepts a MIDI integer (`36..=72`, e.g., `45`=A2, `48`=C3, `51`=Eb3, `54`=F#3) or a pitch name (e.g., `A2`, `C3`, `Eb3`, `F3`, `F#3`).
 
 ```sh
 ./target/release/bangerlab crosstalk \
@@ -77,17 +78,19 @@ python3 scripts/verify-bundle.py runs/monolith
 
 ## 4. Save Only Lossless FLACs (Low Storage)
 
+Set `STUDY_DIR="${BANGERLAB_STUDY_DIR:-/sdcard/Download/BangerLab}"` (use an OS-appropriate directory outside Git on desktop; `/sdcard/Download/BangerLab` is the Termux default).
+
 ```sh
+STUDY_DIR="${BANGERLAB_STUDY_DIR:-/sdcard/Download/BangerLab}"
 ffmpeg -v error -i runs/iron-choir/master.wav \
   -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -compression_level 8 \
   -metadata title="Iron Choir" -metadata artist="BangerLab" \
-  /sdcard/Download/BangerLab/crosstalk_iron-choir_A2_84bpm_32b_s4409.flac
-ffmpeg -v error -i /sdcard/Download/BangerLab/crosstalk_iron-choir_A2_84bpm_32b_s4409.flac -f null -
+  "$STUDY_DIR/crosstalk_iron-choir_A2_84bpm_32b_s4409.flac"
+ffmpeg -v error -i "$STUDY_DIR/crosstalk_iron-choir_A2_84bpm_32b_s4409.flac" -f null -
 ```
 
 Naming scheme: `<engine>_<variant>_<root>_<bpm>bpm_<bars>b_s<seed>.flac` (ASCII, no spaces, `#`→`s`, `b` for flats).
-Current phone library: `/sdcard/Download/BangerLab/All-Songs-FLAC/` (`90` flat FLACs), `/sdcard/Download/BangerLab/2026-12-29_fresh-samples/` (`11` FLACs), and `/sdcard/Download/BangerLab/2026-12-29_living-orchestra/` (`14` loudness-matched FLACs).
-Flat batch converter (untracked, dry-run by default): `python3 -B /sdcard/Download/BangerLab/convert-old-to-flac.py` (add `--run` to encode).
+Keep exported audio outside Git (for example, under `$BANGERLAB_STUDY_DIR`, or Termux example folders such as `/sdcard/Download/BangerLab/All-Songs-FLAC/` and `/sdcard/Download/BangerLab/2026-12-29_living-orchestra/`).
 
 ## 5. Where to Read More
 

@@ -2,8 +2,13 @@
 
 ## Voices
 
-Add a `Kind` and factory preset in `dsp.rs`, then implement the associated
-state and rendering kernel. Keep per-voice state local, set bounds on memory
+Add a `Kind` variant and factory preset in `crates/bangerlab/src/dsp.rs`, then
+implement the associated state and rendering kernel (larger voice families live
+in `crates/bangerlab/src/dsp/keyboards.rs`, `crates/bangerlab/src/dsp/flue.rs`,
+and `crates/bangerlab/src/dsp/concert.rs`). Register the variant in `KINDS` in
+`crates/bangerlab/src/main.rs` so `bangerlab instruments` exposes it, and wire
+it into `crates/bangerlab/src/modular/adapters/voice.rs` when exposing it in
+the modular catalog. Keep per-voice state local, set bounds on memory
 and release time, and return finite stereo samples. If a kernel allocates a
 buffer at note start, add its worst active memory to render preflight.
 Use `synth --instrument` for isolated audition and test pitch and onset before

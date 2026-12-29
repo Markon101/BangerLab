@@ -42,16 +42,16 @@ Run from the repository root:
 ```sh
 cargo build --release --locked --offline
 cargo test --release --locked --offline
-cargo fmt --check
+rustfmt --edition 2021 --check <modified .rs files>
 target/release/bangerlab --help
 ```
 
-Omit `--offline` if the Cargo cache is not yet populated. See [docs/BUILD_TERMUX.md](docs/BUILD_TERMUX.md) for Oryon native-CPU benchmarking instructions.
+Omit `--offline` if the Cargo cache is not yet populated. Wave 1 & 2 modules and tests are `rustfmt --edition 2021 --check` clean; formatting on pre-existing untouched legacy `.rs` files remains deferred. See [docs/BUILD_TERMUX.md](docs/BUILD_TERMUX.md) for Oryon native-CPU benchmarking instructions.
 
 Independent bundle verification (checks sample counts, stem-sum reconstruction of `raw.wav`, and MIDI tracks/conductor events):
 
 ```sh
-python scripts/verify-bundle.py runs/<bundle-dir>
+python3 scripts/verify-bundle.py runs/<bundle-dir>
 ```
 
 ---
@@ -88,6 +88,9 @@ python scripts/verify-bundle.py runs/<bundle-dir>
 | `desk` | Run the autonomous 3D acoustic world and STFT spectral mixing desk over an exported bundle |
 | `afterglow` | Compose and render a causal two-bar sound-to-score ecology with self-sampling (`AFG-01`) |
 | `crosstalk` | Compose and render a beat-level competing five-musician band ecology (`AFG-02`) |
+| `civilization` | Create, perform, branch, transmit, compare, inspect, and run studies for persistent musical civilizations (`CIV-01`) |
+| `orchestra` | Render or run matched-seed ablations for the cross-coupled Living Mathematics orchestra (`LM-01`) |
+| `unified-graph` | Run the multirate demo, validate, or inspect typed unified musical event & signal graphs (`UG-01`) |
 | `scatter` | Move overtones of pitched stems in an exported bundle and optionally layer additive Voltage (`PAR-03`) |
 
 ---
@@ -137,7 +140,7 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `--genre <BLEND>` | `cinematic:0.8,hyperpop:0.6` | Weighted genre blend (`id:weight,...`) |
 | `--genre-dir <DIR>` | *(none)* | Directory of custom `<id>.json` genre profiles |
 | `--creativity <0..1>` | `0.65` | Exploration / motif variation weight (`0.0..=1.0`) |
-| `--root <NOTE>` | *(auto)* | Tonic as MIDI number (`36..=69` for Atlas, `0..=127` general) or pitch name (e.g., `D2`, `F#3`, `A3`, `Bb2`) |
+| `--root <NOTE>` | *(auto)* | Tonic as MIDI number (`36..=69` for Atlas/`undertow`/`nca`, `0..=127` for `phrase`/`phrase-legacy`) or pitch name (e.g., `D2`, `F#3`, `A3`, `Bb2`) |
 | `--fixed-gate <TICKS>` | *(none)* | Force all pitched note durations to `N` ticks (`960` ticks = 1 quarter). Mutually exclusive with `--gate-quantum` |
 | `--gate-quantum <TICKS>` | *(none)* | Round all pitched note durations to nearest multiple of `N` ticks (`240` = 16th note) |
 | `--rate <HZ>` | `48000` | Sample rate (`8000..=192000`) |
@@ -248,6 +251,12 @@ bangerlab instruments  # Prints JSON presets for all 33 built-in voice kinds
 | **Bass** | `bass` | 0.008 / 0.11 | 0.66 / 0.43 | PolyBLEP saw + resonant body lowpass + fundamental sine |
 | | `reese` | 0.012 / 0.24 | 0.48 / 0.58 | 5-voice stereo detuned polyBLEP unison + mono sub-sine + stereo SVF envelope + saturation |
 | | `pulse_bass` | 0.002 / 0.12 | 0.54 / 0.52 | Punchy analog pulse/sub bass with tight attack transient |
+| | `tuned_drop` | 0.025 / 1.15 | 0.42 / 0.57 | Pitched descending mono sub impact that settles on the note pitch (triggers sidechain ducking like `sub_boom`) |
+| | `rumble` | 0.52 / 1.20 | 0.53 / 0.53 | Pitched held center sub with slowly moving spectral emphasis in its harmonics |
+| **Keyboard / Organ** | `pipe_organ` | 0.045 / 0.32 | 0.58 / 0.32 | Cathedral-style pedal and principal ranks with a wind swell |
+| | `flue_organ` | 0.022 / 0.28 | 0.52 / 0.56 | Wind pressure, delayed jet flow, speaking chiff, and three resonant pipe ranks |
+| | `concert_grand` | 0.008 / 0.44 | 0.50 / 0.44 | Velocity-sensitive hammer, coupled unison strings, and shared modal soundboard |
+| | `grand_piano` | 0.003 / 0.31 | 0.57 / 0.41 | Velocity-shaped strike with stretched string partials and unison beating |
 | **Percussion** | `kick` | 0.0015 / 0.28 | 0.52 / 0.50 | Clean exponential pitch-sweep sine + transient click |
 | | `punch_kick` | 0.001 / 0.34 | 0.58 / 0.55 | Two-stage pitch-drop saturated sub body + highpassed beater transient |
 | | `snare` | 0.001 / 0.22 | 0.55 / 0.55 | Dual-tone body + bandpassed noise |
@@ -256,12 +265,6 @@ bangerlab instruments  # Prints JSON presets for all 33 built-in voice kinds
 | | `hat` | 0.001 / 0.11 | 0.68 / 0.34 | Highpassed noise + metallic XOR pulse pair |
 | | `crash` | 0.002 / 1.85 | 0.62 / 0.55 | Bandpassed noise + 6 stereo inharmonic partials + shimmer |
 | | `sub_boom` | 0.002 / 1.85 | 0.46 / 0.58 | Deep 33 Hz+ cinematic sub-drop + resonant shell + low air boom |
-| | `tuned_drop` | 0.025 / 1.15 | 0.42 / 0.57 | Descending mono impact that settles on the note pitch |
-| | `rumble` | 0.52 / 1.20 | 0.53 / 0.53 | Held center sub with slowly moving spectral emphasis in its harmonics |
-| | `pipe_organ` | 0.045 / 0.32 | 0.58 / 0.32 | Cathedral-style pedal and principal ranks with a wind swell |
-| | `flue_organ` | 0.022 / 0.28 | 0.52 / 0.56 | Wind pressure, delayed jet flow, speaking chiff, and three resonant pipe ranks |
-| | `concert_grand` | 0.008 / 0.44 | 0.50 / 0.44 | Velocity-sensitive hammer, coupled unison strings, and shared modal soundboard |
-| | `grand_piano` | 0.003 / 0.31 | 0.57 / 0.41 | Velocity-shaped strike with stretched string partials and unison beating |
 | **Transition** | `riser` | 0.04 / 0.045 | 0.65 / 0.72 | Dual detuned sweeping polyBLEP saws + SVF bandpass whoosh + accelerating tremolo |
 
 ### Concert Grand voicing
@@ -273,7 +276,7 @@ strike and change the velocity to 104 for a harder one. An editable
 preset can be supplied in place of the instrument name.
 
 ```sh
-python scripts/evolve-concert-grand.py --refs runs/piano-references --out runs/concert-search
+python3 scripts/evolve-concert-grand.py --refs runs/piano-references --out runs/concert-search
 ```
 
 The search fits an acoustic branch to recorded-note features, compares
@@ -284,7 +287,7 @@ voicing. The exported presets work in `synth` and score tracks. See the
 ### Keyboard preset search
 
 ```sh
-python scripts/evolve-keyboards.py --out runs/keyboard-search
+python3 scripts/evolve-keyboards.py --out runs/keyboard-search
 ```
 
 The search writes playable factory, evolved, and random-control presets
@@ -331,7 +334,7 @@ bangerlab crosstalk --ensemble velvet-band --seed 8147 --root F3 --bars 32 \
   --competition 0.80 --listen-coupling 0.0 --no-stems --out runs/crosstalk-control
 ```
 
-Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet>`, `--seed`, `--bars`, `--root`, `--competition` (`0.78`), `--listen-coupling` (`0.92`), `--weirdness` (`0.50`), `--density` (`0.65`), `--space` (`0.78`), `--desk` (`0.76`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate` (`48000`), `--no-binaural`, `--no-stems`.
+Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`A2`/`Eb3`), `--competition` (`0.78`), `--listen-coupling` (`0.92`), `--weirdness` (`0.50`), `--density` (`0.65`), `--space` (`0.78`), `--desk` (`0.76`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate` (`48000`), `--no-binaural`, `--no-stems`.
 
 ### `afterglow` — Two-Bar Sound-to-Score Ecology (`AFG-01`)
 
@@ -342,7 +345,7 @@ bangerlab afterglow --style velvet --seed 7411 --root F3 --bars 32 \
   --listen-coupling 0.92 --weirdness 0.48 --sustain 0.86 --out runs/afterglow-velvet
 ```
 
-Key options: `--style <velvet|prism|obsidian|drift>`, `--seed`, `--bars`, `--root`, `--listen-coupling` (`0.90`, `0.0` for matched control), `--weirdness` (`0.50`), `--sustain` (`0.82`), `--space` (`0.78`), `--desk` (`0.75`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate`, `--no-binaural`, `--no-stems`.
+Key options: `--style <velvet|prism|obsidian|drift>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`G2`), `--listen-coupling` (`0.90`, `0.0` for matched control), `--weirdness` (`0.50`), `--sustain` (`0.82`), `--space` (`0.78`), `--desk` (`0.75`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate`, `--no-binaural`, `--no-stems`.
 
 ### `desk` — Autonomous 3D Acoustic World & STFT Spectral Mixing Desk
 
@@ -541,7 +544,7 @@ d=/sdcard/Download/BangerLab/My-Story
 mkdir "$d"
 bangerlab story --out "$d/score.json" > "$d/chapters.json"
 bangerlab render "$d/score.json" --no-stems --out "$d/mix"
-python scripts/verify-bundle.py "$d/mix"
+python3 scripts/verify-bundle.py "$d/mix"
 ```
 
 *Borrowed Light* uses a fixed arrangement of the bundled Prism Relay
@@ -565,7 +568,7 @@ mkdir "$d"
 bangerlab tension presets/composition/prism-relay.json --out "$d/input.json" > "$d/paths.json"
 bangerlab orchestrate "$d/input.json" --bells --out "$d/score.json" > "$d/gestures.json"
 bangerlab render "$d/score.json" --out "$d/mix" --no-stems
-python scripts/verify-bundle.py "$d/mix"
+python3 scripts/verify-bundle.py "$d/mix"
 ```
 
 Use the same tension input for each take. Both controls range from 0 to 1
@@ -594,7 +597,7 @@ d=/sdcard/Download/BangerLab/My-Tension
 mkdir -p "$d"
 bangerlab tension presets/composition/prism-relay.json --amount 0.75 --delay 720 --out "$d/score.json" > "$d/paths.json"
 bangerlab render "$d/score.json" --no-stems --out "$d/mix"
-python scripts/verify-tension.py presets/composition/prism-relay.json "$d/paths.json" 0.75 720
+python3 scripts/verify-tension.py presets/composition/prism-relay.json "$d/paths.json" 0.75 720
 ```
 
 Compare `--amount 0` (chord tones only), 0.75 (default) and 1 (strongest

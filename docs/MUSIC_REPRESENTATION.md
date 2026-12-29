@@ -37,8 +37,10 @@ saturation), and `automation` (`ControlPoint { tick, target, value }` with
 overall, strictly increasing ticks per target, max 4,096 points per track).
 Schema 1 scores must keep `reverb == 0.0`, `drive == 0.0`, empty `automation`,
 and zero `glide_cents`/`glide_ms`. MIDI exports still use each note's target
-`pitch` without emitting pitch-bend or CC lanes. All six Atlas composers emit
-schema 2 scores.
+`pitch` without emitting pitch-bend or CC lanes. Nine `--composer` modes emit
+schema 2 scores (`slingshot`, `nocturne`, `kinetic`, `monolith`, `afterhours`,
+`afterhours-legacy`, `colossus`, `undertow`, and `nca`, plus `genome`,
+`afterglow`, and `crosstalk`); `phrase` and `phrase-legacy` emit schema 1.
 
 Schema 2 also supports track `chorus`, `delay`, and `air` in `[0, 1]` and
 `hpf_hz` in `[0, 2000]`. A zero value bypasses the corresponding effect.
