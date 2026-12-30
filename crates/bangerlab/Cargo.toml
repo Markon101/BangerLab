@@ -3,6 +3,7 @@ name = "bangerlab"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.87"
+license.workspace = true
 description = "Terminal-first computational music laboratory"
 
 [dependencies]

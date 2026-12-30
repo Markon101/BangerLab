@@ -49,3 +49,7 @@ copy `presets/genres` and pass its path as `--genre-dir`.
 - [Experiment index](docs/experiments/README.md) ([CIV-01](docs/experiments/civilization-01.md), [LM-01](docs/experiments/living-math-01.md), [UG-01](docs/experiments/unified-graph-01.md), [AFG-02](docs/experiments/crosstalk-01.md)) and [Frontier Mathematical Synthesis](docs/research/mathematical_synthesis/README.md)
 - [Living mathematics extended](docs/research/LIVING_MATHEMATICS_EXTENDED.md), [Frontier math ledger](docs/research/frontier_math/LEDGER.md), [research backlog](docs/research/frontier_math/BACKLOG.md), and [hybrid conditioning](docs/research/HYBRID_CONDITIONING.md)
 - [Prior art](docs/research/PRIOR_ART.md) and [roadmap](docs/ROADMAP.md)
+
+## License
+
+Licensed under the [MIT License](LICENSE).
