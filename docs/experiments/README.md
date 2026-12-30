@@ -48,6 +48,12 @@ See also [GEN-04, Prism Relay](prism-relay.md), the first arrangement using the 
 
 The default `phrase` composer now varies gate lengths. Add `--composer phrase-legacy` to the GEN-01 commands to replay Glass Meridian and Iron Aurora byte for byte.
 
+## Listening catalogs
+
+Curated ear-first multimodal audition catalogs (with 5-dimension rubric breakdowns, inter-rater agreement, and reproducible CLI chains kept strictly separate from signal metrics) live under [docs/listening/](../listening/README.md):
+
+- [2026-12-30 Wild Musical Combos](../listening/2026-12-30-wild-combos.md) — 12 cross-engine 48 kHz compositions (`HEAD 83f205a`, `12/12` `oracle` PASS, `0` clips, `31/31` SHA-256 verified) graded independently by two counterbalanced multimodal critics (`#1` `02_velvet-subzero-nocturne` `8.85 A+`, `#2` `05_afterglow-prism-scatter` `8.73 A+`, `#3` `09_kinetic-glides-scatter-voltage` `8.69 A+` … `#12` `12_living-math-orchestra-wild` `5.83 C`; `r = 0.7328`, `rho = 0.5245`, `MAD = 0.66`; human listening preference open).
+
 ## Listening files
 
 The original float audio and score bundles are kept locally under

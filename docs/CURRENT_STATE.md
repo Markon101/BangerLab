@@ -27,6 +27,8 @@ swirl are unmistakable on isolated stems (`Q1b`) but masked in the full mix
 not yet stand out recognizably over cavernous `iron-choir` cathedral pads
 (`Blind/04`, `Blind/05`). Independent human listening preference remains open.
 
+**[Listening Catalogs](listening/README.md) · [Wild Musical Combos (2026-12-30)](listening/2026-12-30-wild-combos.md)** adds a dedicated `docs/listening/` catalog track starting with a 12-track cross-engine showcase at `HEAD 83f205a` (`/sdcard/Download/BangerLab/2026-12-30_wild-combos/`, `12/12` `oracle` PASS, `0` clips, `12/12` linear `-18.0 LUFS` FLAC + MP3, `31/31` verified SHA-256 checksums) spanning full-band `Crosstalk`, `Civilization` branching + recall, `Afterglow` → `scatter`/`desk`, multi-stage symbolic chains (`nca`, `undertow`, `kinetic`, `colossus` + wildcard `--voice-seed`), frontier genotype evolution, and extreme cross-coupled `orchestra`. Two independent ear-first multimodal critics in counterbalanced order (`r = 0.7328`, `rho = 0.5245`, `MAD = 0.66`, kept strictly separate from signal telemetry) ranked `02_velvet-subzero-nocturne` (`8.85 A+`), `05_afterglow-prism-scatter` (`8.73 A+`), and `09_kinetic-glides-scatter-voltage` (`8.69 A+`) at the top and standalone `12_living-math-orchestra-wild` (`5.83 C`) last; human listening preference remains open.
+
 [Star Crossing (LM-02)](experiments/star-crossing-01.md) compares the
 desktop update at `3a99e70` with `5507477` on Termux. Dusk and Polyrhythm
 Surge replayed exactly within each build. A forced control refresh at
