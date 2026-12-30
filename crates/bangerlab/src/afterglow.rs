@@ -2305,6 +2305,15 @@ fn render_static_mix_control(
 /// central hook, mixes via the Autonomous Spectral Mixing Desk, and exports a
 /// verified bundle to `out`.
 pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> {
+    generate_with_voices(out, opts, None)
+}
+
+/// Resolve an optional voice seed before the first causal listening window.
+pub fn generate_with_voices(
+    out: &Path,
+    opts: &AfterglowOptions,
+    voice_seed: Option<u64>,
+) -> Result<AfterglowReport> {
     opts.validate()?;
     let w = opts.weirdness;
     let spec = style_spec(opts.style, w);
@@ -2396,7 +2405,10 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
     genre.space = opts.space;
 
     let motif = seeded_motif(opts.style, w, &mut melody_rng);
-    let tracks = build_tracks(opts.style, opts);
+    let mut tracks = build_tracks(opts.style, opts);
+    if let Some(seed) = voice_seed {
+        music::voices::randomize(&mut tracks, seed);
+    }
 
     let mut score = Score {
         schema: 2,
@@ -3949,6 +3961,9 @@ pub fn generate(out: &Path, opts: &AfterglowOptions) -> Result<AfterglowReport> 
 
     // ---- 11. EXPORT BUNDLE FILES (100% verify-bundle.py COMPLIANT) ----
     fs::create_dir_all(out)?;
+    if let Some(seed) = voice_seed {
+        music::voices::save_selection(out, &score.tracks, seed)?;
+    }
     let mut stem_paths = Vec::new();
     if opts.write_stems {
         fs::create_dir_all(out.join("stems"))?;

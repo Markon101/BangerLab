@@ -18,6 +18,9 @@
 //!    into `raw.wav`, mix through the 3D Acoustic World + Autonomous Spectral Mixing Desk into
 //!    `master.wav`, and export a `scripts/verify-bundle.py`-compliant bundle.
 
+mod live;
+pub use live::BandFeatures;
+
 use crate::{
     band::{
         BandConfig, BandEcology, BandSummary, BandTrack, BeatAutoEvent, BeatNoteEvent,
@@ -919,6 +922,10 @@ impl LiveTrackEngine {
                 ControlTarget::Gain => self.gain_lane.push(entry),
             }
         }
+    }
+
+    fn gain_lane(&self) -> &[(usize, f32)] {
+        &self.gain_lane
     }
 
     fn process_span(&mut self, span_start: usize, out: &mut [Stereo], kicks: &[usize]) {
@@ -1927,7 +1934,19 @@ fn render_static_mix_control(
 /// causal audio-to-score feedback, silky vocal-ghost self-sampling, 3D Acoustic World +
 /// Autonomous Spectral Mixing Desk mastering, and verified WAV/MIDI/JSON export.
 pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkTrace> {
+    generate_with_band(opts, out, &BandFeatures::default(), None)
+}
+
+/// Optionally read prior motifs and adapt the band inside the causal beat loop.
+pub fn generate_with_band(
+    opts: &CrosstalkOptions,
+    out: &Path,
+    features: &BandFeatures,
+    memory: Option<&crate::civilization::Civilization>,
+) -> Result<CrosstalkTrace> {
     opts.validate()?;
+    features.validate()?;
+    let voice_seed = features.voice_seed;
     let rate = opts.rate;
     let spec = ensemble_spec(opts.ensemble);
 
@@ -1947,6 +1966,7 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
         density: opts.density,
     };
     let mut ecology = BandEcology::new(band_cfg)?;
+    let mut performance = live::Performance::new(opts, features, memory, &mut ecology, root_midi)?;
     let tempo_bpm = ecology.tempo_bpm();
     let tempo_us = (60_000_000.0 / tempo_bpm).round() as u32;
 
@@ -1954,7 +1974,10 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
     genre.bpm = tempo_bpm;
     genre.space = opts.space;
 
-    let tracks = build_ensemble_tracks(opts);
+    let mut tracks = build_ensemble_tracks(opts);
+    if let Some(seed) = voice_seed {
+        music::voices::randomize(&mut tracks, seed);
+    }
 
     let mut score = Score {
         schema: 2,
@@ -2079,7 +2102,11 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
         let obs_ref = (beat > 0 && opts.listen_coupling > 0.0).then_some(&last_obs);
 
         // b) Step competing band ecology
-        let plan = ecology.step_beat(beat, obs_ref);
+        let plan = if performance.enabled() {
+            performance.plan(&mut ecology, opts, beat, obs_ref, &chamber)?
+        } else {
+            ecology.step_beat(beat, obs_ref)
+        };
 
         // c) Commit beat notes (clamped + zero MIDI overlap) & smooth automation into score
         let prev_note_lens: [usize; BAND_TRACK_COUNT] =
@@ -2170,6 +2197,17 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
                 &kicks,
             );
         }
+
+        let gain_lanes: [&[(usize, f32)]; BAND_TRACK_COUNT] =
+            std::array::from_fn(|t| live_tracks[t].gain_lane());
+        performance.replies(
+            &score,
+            &prev_note_lens,
+            &gain_lanes,
+            &mut track_stems,
+            beat_start,
+            beat_end,
+        )?;
 
         // Feed melodic/harmonic tracks into continuous ModalChamber
         chamber_in.clear();
@@ -2314,6 +2352,9 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
             &kicks,
         );
     }
+    let gain_lanes: [&[(usize, f32)]; BAND_TRACK_COUNT] =
+        std::array::from_fn(|t| live_tracks[t].gain_lane());
+    performance.tail(&gain_lanes, &mut track_stems, musical_frames, total_frames)?;
     let mut tail_chamber_in = vec![[0.0_f32; 2]; tail_len];
     for (bt, send) in CHAMBER_SENDS {
         let src = &track_stems[bt.index()][musical_frames..total_frames];
@@ -2423,6 +2464,12 @@ pub fn generate_bundle(opts: &CrosstalkOptions, out: &Path) -> Result<CrosstalkT
 
     // ---- Export verify-bundle.py-compliant bundle ----
     fs::create_dir_all(out)?;
+    if performance.enabled() {
+        save_json(&out.join("band-decisions.json"), &performance)?;
+    }
+    if let Some(seed) = voice_seed {
+        music::voices::save_selection(out, &score.tracks, seed)?;
+    }
     let mut stem_paths = Vec::new();
     if opts.write_stems {
         fs::create_dir_all(out.join("stems"))?;

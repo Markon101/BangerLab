@@ -1,23 +1,53 @@
 # Known issues
 
+- [Full-Band Controls, Casting & Recall (FB-01)](experiments/full-band-01.md):
+  - *Extra Wasserstein reply masking*: on isolated `02-vox-touch` +
+    `07-spark-orbit` stems (`Q1b`), the Wasserstein spectral reply voice and
+    `--partial-motion` stereo movement are unmistakably audible, but at
+    `gain = 0.085 * living_math * vel/127` both stems remain `17–20 dB` below
+    dominant bass/pad/drum stems and were buried below reliable blind detection
+    in the full mix (`Blind/03`, `Q1a`). Note also that `--living-math` couples
+    Kuramoto micro-timing, Sethares tuning, Sabra turbulence, and Wasserstein
+    replies under one dial without a separate reply-gain/reply-off CLI knob.
+  - *Long-term motif recall salience*: `--recall-from` and
+    `civilization perform --recall` transfer exact octave-rebased interval
+    contours into later scores (`B5`, `B4`) and audibly alter same-lineage lead
+    phrasing (`B5` vs. `B6`), yet under cavernous `iron-choir` cathedral pads
+    the borrowed phrase did not surface as an unmistakable quoted hook in blind
+    listening (`Blind/04` attribution miss, `Blind/05` abstention). Foreground
+    unmasking, motif repetition, and recall tests in more transparent ensembles
+    (e.g. `glass-quartet`) remain open.
+  - *Section-boundary breaks under closed-loop feedback*: on Glass Quartet seed
+    `7319`, closed-loop feedback (`A5_full_band`) improved whole-track poise,
+    intro restraint, and outro smoothness relative to `A6_open_loop`, but
+    smoothed over a dramatic ~1 s `Vacuum` drop at `30.5–31.5 s` that blind
+    listening (`Blind/02`) preferred in `A6_open_loop`.
+  - *Binary `listen_coupling` step in `live.rs`*: conductor and Sabra audio
+    forcing currently gate on `listen_coupling > 0.0` rather than scaling
+    linearly across intermediate values between `0.0` and `1.0`.
+  - Independent **human listening preference** remains open across all `FB-01`
+    arms (`2026-12-30_full-band-study`).
+
 - [Star Crossing (LM-02)](experiments/star-crossing-01.md) found that
   `orchestra render` after `785db6f` can differ from earlier audio at frame
   zero. Record the revision with the seed. The masked return comparisons
   did not establish an audible improvement.
-- With Glass Quartet seed 7319, `ChamberBend` clipped six intervals to the
-  same upper bound at beat 64. [A phrase-wide shift](experiments/star-crossing-01.md)
-  preserved melodic motion in one experimental replay. Register folding
-  and repeated source notes can still produce repetition. The stock band
-  remains unchanged. For raw levels, `crosstalk` prints the desk mix peak
+- With Glass Quartet seed 7319 (and Iron Choir seed 3141), stock motif
+  transforms clipped intervals to the same bound (`[66×6]` at beat 64 on Glass
+  Quartet; `[79×4]` at beats 54–58 on Iron Choir). Opt-in `--preserve-contour`
+  ([FB-01](experiments/full-band-01.md)) now eliminates those collapses across
+  `ChamberBend`, `OctaveLift`, and `Invert` while keeping the stock band
+  unchanged for replay; register folding and repeated source notes can still
+  produce repetition. For raw levels, `crosstalk` prints the desk mix peak
   while the bundle manifest describes the exported stem sum.
 
-- [Persistent Musical Civilizations](experiments/civilization-01.md) (`CIV-01`, `crates/bangerlab/src/civilization.rs`, `bangerlab civilization`): `EmberEcology` coupling currently extracts a post-performance `3.5 s` active stereo window from Crosstalk's rendered `master.wav` (`excitation_bus_from_wav`) rather than running live beat-by-beat physical resonator feedback inside `crosstalk.rs`. Learned civilization state currently steers `CrosstalkOptions` macro parameters rather than injecting personal `MotifLexicon` phrases directly into `BandEcology`'s per-beat note generator. A 48 kHz FLAC listening study (`2026-12-29_living-orchestra`) has been auditioned via multimodal audio input; a [second model pass](experiments/star-crossing-01.md) covered excerpts of the two environment branches. The learned/reset pair and human preference remain open for independent review.
+- [Persistent Musical Civilizations](experiments/civilization-01.md) (`CIV-01`, `crates/bangerlab/src/civilization.rs`, `bangerlab civilization`): `EmberEcology` coupling currently extracts a post-performance `3.5 s` active stereo window from Crosstalk's rendered `master.wav` (`excitation_bus_from_wav`) rather than running live beat-by-beat physical resonator feedback inside `crosstalk.rs`. Pre-performance personal `MotifLexicon` recall is now wired opt-in via `--recall` / `--recall-from` ([FB-01](experiments/full-band-01.md)), though perceptual motif salience under dense pads remains open. A 48 kHz FLAC listening study (`2026-12-29_living-orchestra`) has been auditioned via multimodal audio input; a [second model pass](experiments/star-crossing-01.md) covered excerpts of the two environment branches. The learned/reset pair and human preference remain open for independent review.
 
 - [Living Mathematics Integration & Cross-Coupling](experiments/living-math-01.md) (`LM-01`, `crates/bangerlab/src/living_math.rs`, `bangerlab orchestra`) & `frontier/extended_math.rs`: `SabraTurbulenceEngine` is a reduced-order 16-shell ODE proxy (explicitly **not** a 3D Navier–Stokes PDE). Direct multimodal FLAC audition (`2026-12-29_living-orchestra`) confirmed audible separation across all four mathematical mechanisms while showing that the standalone `CrossCoupledOrchestra` synthesizer remains reedy, bright, and narrowly correlated (`~0.975`) compared to `Crosstalk`; routing the four engines into `Crosstalk`'s 16-stem ensemble and 3D `AutonomousDesk` is open for Wave 3. The two earlier code-review nits in `WassersteinMorphVoice` are resolved: `last_mass_sum` is now cached in `rebuild_plan` instead of recomputing `wasserstein_morph_1d` every 32 samples, and retired partial slots ramp smoothly to zero over the 32-sample block when `set_endpoints` lowers `active_count`. The four Wave-2 kernels in `frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](research/LIVING_MATHEMATICS_EXTENDED.md)) are library-only (not yet wired into audio synthesizers or audited at $2\times$ oversampling for cubic-hardening aliasing in `PortHamiltonianResonator`), and `PortHamiltonianResonator`/`GrayScottRing1D` lack post-deserialize validation helpers for untrusted JSON.
 
 - [Unified Musical Event & Signal Graph](experiments/unified-graph-01.md) (`UG-01`, [ADR 0003](decisions/0003-unified-musical-graph.md), `crates/bangerlab/src/unified_graph.rs`, `bangerlab unified-graph`): the earlier `RateConvertRuntime::execute` latching nit is resolved (downsampling to `Beat`/`Bar` now latches strictly on `time.beat`/`time.bar` transitions and persists `last_latched_index` across checkpoints). Compiled dependency layers (`ExecutionStage`) currently execute sequentially rather than on a worker pool, and `unified_graph.rs` (`5,522` lines) should be decomposed into a `unified_graph/` submodule directory before adding adapters for `BandEcology`, `ModalChamber`/`AutonomousDesk`, `EmberEcology`, `ORACLE`, `ComposerGenotype`, and `export.rs`. Durable disk-backed `UnifiedWorld` journaling remains open.
 
-- Formatting hygiene (`cargo fmt --check`): all Wave 1 & Wave 2 and recently modified Rust files (`main.rs`, `lib.rs`, `frontier/mod.rs`, `{civilization,living_math,unified_graph,frontier/extended_math}.rs`, and `tests/{civilization,living_math,unified_graph,extended_math,cli_living_orchestra}.rs`) are `rustfmt --edition 2021 --check` clean; 33 pre-existing untouched `.rs` files still report legacy formatting diffs. All 161 Rust release tests pass with `RUSTFLAGS="-D warnings"` (`0` warnings, `0` `unsafe`).
+- Formatting hygiene (`cargo fmt --check`): all Wave 1 & Wave 2, `FB-01`, and recently modified Rust files (`main.rs`, `lib.rs`, `music.rs`, `music/voices.rs`, `crosstalk/live.rs`, `frontier/mod.rs`, `{civilization,living_math,unified_graph,frontier/extended_math}.rs`, and `tests/{civilization,living_math,unified_graph,extended_math,cli_living_orchestra,full_band}.rs`) are `rustfmt --edition 2021 --check` clean (with `0` overlapping diff hunks on `afterglow.rs`, `band.rs`, `crosstalk.rs`); pre-existing untouched legacy `.rs` files still report legacy formatting diffs. All `176` Rust release tests and `13` Python tests pass with `RUSTFLAGS="-D warnings"` (`0` warnings, `0` `unsafe`).
 
 - [Crosstalk](experiments/crosstalk-01.md) (`bangerlab crosstalk`) advances its causal listening loop on a constant 4/4 beat clock rather than sample-level, continuous-tempo, or polymetric timing, and its `raw.wav` peaks can briefly exceed unity on dense low-end ensembles (`iron-choir`, `velvet-band`) before the autonomous desk limiter holds `master.wav` below `0.90`. Follow-up stress-test fixes resolved `neon-bounce` `Formant` nasality (now `AirChoir` + `CrossPm`), late-stillness beatless tails (`min_room=10` wake-up + pre-coda stillness penalty), quiet-tail pitch-bend quirks, and poetic track-name bass anchoring in `bangerlab desk` (`TrackRole::from_track_meta`). Human listening preference remains pending.
 

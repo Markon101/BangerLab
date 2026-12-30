@@ -868,6 +868,8 @@ pub struct WassersteinMorphVoice {
     osc_pan_r: [f64; MAX_MORPH_PATHS],
     active_count: usize,
     render_count: usize,
+    partial_motion: f64,
+    motion_frame: u64,
     samples_until_ctrl: usize,
     ctrl_step_len: usize,
     // Gentle DC blocker
@@ -925,6 +927,8 @@ impl WassersteinMorphVoice {
             osc_pan_r: [FRAC_PI_4.sin(); MAX_MORPH_PATHS],
             active_count: 0,
             render_count: 0,
+            partial_motion: 0.0,
+            motion_frame: 0,
             samples_until_ctrl: 0,
             ctrl_step_len: VOICE_CTRL_BLOCK,
             dc_coeff: 1.0 - (-TAU * 12.0 / rate_f).exp(),
@@ -937,6 +941,42 @@ impl WassersteinMorphVoice {
         voice.rebuild_plan(true, seed)?;
         voice.refresh_control_block(true)?;
         Ok(voice)
+    }
+
+    /// Bounded independent stereo rotation of upper paths. Zero preserves fixed pans.
+    pub fn set_partial_motion(&mut self, depth: f64) -> Result<()> {
+        require(
+            depth.is_finite() && (0.0..=1.0).contains(&depth),
+            "partial motion must be in 0..=1",
+        )?;
+        self.partial_motion = depth;
+        self.refresh_partial_pans();
+        Ok(())
+    }
+
+    fn refresh_partial_pans(&mut self) {
+        let pan_ang = (self.pan + 1.0) * FRAC_PI_4;
+        let voice_l = pan_ang.cos() * std::f64::consts::SQRT_2;
+        let voice_r = pan_ang.sin() * std::f64::consts::SQRT_2;
+        let n = self.active_count.min(MAX_MORPH_PATHS);
+        let time = self.motion_frame as f64 / self.rate;
+        for k in 0..n {
+            let path = self.paths[k];
+            let (l, r) = if self.partial_motion > 0.0 && k > 0 {
+                let speed = 0.31 + 0.12 * (k % 7) as f64;
+                let phase = TAU * time * speed + k as f64 * 2.4;
+                let angle = 0.32 * self.partial_motion * phase.sin();
+                let (s, c) = angle.sin_cos();
+                (
+                    path.pan_l * c - path.pan_r * s,
+                    path.pan_l * s + path.pan_r * c,
+                )
+            } else {
+                (path.pan_l, path.pan_r)
+            };
+            self.osc_pan_l[k] = l * voice_l;
+            self.osc_pan_r[k] = r * voice_r;
+        }
     }
 
     pub fn mode(&self) -> MorphMode {
@@ -1278,10 +1318,6 @@ impl WassersteinMorphVoice {
         let t = self.morph.clamp(0.0, 1.0);
         let pitch_scale = self.pitch_hz / self.base_hz;
 
-        let pan_ang = (self.pan + 1.0) * FRAC_PI_4;
-        let voice_l = pan_ang.cos() * std::f64::consts::SQRT_2;
-        let voice_r = pan_ang.sin() * std::f64::consts::SQRT_2;
-
         let n = self.active_count.min(MAX_MORPH_PATHS);
         let mut raw_freqs = [0.0; MAX_MORPH_PATHS];
         let mut raw_powers = [0.0; MAX_MORPH_PATHS];
@@ -1365,11 +1401,8 @@ impl WassersteinMorphVoice {
             let (ss, sc) = dphi.sin_cos();
             self.step_s[k] = ss;
             self.step_c[k] = sc;
-
-            let path = self.paths[k];
-            self.osc_pan_l[k] = path.pan_l * voice_l;
-            self.osc_pan_r[k] = path.pan_r * voice_r;
         }
+        self.refresh_partial_pans();
 
         // Zero or smoothly ramp down any inactive/retired slots over the control block.
         let mut max_render = n;
@@ -1452,6 +1485,7 @@ impl WassersteinMorphVoice {
 
             cursor += step;
             self.samples_until_ctrl -= step;
+            self.motion_frame += step as u64;
         }
         Ok(())
     }

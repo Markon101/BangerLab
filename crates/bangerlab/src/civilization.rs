@@ -2492,7 +2492,19 @@ impl Civilization {
         persist_dir: Option<&Path>,
         req: &PerformanceRequest,
     ) -> Result<PerformanceOutcome> {
+        self.perform_with_band(persist_dir, req, &crosstalk::BandFeatures::default(), false)
+    }
+
+    /// Read the pre-performance lexicon only. Consolidation still happens after rendering.
+    pub fn perform_with_band(
+        &mut self,
+        persist_dir: Option<&Path>,
+        req: &PerformanceRequest,
+        features: &crosstalk::BandFeatures,
+        recall: bool,
+    ) -> Result<PerformanceOutcome> {
         req.validate()?;
+        features.validate()?;
         if persist_dir.is_some() {
             require(
                 !self.has_committed_performance(persist_dir, &req.performance_id)?,
@@ -2525,7 +2537,12 @@ impl Civilization {
         }
 
         // 1. Real Crosstalk beat-by-beat audio-to-score synthesis
-        let trace = crosstalk::generate_bundle(&effective_opts, &bundle_dir)?;
+        let trace = crosstalk::generate_with_band(
+            &effective_opts,
+            &bundle_dir,
+            features,
+            recall.then_some(&*self),
+        )?;
         let score: Score = load_json(&bundle_dir.join("score.json"))?;
         let master_wav = bundle_dir.join("master.wav");
         let audio_stats = analysis::wav(&master_wav)?;
@@ -2661,13 +2678,30 @@ impl Civilization {
         persist_dir: &Path,
         req: &PerformanceRequest,
     ) -> Result<ChronicleEntry> {
+        self.perform_idempotent_with_band(
+            persist_dir,
+            req,
+            &crosstalk::BandFeatures::default(),
+            false,
+        )
+    }
+
+    /// Reusing an event ID returns its original result even with different controls.
+    pub fn perform_idempotent_with_band(
+        &mut self,
+        persist_dir: &Path,
+        req: &PerformanceRequest,
+        features: &crosstalk::BandFeatures,
+        recall: bool,
+    ) -> Result<ChronicleEntry> {
         req.validate()?;
+        features.validate()?;
         for entry in read_chronicle(persist_dir)? {
             if entry.event_id == req.performance_id {
                 return Ok(entry);
             }
         }
-        let outcome = self.perform(Some(persist_dir), req)?;
+        let outcome = self.perform_with_band(Some(persist_dir), req, features, recall)?;
         Ok(outcome.chronicle_entry)
     }
 

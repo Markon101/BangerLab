@@ -842,6 +842,8 @@ struct EffectiveSensors {
 
 #[derive(Clone, Debug)]
 pub struct BandEcology {
+    pub(crate) preserve_contour: bool,
+    pub(crate) remembered: [Option<Vec<i16>>; 3],
     cfg: BandConfig,
     total_beats: u32,
     total_ticks: u32,
@@ -1024,6 +1026,8 @@ impl BandEcology {
         regime_visits[opening_regime.index()] = 1;
 
         Ok(Self {
+            preserve_contour: false,
+            remembered: Default::default(),
             cfg,
             total_beats,
             total_ticks,
@@ -1081,6 +1085,11 @@ impl BandEcology {
             last_ghost_beat: None,
             last_note_end_tick: [[0; 128]; BAND_TRACK_COUNT],
         })
+    }
+
+    pub(crate) fn conduct(&mut self, density: f32, competition: f32) {
+        self.cfg.density = density;
+        self.cfg.competition = competition;
     }
 
     /// Style-specific modern tempo in BPM.
@@ -2325,6 +2334,11 @@ impl BandEcology {
             raw_intervals = self.core_motif.iter().take(6).copied().collect();
         }
 
+        // A saved contour can be borrowed once per source when a motif theft triggers.
+        if let Some(saved) = self.remembered.get_mut(from.index()).and_then(Option::take) {
+            raw_intervals = saved;
+        }
+
         // Choose musical MotifTransform
         let transform = if chamber_ready
             && self.cfg.listen_coupling > 0.15
@@ -2355,24 +2369,32 @@ impl BandEcology {
         let anchor = raw_intervals[0];
         let transformed: Vec<i16> = match transform {
             MotifTransform::Echo => raw_intervals.clone(),
-            MotifTransform::Invert => raw_intervals
-                .iter()
-                .map(|&iv| (2 * anchor - iv).clamp(-7, 22))
-                .collect(),
+            MotifTransform::Invert => clamp_intervals(
+                raw_intervals.iter().map(|&iv| 2 * anchor - iv).collect(),
+                -7,
+                22,
+                self.preserve_contour,
+            ),
             MotifTransform::Diminish => raw_intervals.clone(),
             MotifTransform::Augment => raw_intervals.clone(),
-            MotifTransform::OctaveLift => raw_intervals
-                .iter()
-                .map(|&iv| (iv + 12).clamp(0, 28))
-                .collect(),
+            MotifTransform::OctaveLift => clamp_intervals(
+                raw_intervals.iter().map(|&iv| iv + 12).collect(),
+                0,
+                28,
+                self.preserve_contour,
+            ),
             MotifTransform::ChamberBend => {
                 if let Some(cm) = sensors.chamber_peak_midi {
                     let target_iv = i16::from(cm) - (i16::from(self.cfg.root_midi) + 12);
                     let shift = target_iv - anchor;
-                    raw_intervals
-                        .iter()
-                        .map(|&iv| (iv + shift).clamp(-5, 24))
-                        .collect()
+                    // Shift the phrase as a unit whenever it fits. Register folding
+                    // is still applied separately by enqueue_theft_phrase.
+                    clamp_intervals(
+                        raw_intervals.iter().map(|&iv| iv + shift).collect(),
+                        -5,
+                        24,
+                        self.preserve_contour,
+                    )
                 } else {
                     raw_intervals.clone()
                 }
@@ -5852,4 +5874,141 @@ mod tests {
             "High-density NeonBounce stalled in Stillness for {trailing_stillness} trailing beats"
         );
     }
+
+    #[test]
+    fn clamp_intervals_preserves_contours_across_transforms_and_leaves_in_range_untouched() {
+        let in_range = vec![0, 3, 5, 10, 7, 2];
+        assert_eq!(
+            clamp_intervals(in_range.clone(), -5, 24, false),
+            clamp_intervals(in_range.clone(), -5, 24, true)
+        );
+        assert_eq!(
+            clamp_intervals(in_range.clone(), 0, 28, false),
+            clamp_intervals(in_range.clone(), 0, 28, true)
+        );
+        assert_eq!(
+            clamp_intervals(in_range.clone(), -7, 22, false),
+            clamp_intervals(in_range.clone(), -7, 22, true)
+        );
+
+        // ChamberBend high shift collapses without preserve_contour and stays intact with it.
+        let bend_raw: Vec<i16> = [13, 16, 18, 24, 23, 16].iter().map(|&v| v + 14).collect();
+        let bend_legacy = clamp_intervals(bend_raw.clone(), -5, 24, false);
+        let bend_kept = clamp_intervals(bend_raw, -5, 24, true);
+        assert_eq!(bend_legacy, vec![24, 24, 24, 24, 24, 24]);
+        assert_eq!(bend_kept, vec![13, 16, 18, 24, 23, 16]);
+
+        // OctaveLift on a high phrase collapses to 28s without preserve_contour, preserves shape with it.
+        let lift_src = [13, 16, 18, 24, 23, 16];
+        let lift_raw: Vec<i16> = lift_src.iter().map(|&v| v + 12).collect();
+        let lift_legacy = clamp_intervals(lift_raw.clone(), 0, 28, false);
+        let lift_kept = clamp_intervals(lift_raw, 0, 28, true);
+        assert_eq!(lift_legacy, vec![25, 28, 28, 28, 28, 28]);
+        assert_eq!(lift_kept, vec![17, 20, 22, 28, 27, 20]);
+        let rel = |xs: &[i16]| xs.iter().map(|&x| x - xs[0]).collect::<Vec<_>>();
+        assert_eq!(rel(&lift_kept), rel(&lift_src));
+
+        // Invert around a high anchor collapses to 22s without preserve_contour, preserves shape with it.
+        let inv_src = [18, 12, 10, 8, 15];
+        let inv_raw: Vec<i16> = inv_src.iter().map(|&v| 2 * inv_src[0] - v).collect();
+        let inv_legacy = clamp_intervals(inv_raw.clone(), -7, 22, false);
+        let inv_kept = clamp_intervals(inv_raw, -7, 22, true);
+        assert_eq!(inv_legacy, vec![18, 22, 22, 22, 21]);
+        assert_eq!(inv_kept, vec![12, 18, 20, 22, 15]);
+        assert_eq!(
+            rel(&inv_kept),
+            inv_src.iter().map(|&x| inv_src[0] - x).collect::<Vec<_>>()
+        );
+
+        // Over-wide span (> hi - lo) gracefully falls back to per-note clamping.
+        let wide = vec![-10, 0, 25];
+        assert_eq!(clamp_intervals(wide.clone(), -5, 24, true), vec![-5, 0, 24]);
+
+        // Drive BandEcology::step_beat directly to verify ChamberBend, OctaveLift, and Invert
+        // all preserve multi-pitch contours when `preserve_contour = true`.
+        let high_motif = vec![13, 16, 18, 24, 23, 16];
+        let mut saw = [false; 3]; // ChamberBend, OctaveLift, Invert
+        for seed in 1..80_u64 {
+            for (couple, weird) in [(0.92_f32, 0.55_f32), (0.0, 0.72)] {
+                let cfg = BandConfig {
+                    seed,
+                    bars: 16,
+                    root_midi: 40,
+                    style: EnsembleStyle::GlassQuartet,
+                    competition: 0.95,
+                    listen_coupling: couple,
+                    weirdness: weird,
+                    density: 0.65,
+                };
+                let mut eco = BandEcology::new(cfg).unwrap();
+                eco.preserve_contour = true;
+                eco.remembered = [
+                    Some(high_motif.clone()),
+                    Some(high_motif.clone()),
+                    Some(high_motif.clone()),
+                ];
+                let obs = BeatObservation {
+                    sub_rms: 0.1,
+                    low_mid_rms: 0.1,
+                    mid_rms: 0.15,
+                    high_rms: 0.08,
+                    spectral_flux: 0.3,
+                    space_openness: 0.85,
+                    musician_rms: [0.12; ACTIVE_MUSICIANS],
+                    chamber_peak_hz: Some(1480.0),
+                    chamber_peak_midi: Some(90),
+                    chamber_peak_cents: 0,
+                    chamber_prominence_db: 18.0,
+                };
+                for b in 0..64 {
+                    let plan = eco.step_beat(b, (couple > 0.0).then_some(&obs));
+                    if let Some(t) = plan.trace.theft {
+                        let distinct: std::collections::HashSet<i16> =
+                            t.intervals.iter().copied().collect();
+                        assert!(
+                            distinct.len() >= 3,
+                            "collapsed theft contour under {:?}: {:?}",
+                            t.transform,
+                            t.intervals
+                        );
+                        match t.transform {
+                            MotifTransform::ChamberBend => saw[0] = true,
+                            MotifTransform::OctaveLift => saw[1] = true,
+                            MotifTransform::Invert => saw[2] = true,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            if saw.iter().all(|&x| x) {
+                break;
+            }
+        }
+        assert!(
+            saw.iter().all(|&x| x),
+            "expected to exercise ChamberBend, OctaveLift, and Invert: {saw:?}"
+        );
+    }
+}
+
+fn clamp_intervals(vals: Vec<i16>, lo: i16, hi: i16, preserve_contour: bool) -> Vec<i16> {
+    if preserve_contour {
+        if let (Some(&min), Some(&max)) = (vals.iter().min(), vals.iter().max()) {
+            let span = i32::from(max) - i32::from(min);
+            if span <= i32::from(hi) - i32::from(lo) {
+                let shift = if min < lo {
+                    i32::from(lo) - i32::from(min)
+                } else if max > hi {
+                    i32::from(hi) - i32::from(max)
+                } else {
+                    0
+                };
+                return vals
+                    .into_iter()
+                    .map(|v| (i32::from(v) + shift) as i16)
+                    .collect();
+            }
+        }
+    }
+    vals.into_iter().map(|v| v.clamp(lo, hi)).collect()
 }

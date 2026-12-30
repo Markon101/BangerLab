@@ -19,7 +19,7 @@ use bangerlab::{
         ember::ecology::{CarryPolicy, PlasticityMode},
         ModularGraph, PersistentWorld,
     },
-    music::{self, nca, variation, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
+    music::{self, nca, variation, voices, ComposeOptions, Composer, PhraseSearch, Pitch, Score},
     neural::{Model, WaveBank},
     oracle::{self, CandidateItem, FeedbackLabel, PreferenceLedger, RatingRecord},
     render::{self, Sink},
@@ -27,7 +27,7 @@ use bangerlab::{
     unified_graph::{self, NodeCapability, UnifiedGraphSpec},
     Result, SCHEMA,
 };
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::{ser::Serializer, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -208,6 +208,8 @@ enum Command {
     Render {
         score: PathBuf,
         #[command(flatten)]
+        voices: VoiceArgs,
+        #[command(flatten)]
         gates: GateArgs,
         #[command(flatten)]
         render: RenderArgs,
@@ -218,6 +220,7 @@ enum Command {
     },
     /// Audition a voice or typed patch as stereo float WAV.
     Synth {
+        /// Built-in name, preset path, or "random" for a seeded catalog draw.
         #[arg(long, conflicts_with = "patch")]
         instrument: Option<String>,
         #[arg(long)]
@@ -328,6 +331,8 @@ enum Command {
     },
     /// Closed-loop sound-to-score compositional ecology (AFG-01).
     Afterglow {
+        #[command(flatten)]
+        voices: VoiceArgs,
         #[arg(long)]
         out: PathBuf,
         #[arg(long, default_value_t = 1729)]
@@ -361,6 +366,11 @@ enum Command {
     },
     /// Beat-level competing band ecology with live causal audio-to-score feedback (AFG-02).
     Crosstalk {
+        #[command(flatten)]
+        band: BandArgs,
+        /// Borrow motifs from this saved civilization without updating it.
+        #[arg(long)]
+        recall_from: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
         #[arg(long, default_value_t = 1729)]
@@ -369,8 +379,9 @@ enum Command {
         bars: u32,
         #[arg(long)]
         root: Option<String>,
-        #[arg(long, value_enum, default_value_t = EnsembleStyle::VelvetBand)]
-        ensemble: EnsembleStyle,
+        /// Select a fixed ensemble or draw one from the song seed.
+        #[arg(long, value_parser = ensemble_values(), default_value = "velvet-band")]
+        ensemble: String,
         #[arg(long, default_value_t = 0.78)]
         competition: f32,
         #[arg(long, default_value_t = 0.92)]
@@ -423,8 +434,9 @@ enum CivilizationAction {
         dir: PathBuf,
         #[arg(long)]
         name: Option<String>,
-        #[arg(long, value_enum, default_value_t = EnsembleStyle::VelvetBand)]
-        ensemble: EnsembleStyle,
+        /// Select a fixed ensemble or draw one from the song seed.
+        #[arg(long, value_parser = ensemble_values(), default_value = "velvet-band")]
+        ensemble: String,
         #[arg(long, value_enum, default_value_t = EnvironmentProfile::GlassChamber)]
         env: EnvironmentProfile,
         #[arg(long, default_value_t = 1729)]
@@ -434,6 +446,11 @@ enum CivilizationAction {
     },
     /// Perform a coupled Crosstalk + EmberEcology session and commit bounded memory updates.
     Perform {
+        #[command(flatten)]
+        band: BandArgs,
+        /// Borrow prior motifs. Defaults on with --full-band.
+        #[arg(long, num_args=0..=1, default_missing_value="true")]
+        recall: Option<bool>,
         #[arg(long)]
         dir: PathBuf,
         #[arg(long)]
@@ -1038,8 +1055,93 @@ enum GenomeAction {
     },
 }
 
+fn ensemble_values() -> clap::builder::PossibleValuesParser {
+    let names = EnsembleStyle::value_variants()
+        .iter()
+        .filter_map(ValueEnum::to_possible_value)
+        .chain(std::iter::once(clap::builder::PossibleValue::new("random")));
+    clap::builder::PossibleValuesParser::new(names)
+}
+
+fn resolve_ensemble(name: &str, seed: u64) -> Result<EnsembleStyle> {
+    if name == "random" {
+        Ok(voices::ensemble(seed))
+    } else {
+        Ok(EnsembleStyle::from_str(name, false)?)
+    }
+}
+
+#[derive(Args)]
+struct BandArgs {
+    #[command(flatten)]
+    voices: VoiceArgs,
+    /// Enable phrase preservation, living math, partial motion and the conductor.
+    #[arg(long)]
+    full_band: bool,
+    /// Preserve interval shapes when shifting to a chamber peak.
+    #[arg(long, num_args=0..=1, default_missing_value="true")]
+    preserve_contour: Option<bool>,
+    /// Adaptive tuning, groove, turbulence and spectral replies (0..1).
+    #[arg(long)]
+    living_math: Option<f64>,
+    /// Independent upper partial motion on the spectral replies (0..1).
+    #[arg(long)]
+    partial_motion: Option<f64>,
+    /// Causal beat, bar and four-bar adjustments (0..1).
+    #[arg(long)]
+    conductor: Option<f32>,
+}
+
+impl BandArgs {
+    fn resolve(&self, seed: u64) -> Result<crosstalk::BandFeatures> {
+        let mut f = if self.full_band {
+            crosstalk::BandFeatures::full()
+        } else {
+            crosstalk::BandFeatures::default()
+        };
+        f.voice_seed = self.voices.seed(seed);
+        f.preserve_contour = self.preserve_contour.unwrap_or(f.preserve_contour);
+        f.living_math = self.living_math.unwrap_or(f.living_math);
+        f.partial_motion = self.partial_motion.unwrap_or(if f.living_math > 0.0 {
+            f.partial_motion
+        } else {
+            0.0
+        });
+        f.conductor = self.conductor.unwrap_or(f.conductor);
+        f.validate()?;
+        Ok(f)
+    }
+}
+
+#[derive(Args)]
+struct VoiceArgs {
+    /// Draw compatible pitched presets once per track, using the song seed.
+    #[arg(long)]
+    random_voices: bool,
+    /// Choose a separate voice seed. Implies --random-voices.
+    #[arg(long)]
+    voice_seed: Option<u64>,
+}
+
+impl VoiceArgs {
+    fn seed(&self, song: u64) -> Option<u64> {
+        self.voice_seed.or(self.random_voices.then_some(song))
+    }
+
+    fn apply(&self, score: &mut Score) -> Result<()> {
+        if let Some(seed) = self.seed(score.seed) {
+            score.validate()?;
+            voices::randomize(&mut score.tracks, seed);
+            score.validate()?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Args)]
 struct CompositionArgs {
+    #[command(flatten)]
+    voices: VoiceArgs,
     #[arg(long, default_value_t = 1729)]
     seed: u64,
     #[arg(long, default_value_t = 16)]
@@ -1235,6 +1337,7 @@ impl CompositionArgs {
         }
         self.key.apply(&mut score)?;
         score.set_gates(self.gates.fixed_gate, self.gates.gate_quantum)?;
+        self.voices.apply(&mut score)?;
         Ok(score)
     }
 }
@@ -1268,42 +1371,6 @@ fn parse_note(s: &str) -> Result<u8> {
     require((0..128).contains(&midi), "pitch out of MIDI range")?;
     Ok(midi as u8)
 }
-
-const KINDS: [Kind; 33] = [
-    Kind::Neural,
-    Kind::Additive,
-    Kind::Bass,
-    Kind::Waveguide,
-    Kind::Modal,
-    Kind::Kick,
-    Kind::Snare,
-    Kind::Hat,
-    Kind::Swell,
-    Kind::Orbit,
-    Kind::Formant,
-    Kind::CrossPm,
-    Kind::Crash,
-    Kind::Riser,
-    Kind::Cascade,
-    Kind::Reese,
-    Kind::PunchKick,
-    Kind::CrispSnare,
-    Kind::SpectralPad,
-    Kind::WavePacket,
-    Kind::AnalogBrass,
-    Kind::PulseBass,
-    Kind::GatedSnare,
-    Kind::AirChoir,
-    Kind::SubBoom,
-    Kind::TunedDrop,
-    Kind::Rumble,
-    Kind::PipeOrgan,
-    Kind::GrandPiano,
-    Kind::FlueOrgan,
-    Kind::ConcertGrand,
-    Kind::HyperGlass,
-    Kind::PrismPluck,
-];
 
 fn instrument(arg: &str) -> Result<Instrument> {
     let obj = if let Ok(kind) =
@@ -1681,6 +1748,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Render {
             score,
+            voices,
             gates,
             render,
             out,
@@ -1688,6 +1756,7 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let mut score: Score = load_json(&score)?;
             score.set_gates(gates.fixed_gate, gates.gate_quantum)?;
+            voices.apply(&mut score)?;
             print_json(&export::bundle(&out, &score, render.into(), !no_stems)?)
         }
         Command::Synth {
@@ -1708,7 +1777,10 @@ fn run(cli: Cli) -> Result<()> {
             )?;
             let voice = if patch.is_none() {
                 Some((
-                    instrument(name.as_deref().unwrap_or("neural"))?,
+                    match name.as_deref() {
+                        Some("random") => Instrument::preset(voices::solo(seed)),
+                        value => instrument(value.unwrap_or("neural"))?,
+                    },
                     Pitch {
                         midi: parse_note(&note)?,
                         cents,
@@ -1717,7 +1789,11 @@ fn run(cli: Cli) -> Result<()> {
             } else {
                 None
             };
-            synth(&out, patch, voice, rate, duration, seed, velocity)
+            synth(&out, patch, voice, rate, duration, seed, velocity)?;
+            if name.as_deref() == Some("random") {
+                print_json(&serde_json::json!({"seed": seed, "instrument": voices::solo(seed)}))?;
+            }
+            Ok(())
         }
         Command::Patch { action } => {
             let (path, rate, inspect) = match action {
@@ -2374,6 +2450,7 @@ fn run(cli: Cli) -> Result<()> {
             print_json(&desk::process_bundle(&bundle, &out, &opts)?)
         }
         Command::Afterglow {
+            voices,
             out,
             seed,
             bars,
@@ -2406,9 +2483,15 @@ fn run(cli: Cli) -> Result<()> {
                 rate,
                 write_stems: !no_stems,
             };
-            print_json(&afterglow::generate(&out, &opts)?)
+            print_json(&afterglow::generate_with_voices(
+                &out,
+                &opts,
+                voices.seed(seed),
+            )?)
         }
         Command::Crosstalk {
+            band,
+            recall_from,
             out,
             seed,
             bars,
@@ -2430,7 +2513,7 @@ fn run(cli: Cli) -> Result<()> {
                 seed,
                 bars,
                 root: root.as_deref().map(parse_note).transpose()?,
-                ensemble,
+                ensemble: resolve_ensemble(&ensemble, seed)?,
                 competition,
                 listen_coupling,
                 weirdness,
@@ -2443,7 +2526,9 @@ fn run(cli: Cli) -> Result<()> {
                 rate,
                 write_stems: !no_stems,
             };
-            let trace = crosstalk::generate_bundle(&opts, &out)?;
+            let features = band.resolve(seed)?;
+            let memory = recall_from.as_deref().map(Civilization::open).transpose()?;
+            let trace = crosstalk::generate_with_band(&opts, &out, &features, memory.as_ref())?;
             print_json(&serde_json::json!({
                 "schema": SCHEMA,
                 "generator": "crosstalk",
@@ -2481,6 +2566,7 @@ fn run(cli: Cli) -> Result<()> {
                 seed,
                 rate,
             } => {
+                let ensemble = resolve_ensemble(&ensemble, seed)?;
                 let civ_name = name.unwrap_or_else(|| {
                     dir.file_name()
                         .and_then(|s| s.to_str())
@@ -2500,6 +2586,8 @@ fn run(cli: Cli) -> Result<()> {
                 }))
             }
             CivilizationAction::Perform {
+                band,
+                recall,
                 dir,
                 id,
                 seed,
@@ -2511,6 +2599,8 @@ fn run(cli: Cli) -> Result<()> {
                 no_learn,
                 idempotent,
             } => {
+                let features = band.resolve(seed)?;
+                let recall = recall.unwrap_or(band.full_band);
                 let mut civ = Civilization::open(&dir)?;
                 let performance_id = id.unwrap_or_else(|| {
                     format!("perf-{:04}-s{seed}", civ.lineage.performances_committed + 1)
@@ -2528,7 +2618,7 @@ fn run(cli: Cli) -> Result<()> {
                     write_ember_wav: false,
                 };
                 if idempotent {
-                    let entry = civ.perform_idempotent(&dir, &req)?;
+                    let entry = civ.perform_idempotent_with_band(&dir, &req, &features, recall)?;
                     print_json(&serde_json::json!({
                         "schema_version": civ.schema_version,
                         "dir": dir.display().to_string(),
@@ -2539,7 +2629,7 @@ fn run(cli: Cli) -> Result<()> {
                         "chronicle_entry": entry,
                     }))
                 } else {
-                    let outcome = civ.perform(Some(&dir), &req)?;
+                    let outcome = civ.perform_with_band(Some(&dir), &req, &features, recall)?;
                     print_json(&serde_json::json!({
                         "schema_version": civ.schema_version,
                         "dir": dir.display().to_string(),
@@ -2901,7 +2991,7 @@ fn run(cli: Cli) -> Result<()> {
             }
         },
         Command::Genres => print_json(&music::genre_names().collect::<Vec<_>>()),
-        Command::Instruments => print_json(&KINDS.map(Instrument::preset).as_slice()),
+        Command::Instruments => print_json(&voices::KINDS.map(Instrument::preset).as_slice()),
     }
 }
 

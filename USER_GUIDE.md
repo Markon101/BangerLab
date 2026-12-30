@@ -143,6 +143,8 @@ bangerlab generate [OPTIONS] --out <OUT>
 | `--root <NOTE>` | *(auto)* | Tonic as MIDI number (`36..=69` for Atlas/`undertow`/`nca`, `0..=127` for `phrase`/`phrase-legacy`) or pitch name (e.g., `D2`, `F#3`, `A3`, `Bb2`) |
 | `--fixed-gate <TICKS>` | *(none)* | Force all pitched note durations to `N` ticks (`960` ticks = 1 quarter). Mutually exclusive with `--gate-quantum` |
 | `--gate-quantum <TICKS>` | *(none)* | Round all pitched note durations to nearest multiple of `N` ticks (`240` = 16th note) |
+| `--random-voices` | `false` | Draw compatible pitched presets once per track from the song seed (leaves percussion/sub/FX intact) |
+| `--voice-seed <SEED>` | *(none)* | Choose a separate voice casting seed (implies `--random-voices`) |
 | `--rate <HZ>` | `48000` | Sample rate (`8000..=192000`) |
 | `--threads <N>` | `2` | Track render worker threads (`1..=64`) |
 | `--memory-mib <MIB>` | `96` | Preflight engine RAM budget (`4..=1024`) |
@@ -206,7 +208,7 @@ bangerlab compose --composer monolith --root D2 --bars 64 --seed 9001 \
 bangerlab render runs/my-score.json --threads 4 --no-stems --out runs/my-render
 ```
 
-`render` accepts `[--fixed-gate <N> | --gate-quantum <N>]`, `--rate`, `--threads`, `--memory-mib`, `--slab`, `--no-stems`, and `--out <DIR>`.
+`render` accepts `[--fixed-gate <N> | --gate-quantum <N>]`, `[--random-voices | --voice-seed <SEED>]`, `--rate`, `--threads`, `--memory-mib`, `--slab`, `--no-stems`, and `--out <DIR>`.
 
 ### Bundle Output Layout
 
@@ -304,7 +306,7 @@ bangerlab synth --instrument reese --note D2 --cents -15 --duration 4 --out runs
 bangerlab synth --patch presets/graphs/arc-echo.json --duration 6 --out runs/arc-echo.wav
 ```
 
-Options: `--instrument <KIND_OR_JSON>` (conflicts with `--patch`), `--patch <PATH>`, `--note <NOTE>` (default `A3`), `--velocity <1..127>` (default `111`), `--cents <-1200..=1200>` (default `0`), `--duration <0.02..=600>` (default `3`), `--rate` (default `48000`), `--seed` (default `1729`), `--out <WAV>`.
+Options: `--instrument <KIND_OR_JSON|random>` (conflicts with `--patch`; `"random"` draws a seeded voice from the 33-voice catalog and prints JSON `{"seed", "instrument"}`), `--patch <PATH>`, `--note <NOTE>` (default `A3`), `--velocity <1..127>` (default `111`), `--cents <-1200..=1200>` (default `0`), `--duration <0.02..=600>` (default `3`), `--rate` (default `48000`), `--seed` (default `1729`), `--out <WAV>`.
 
 ### `patch validate` & `patch inspect`
 
@@ -334,7 +336,9 @@ bangerlab crosstalk --ensemble velvet-band --seed 8147 --root F3 --bars 32 \
   --competition 0.80 --listen-coupling 0.0 --no-stems --out runs/crosstalk-control
 ```
 
-Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`A2`/`Eb3`), `--competition` (`0.78`), `--listen-coupling` (`0.92`), `--weirdness` (`0.50`), `--density` (`0.65`), `--space` (`0.78`), `--desk` (`0.76`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate` (`48000`), `--no-binaural`, `--no-stems`.
+Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet|random>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`A2`/`Eb3`), `--competition` (`0.78`), `--listen-coupling` (`0.92`), `--weirdness` (`0.50`), `--density` (`0.65`), `--space` (`0.78`), `--desk` (`0.76`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate` (`48000`), `--no-binaural`, `--no-stems`.
+
+Opt-in full-band controls ([FB-01](docs/experiments/full-band-01.md)): `--full-band` (preset enabling `--preserve-contour`, `--living-math 0.75`, `--partial-motion 0.8`, `--conductor 0.65`), `--preserve-contour [true|false]` (unit-shift contour preservation across `ChamberBend`/`OctaveLift`/`Invert`), `--living-math <0..1>` (Kuramoto micro-timing, Sethares tuning, Sabra turbulence, and Wasserstein accent replies), `--partial-motion <0..1>` (stereo rotation of upper reply partials; requires `--living-math > 0`), `--conductor <0..1>` (causal beat/bar/4-bar density, competition, and accent-gain regulation; emits `band-decisions.json`), `--random-voices` / `--voice-seed <SEED>` (compatible pitched-voice recasting; emits `voice-selection.json`), and `--recall-from <CIV_DIR>` (strictly read-only pre-performance motif recall from a saved civilization). Use `scripts/full-band-study.sh <NEW_DIR>` for the controlled ablation suite and `scripts/conductor_preferences.py <LEDGER_JSON>` for conservative preference aggregation from explicit matched votes.
 
 ### `afterglow` — Two-Bar Sound-to-Score Ecology (`AFG-01`)
 
@@ -345,7 +349,7 @@ bangerlab afterglow --style velvet --seed 7411 --root F3 --bars 32 \
   --listen-coupling 0.92 --weirdness 0.48 --sustain 0.86 --out runs/afterglow-velvet
 ```
 
-Key options: `--style <velvet|prism|obsidian|drift>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`G2`), `--listen-coupling` (`0.90`, `0.0` for matched control), `--weirdness` (`0.50`), `--sustain` (`0.82`), `--space` (`0.78`), `--desk` (`0.75`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--rate`, `--no-binaural`, `--no-stems`.
+Key options: `--style <velvet|prism|obsidian|drift>`, `--seed`, `--bars`, `--root` (MIDI `36..=72` or pitch name such as `F3`/`G2`), `--listen-coupling` (`0.90`, `0.0` for matched control), `--weirdness` (`0.50`), `--sustain` (`0.82`), `--space` (`0.78`), `--desk` (`0.75`), `--scatter` (`0.48`), `--chamber` (`0.45`), `--random-voices`, `--voice-seed <SEED>`, `--rate`, `--no-binaural`, `--no-stems`.
 
 ### `desk` — Autonomous 3D Acoustic World & STFT Spectral Mixing Desk
 
@@ -403,7 +407,7 @@ bangerlab modular ember ecology study --out runs/eco-study --rate 48000 \
 
 All three frontiers are wired into the release CLI (`#![forbid(unsafe_code)]`, zero new dependencies):
 
-- **Persistent Musical Civilizations (`bangerlab civilization`, [CIV-01](docs/experiments/civilization-01.md))**: `create`, `perform`, `branch`, `transmit`, `compare`, `status`, and `study` — connecting `Crosstalk` and `EmberEcology` across three timescales with bounded `MotifLexicon <= 16`, `<= 0.25` founder L2 projection, `Cathedral`/`NeonClub`/`GlassChamber`/`Wilderness` branching, provenance-tagged cultural transmission, and atomic SHA-256 checkpoints + `chronicle.jsonl`.
+- **Persistent Musical Civilizations (`bangerlab civilization`, [CIV-01](docs/experiments/civilization-01.md), [FB-01](docs/experiments/full-band-01.md))**: `create` (supports `--ensemble random`), `perform` (supports `--full-band`, `--preserve-contour`, `--living-math`, `--partial-motion`, `--conductor`, `--random-voices`, `--voice-seed`, and `--recall [true|false]` defaulting on with `--full-band`), `branch`, `transmit`, `compare`, `status`, and `study` — connecting `Crosstalk` and `EmberEcology` across three timescales with bounded `MotifLexicon <= 16`, `<= 0.25` founder L2 projection, `Cathedral`/`NeonClub`/`GlassChamber`/`Wilderness` branching, provenance-tagged cultural transmission, and atomic SHA-256 checkpoints + `chronicle.jsonl`.
 - **Living Mathematics & Cross-Coupling (`bangerlab orchestra`, [LM-01](docs/experiments/living-math-01.md))**: `render` and `ablation` — integrating Sethares + `ModalChamber` adaptive tuning, continuous-phase 1D Wasserstein spectral portamento (vs. `LinearCrossfadeControl`), reduced-order 16-shell Sabra turbulence (explicitly non-Navier–Stokes), and 5-musician Kuramoto groove/rubato/drop-reunification across 4 bounded cross-coupling channels. Wave-2 kernels in `frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](docs/research/LIVING_MATHEMATICS_EXTENDED.md)) remain library-only.
 - **Unified Musical Event & Signal Graph (`bangerlab unified-graph`, [ADR 0003](docs/decisions/0003-unified-musical-graph.md), [UG-01](docs/experiments/unified-graph-01.md))**: `demo` (`--open-loop`), `validate`, and `inspect` (`--capability`, `--from`, `--to`) over the typed multirate graph IR (`CausalDelay`, structured diagnostics, real adapters, bit-exact checkpoints, atomic `hot_swap_node`).
 

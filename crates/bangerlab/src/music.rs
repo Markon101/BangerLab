@@ -9,6 +9,7 @@ pub mod story;
 pub mod tension;
 pub mod undertow;
 pub mod variation;
+pub mod voices;
 use crate::{
     dsp::{Instrument, Kind},
     load_json, require,

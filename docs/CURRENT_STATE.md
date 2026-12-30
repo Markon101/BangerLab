@@ -1,5 +1,32 @@
 # Current state
 
+[Full-Band Controls, Casting & Recall (FB-01)](experiments/full-band-01.md) wires
+opt-in seeded voice casting (`--ensemble random`, `--random-voices`,
+`--voice-seed`, `synth --instrument random`), generalized contour preservation
+(`--preserve-contour` across `ChamberBend`, `OctaveLift`, and `Invert`), all
+four [LM-01](experiments/living-math-01.md) living-math engines + `--partial-motion`
+(`--living-math`, `--partial-motion`, with `ControlTarget::Gain` / `Vacuum`
+silencing on replies), a multi-timescale causal controller (`--conductor`, plus
+matched preference ledger `scripts/conductor_preferences.py`), and read-only
+pre-performance civilization motif recall (`--recall-from`,
+`civilization perform --recall`) into [Crosstalk](experiments/crosstalk-01.md) while
+keeping established paths bit-for-bit replayable (`176/176` Rust release tests,
+`13/13` Python tests, `0` warnings, `0` `unsafe`, `0` new deps on `aarch64`
+Android, `rustc 1.100.1`). A fresh 15-arm 48 kHz controlled study
+(`/sdcard/Download/BangerLab/2026-12-30_full-band-study/`, `15/15` ORACLE +
+`verify-bundle.py` pass, `A5_replay` byte-exact, `A6_open_loop` feedback-off
+and `A4_fixed` controller-off controls, `B4` 4-file SHA-256 read-only
+immutability, `91/91` archive checksums) paired with strictly blinded multimodal
+listening (`Blind/01..05`) and full-master review confirmed clear wins for
+contour restoration (eliminating repeated-pitch collapses on both `glass-quartet`
+and `iron-choir`), controller mix breathing (exact blind hit on identity-control
+`Blind/01`), and seeded voice recasting (`A7`), while honestly establishing two
+open perceptual gaps: the extra Wasserstein reply line and `--partial-motion`
+swirl are unmistakable on isolated stems (`Q1b`) but masked in the full mix
+(`Blind/03`, `Q1a`), and long-term recalls transfer exact score contours yet do
+not yet stand out recognizably over cavernous `iron-choir` cathedral pads
+(`Blind/04`, `Blind/05`). Independent human listening preference remains open.
+
 [Star Crossing (LM-02)](experiments/star-crossing-01.md) compares the
 desktop update at `3a99e70` with `5507477` on Termux. Dusk and Polyrhythm
 Surge replayed exactly within each build. A forced control refresh at
