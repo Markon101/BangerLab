@@ -1,6 +1,17 @@
 # Known issues
 
-- [Persistent Musical Civilizations](experiments/civilization-01.md) (`CIV-01`, `crates/bangerlab/src/civilization.rs`, `bangerlab civilization`): `EmberEcology` coupling currently extracts a post-performance `3.5 s` active stereo window from Crosstalk's rendered `master.wav` (`excitation_bus_from_wav`) rather than running live beat-by-beat physical resonator feedback inside `crosstalk.rs`. Learned civilization state currently steers `CrosstalkOptions` macro parameters rather than injecting personal `MotifLexicon` phrases directly into `BandEcology`'s per-beat note generator. A 48 kHz FLAC listening study (`2026-12-29_living-orchestra`) has been auditioned via multimodal audio input; external Codex/Astra review and human listening preference remain open.
+- [Star Crossing (LM-02)](experiments/star-crossing-01.md) found that
+  `orchestra render` after `785db6f` can differ from earlier audio at frame
+  zero. Record the revision with the seed. The masked return comparisons
+  did not establish an audible improvement.
+- With Glass Quartet seed 7319, `ChamberBend` clipped six intervals to the
+  same upper bound at beat 64. [A phrase-wide shift](experiments/star-crossing-01.md)
+  preserved melodic motion in one experimental replay. Register folding
+  and repeated source notes can still produce repetition. The stock band
+  remains unchanged. For raw levels, `crosstalk` prints the desk mix peak
+  while the bundle manifest describes the exported stem sum.
+
+- [Persistent Musical Civilizations](experiments/civilization-01.md) (`CIV-01`, `crates/bangerlab/src/civilization.rs`, `bangerlab civilization`): `EmberEcology` coupling currently extracts a post-performance `3.5 s` active stereo window from Crosstalk's rendered `master.wav` (`excitation_bus_from_wav`) rather than running live beat-by-beat physical resonator feedback inside `crosstalk.rs`. Learned civilization state currently steers `CrosstalkOptions` macro parameters rather than injecting personal `MotifLexicon` phrases directly into `BandEcology`'s per-beat note generator. A 48 kHz FLAC listening study (`2026-12-29_living-orchestra`) has been auditioned via multimodal audio input; a [second model pass](experiments/star-crossing-01.md) covered excerpts of the two environment branches. The learned/reset pair and human preference remain open for independent review.
 
 - [Living Mathematics Integration & Cross-Coupling](experiments/living-math-01.md) (`LM-01`, `crates/bangerlab/src/living_math.rs`, `bangerlab orchestra`) & `frontier/extended_math.rs`: `SabraTurbulenceEngine` is a reduced-order 16-shell ODE proxy (explicitly **not** a 3D Navier–Stokes PDE). Direct multimodal FLAC audition (`2026-12-29_living-orchestra`) confirmed audible separation across all four mathematical mechanisms while showing that the standalone `CrossCoupledOrchestra` synthesizer remains reedy, bright, and narrowly correlated (`~0.975`) compared to `Crosstalk`; routing the four engines into `Crosstalk`'s 16-stem ensemble and 3D `AutonomousDesk` is open for Wave 3. The two earlier code-review nits in `WassersteinMorphVoice` are resolved: `last_mass_sum` is now cached in `rebuild_plan` instead of recomputing `wasserstein_morph_1d` every 32 samples, and retired partial slots ramp smoothly to zero over the 32-sample block when `set_endpoints` lowers `active_count`. The four Wave-2 kernels in `frontier/extended_math.rs` ([LIVING_MATHEMATICS_EXTENDED.md](research/LIVING_MATHEMATICS_EXTENDED.md)) are library-only (not yet wired into audio synthesizers or audited at $2\times$ oversampling for cubic-hardening aliasing in `PortHamiltonianResonator`), and `PortHamiltonianResonator`/`GrayScottRing1D` lack post-deserialize validation helpers for untrusted JSON.
 

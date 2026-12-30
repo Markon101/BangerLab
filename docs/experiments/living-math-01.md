@@ -215,17 +215,11 @@ Rendered at 48 kHz on 8-core Qualcomm Oryon (`rustc 1.100.1`, portable `--releas
 ## Known limitations and architectural review notes
 
 - **Standalone demo synth timbre**: As recorded in the multimodal listening study above, `CrossCoupledOrchestra` proves mathematical and audible mechanism separation cleanly, but its compact internal voices remain reedy and dense; wiring the four engines into `Crosstalk` / `render.rs` is open for Wave 3.
-- **Non-blocking code-review notes (`arch-critic`)**:
-  1. `WassersteinMorphVoice::refresh_control_block` currently re-invokes
-     `wasserstein_morph_1d` every 32-sample control block solely to update
-     `last_mass_sum`, even though unit mass conservation is already established
-     in `rebuild_plan` when endpoints change (a straightforward CPU optimization
-     candidate with zero acoustic change).
-  2. When `WassersteinMorphVoice::set_endpoints` reduces `active_count` at a
-     section boundary (`theme` → `bloom` → `turbulence_fragmentation` →
-     `drop_reunification`), `render_block` iterates only over `0..active_count`,
-     so retired partial slots drop immediately at the section change rather than
-     ramping smoothly to zero over the 32-sample control block.
+- **Desktop follow-up (`785db6f`)**. The voice now caches transported mass at
+  plan rebuild, refreshes controls on endpoint replacement and fades retired
+  oscillators over 32 samples. The new regression covers both morph modes.
+  [Star Crossing](star-crossing-01.md) compares two full renders across
+  revisions and checks the effect of the initial control refresh.
 - **Wave-2 extended kernels boundary**: The four Wave-2 `extended_math.rs`
   kernels remain library-only pending Wave 3 audio-engine wiring and
   $2\times$-oversampled alias audits (especially for cubic hardening in

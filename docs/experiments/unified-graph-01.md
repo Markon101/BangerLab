@@ -164,15 +164,14 @@ RUSTFLAGS="-D warnings" cargo test --release --locked --offline --test unified_g
 
 ## Known limitations and architectural review notes
 
-- **Non-blocking `arch-critic` review notes**:
-  1. `RateConvertRuntime::execute` currently updates its latched `held` value on
-     every block (whenever non-empty input arrives) rather than strictly
-     latching only on `time.beat` or `time.bar` clock transitions when
-     downsampling from `ControlBlock` to `ExecRate::Beat` or `ExecRate::Bar`.
-  2. `crates/bangerlab/src/unified_graph.rs` (`5,413` lines) is cohesive for the
-     vertical slice, but should be split into a `unified_graph/` submodule
-     directory before adding further engine adapters (`BandEcology`, `Desk`,
-     `EmberEcology`).
+- **Desktop follow-up (`785db6f`)**. For downsampling to beat or bar,
+  `RateConvertRuntime` holds the first nonempty payload per clock index and
+  stores that index with the value at checkpoint. The regression checks
+  changing control inputs over eight beats and two bars, including a
+  mid-beat restore. The audio demo does not use this converter.
+- **Organization**. Split `crates/bangerlab/src/unified_graph.rs` into a
+  `unified_graph/` submodule directory before adding further engine adapters
+  (`BandEcology`, `Desk`, `EmberEcology`).
 - **Execution model**: Dependency layers (`ExecutionStage`) are compiled and
   ordered for deterministic parallel execution, but currently execute
   sequentially inside `step_block`; adding a `std::thread::scope` stage worker

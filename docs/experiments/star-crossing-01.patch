@@ -1,0 +1,25 @@
+--- a/crates/bangerlab/src/band.rs
++++ b/crates/bangerlab/src/band.rs
+@@ -2369,5 +2369,11 @@
+                 if let Some(cm) = sensors.chamber_peak_midi {
+                     let target_iv = i16::from(cm) - (i16::from(self.cfg.root_midi) + 12);
+-                    let shift = target_iv - anchor;
++                    let low = -5 - raw_intervals.iter().min().unwrap();
++                    let high = 24 - raw_intervals.iter().max().unwrap();
++                    let shift = if low <= high {
++                        (target_iv - anchor).clamp(low, high)
++                    } else {
++                        target_iv - anchor
++                    };
+                     raw_intervals
+                         .iter()
+--- a/crates/bangerlab/src/living_math.rs
++++ b/crates/bangerlab/src/living_math.rs
+@@ -1255,7 +1255,4 @@
+             }
+         }
+-        if !initialize_phases {
+-            self.samples_until_ctrl = 0;
+-        }
+         Ok(())
+     }
