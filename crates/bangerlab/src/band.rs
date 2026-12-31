@@ -840,8 +840,76 @@ struct EffectiveSensors {
 // Competing Band Ecology & Emergent Non-Template Form Engine
 // ============================================================================
 
+/// One short, previously played line per melodic player. Ticks are absolute
+/// pre-groove score positions, never a prediction from the phrase queue.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct SignatureReturn {
+    from: MusicianId,
+    to: MusicianId,
+    start_beat: u32,
+    notes: Vec<(u32, BeatNoteEvent)>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Signatures {
+    lines: [Vec<(u32, BeatNoteEvent)>; 3],
+    returned: [bool; 3],
+    event: Option<SignatureReturn>,
+}
+
+impl Signatures {
+    fn observe(&mut self, beat: u32, notes: &[BeatNoteEvent]) {
+        for n in notes {
+            let i = match n.track {
+                BandTrack::VoxLead => 0,
+                BandTrack::GlassThread => 1,
+                BandTrack::SparkPluck => 2,
+                _ => continue,
+            };
+            let line = &mut self.lines[i];
+            if line.len() == 4 {
+                continue;
+            }
+            let tick = beat * PPQ + n.tick_offset;
+            if line.last().is_some_and(|(t, _)| *t == tick) {
+                continue;
+            }
+            line.push((tick, n.clone()));
+            // Keep four distinct attacks spanning at most four beats, with
+            // at least one audible pitch change and no overlong final gate.
+            if line.len() == 4
+                && (tick - line[0].0 > 4 * PPQ
+                    || line.iter().all(|(_, x)| x.midi == n.midi)
+                    || line
+                        .iter()
+                        .any(|(t, x)| t + x.duration > (line[0].0 / PPQ + 6) * PPQ))
+            {
+                line.remove(0);
+            }
+        }
+    }
+
+    fn quote(&mut self, beat: u32, from: MusicianId, to: MusicianId) -> Option<SignatureReturn> {
+        let i = from.index();
+        let notes = self.lines.get(i)?;
+        if self.returned[i] || notes.len() != 4 || beat < notes[3].0 / PPQ + 16 {
+            return None;
+        }
+        self.returned[i] = true;
+        let event = SignatureReturn {
+            from,
+            to,
+            start_beat: beat,
+            notes: notes.clone(),
+        };
+        self.event = Some(event.clone());
+        Some(event)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct BandEcology {
+    signatures: Option<Signatures>,
     pub(crate) preserve_contour: bool,
     pub(crate) remembered: [Option<Vec<i16>>; 3],
     cfg: BandConfig,
@@ -915,6 +983,14 @@ pub struct BandEcology {
 }
 
 impl BandEcology {
+    pub(crate) fn enable_signatures(&mut self) {
+        self.signatures = Some(Signatures::default());
+    }
+
+    pub(crate) fn take_signature_return(&mut self) -> Option<SignatureReturn> {
+        self.signatures.as_mut()?.event.take()
+    }
+
     /// Creates a new beat-level competing band ecology with validated configuration and
     /// seed-emergent initial dynamical conditions.
     pub fn new(cfg: BandConfig) -> Result<Self> {
@@ -1026,6 +1102,7 @@ impl BandEcology {
         regime_visits[opening_regime.index()] = 1;
 
         Ok(Self {
+            signatures: None,
             preserve_contour: false,
             remembered: Default::default(),
             cfg,
@@ -1242,6 +1319,11 @@ impl BandEcology {
 
         // 8. Finalize beat plan: strict clamping, collision removal, monotonic sorting
         self.finalize_plan(beat_tick, &mut notes, &mut automation);
+        if beat < self.total_beats / 2 {
+            if let Some(signatures) = &mut self.signatures {
+                signatures.observe(beat, &notes);
+            }
+        }
 
         // Update symbolic activity estimates for strict control continuity
         self.update_symbolic_activity(&notes);
@@ -2318,6 +2400,27 @@ impl BandEcology {
             return None;
         }
 
+        // A saved civilization motif has first refusal. Use only a real
+        // handoff opportunity and leave pending silence and the coda alone.
+        if beat >= self.total_beats / 2
+            && beat + 14 <= self.total_beats
+            && self
+                .remembered
+                .get(from.index())
+                .is_some_and(Option::is_none)
+            && self
+                .pending_transition
+                .is_none_or(|p| !p.via_vacuum || p.trigger_beat >= beat + 6)
+        {
+            if let Some(quote) = self
+                .signatures
+                .as_mut()
+                .and_then(|s| s.quote(beat, from, to))
+            {
+                return Some(self.enqueue_signature(quote));
+            }
+        }
+
         // Extract 4..=6 contour-rich intervals from `from`'s motif memory ring (or hero hook when flat)
         let ring = &self.motif_rings[from.index().min(2)];
         let count = ring.len().clamp(4, 6);
@@ -2485,13 +2588,6 @@ impl BandEcology {
             lo_reg,
             hi_reg,
         );
-        self.active_spotlight = Some(TheftSpotlight {
-            victim: from,
-            thief: to,
-            start_beat: beat,
-            end_beat: (beat + spotlight_beats).min(self.total_beats.saturating_sub(2)),
-        });
-
         let theft = MotifTheft {
             beat,
             from,
@@ -2502,10 +2598,82 @@ impl BandEcology {
             target_cents,
             chamber_hz,
         };
+        Some(self.begin_spotlight(theft, spotlight_beats))
+    }
+
+    fn enqueue_signature(&mut self, quote: SignatureReturn) -> MotifTheft {
+        let SignatureReturn {
+            from,
+            to,
+            start_beat: beat,
+            notes,
+        } = quote;
+        let track = match to {
+            MusicianId::Vox => BandTrack::VoxLead,
+            MusicianId::Glass => BandTrack::GlassThread,
+            _ => BandTrack::SparkPluck,
+        };
+        let first = notes[0].0 / PPQ;
+        let span = notes
+            .iter()
+            .map(|(tick, n)| (tick + n.duration).div_ceil(PPQ) - first)
+            .max()
+            .unwrap_or(4)
+            .max(4);
+        let end = beat + span;
+        // Make room for the quotation before adding it to the usual gain lanes.
+        self.phrase_queue.retain(|q| {
+            q.beat >= end || !matches!(q.track.musician(), Some(m) if m == from || m == to)
+        });
+        for (i, (tick, n)) in notes.iter().enumerate() {
+            let offset = tick - first * PPQ;
+            self.phrase_queue.push(QueuedPhraseNote {
+                beat: beat + offset / PPQ,
+                tick_offset: offset % PPQ,
+                duration: n.duration,
+                track,
+                midi: n.midi,
+                cents: n.cents,
+                velocity: n.velocity.saturating_add(10).min(120),
+                glide_cents: n.glide_cents,
+                glide_ms: n.glide_ms,
+                record_musician: Some(to),
+                with_touch_or_orbit: i == 0 || i == 3,
+            });
+        }
+        for m in [from, to] {
+            self.next_phrase_beat[m.index()] = self.next_phrase_beat[m.index()].max(end);
+        }
+        self.holding_until_beat[to.index()] = self.holding_until_beat[to.index()].max(end);
+        let theft = MotifTheft {
+            beat,
+            from,
+            to,
+            transform: MotifTransform::Echo,
+            intervals: notes
+                .iter()
+                .map(|(_, n)| i16::from(n.midi) - i16::from(self.cfg.root_midi) - 12)
+                .collect(),
+            target_midi: notes[0].1.midi,
+            target_cents: notes[0].1.cents,
+            chamber_hz: None,
+        };
+        self.begin_spotlight(theft, span)
+    }
+
+    fn begin_spotlight(&mut self, theft: MotifTheft, spotlight_beats: u32) -> MotifTheft {
+        let MotifTheft { from, to, beat, .. } = theft;
+        self.active_spotlight = Some(TheftSpotlight {
+            victim: from,
+            thief: to,
+            start_beat: beat,
+            end_beat: (beat + spotlight_beats).min(self.total_beats.saturating_sub(2)),
+        });
+
         self.last_theft_beat = Some(beat);
         self.motif_thefts += 1;
         self.thefts.push(theft.clone());
-        Some(theft)
+        theft
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -5211,6 +5379,52 @@ impl BandEcology {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn signature_returns_quote_earlier_played_attacks_in_a_new_voice() {
+        let mut count = 0;
+        for seed in [2089, 5527, 7319] {
+            let mut band = BandEcology::new(BandConfig {
+                seed,
+                bars: 48,
+                ..Default::default()
+            }).unwrap();
+            let mut baseline = band.clone();
+            band.enable_signatures();
+            let mut history = Vec::new();
+            let mut quotes = Vec::new();
+            let mut seen = HashSet::new();
+            for beat in 0..192 {
+                let plan = band.step_beat(beat, None);
+                if let Some(event) = band.take_signature_return() {
+                    assert!(seen.insert(event.from));
+                    assert_ne!(event.from, event.to);
+                    assert!(beat >= 96 && beat + 14 <= 192);
+                    assert_eq!(event.notes.len(), 4);
+                    assert!(event.notes[3].0 / PPQ + 16 <= beat);
+                    quotes.push(event);
+                }
+                if quotes.is_empty() {
+                    assert_eq!(plan, baseline.step_beat(beat, None));
+                }
+                history.push(plan);
+            }
+            for q in quotes {
+                count += 1;
+                let first = q.notes[0].0 / PPQ;
+                for (tick, n) in q.notes {
+                    let src = tick / PPQ;
+                    assert!(src < 96 && history[src as usize].notes.contains(&n));
+                    let dest = &history[(q.start_beat + src - first) as usize];
+                    assert!(dest.notes.iter().any(|m| {
+                        m.track.musician() == Some(q.to) && m.midi == n.midi
+                            && m.tick_offset == n.tick_offset && m.duration == n.duration
+                    }));
+                }
+            }
+        }
+        assert!(count >= 3);
+    }
 
     fn run_ecology(cfg: BandConfig, obs_fn: impl Fn(u32) -> Option<BeatObservation>) -> (Vec<BeatPlan>, BandSummary) {
         let total_beats = cfg.bars * 4;

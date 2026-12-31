@@ -972,3 +972,110 @@ fn cli_flags_recall_false_idempotent_validation_and_random_synth_json() {
         serde_json::to_value(voices::solo(23)).unwrap()
     );
 }
+
+#[test]
+fn whole_song_scatter_keeps_release_and_rejects_bar_selection() {
+    let d = Work::new("whole");
+    d.run(&[
+        "generate",
+        "--composer",
+        "kinetic",
+        "--seed",
+        "9137",
+        "--bars",
+        "8",
+        "--rate",
+        "12000",
+        "--out",
+        "song",
+    ]);
+    let args = [
+        "scatter",
+        "song",
+        "--tracks",
+        "pilot",
+        "--whole-song",
+        "--arc",
+        "--out",
+        "wide",
+    ];
+    for flag in ["--bars", "--start-bar"] {
+        let mut bad = args.to_vec();
+        bad.extend([flag, "1"]);
+        assert!(!d.run_output(&bad).status.success());
+    }
+    d.run(&args);
+    let score: Score = load_json(&d.0.join("song/score.json")).unwrap();
+    let mut raw = hound::WavReader::open(d.0.join("song/raw.wav")).unwrap();
+    let mut mix = hound::WavReader::open(d.0.join("wide/mix.wav")).unwrap();
+    let end = score.frame(score.total_ticks(), 12000) as u32;
+    assert!(raw.duration() > end);
+    assert_eq!(raw.duration(), mix.duration());
+    raw.seek(end).unwrap();
+    mix.seek(end).unwrap();
+    assert!(raw
+        .samples::<f32>()
+        .zip(mix.samples::<f32>())
+        .all(|(a, b)| a.unwrap() == b.unwrap()));
+    assert_eq!(d.data("wide/options.json")["bars"], 8);
+}
+
+#[test]
+fn independent_reply_scale_preserves_open_loop_score() {
+    for gain in [f32::NAN, f32::INFINITY, -0.1, 6.01] {
+        assert!(BandFeatures {
+            reply_gain: Some(gain),
+            ..BandFeatures::full()
+        }
+        .validate()
+        .is_err());
+    }
+    assert!(BandFeatures {
+        reply_gain: Some(2.),
+        ..Default::default()
+    }
+    .validate()
+    .is_err());
+    let d = Work::new("scale");
+    for dir in ["base", "0", "1", "4"] {
+        let mut args = vec![
+            "crosstalk",
+            "--ensemble",
+            "glass-quartet",
+            "--full-band",
+            "--seed",
+            "7319",
+            "--bars",
+            "16",
+            "--rate",
+            "12000",
+            "--weirdness",
+            "0.28",
+            "--listen-coupling",
+            "0",
+            "--conductor",
+            "0",
+            "--no-stems",
+            "--out",
+            dir,
+        ];
+        if dir != "base" {
+            args.extend(["--reply-gain", dir]);
+        }
+        d.run(&args);
+        d.same("base/score.json", &format!("{dir}/score.json"));
+    }
+    d.same("base/master.wav", "1/master.wav");
+    let muted = d.data("0/band-decisions.json");
+    assert!(muted["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["math"]["replies"] == 0));
+    for dir in ["0", "4"] {
+        assert!(
+            fs::read(d.0.join("base/master.wav")).unwrap()
+                != fs::read(d.0.join(dir).join("master.wav")).unwrap()
+        );
+    }
+}

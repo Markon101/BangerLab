@@ -20,6 +20,10 @@ pub struct BandFeatures {
     pub living_math: f64,
     pub partial_motion: f64,
     pub conductor: f32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signature_return: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply_gain: Option<f32>,
 }
 
 impl BandFeatures {
@@ -30,6 +34,8 @@ impl BandFeatures {
             partial_motion: 0.8,
             conductor: 0.65,
             voice_seed: None,
+            signature_return: false,
+            reply_gain: None,
         }
     }
 
@@ -44,6 +50,12 @@ impl BandFeatures {
             .all(|x| (0.0..=1.0).contains(x)),
             "band depths must be finite in 0..=1",
         )?;
+        if let Some(gain) = self.reply_gain {
+            require(
+                self.living_math > 0.0 && (0.0..=6.0).contains(&gain),
+                "reply gain needs nonzero living math and a finite multiplier in 0..=6",
+            )?;
+        }
         require(
             self.living_math > 0.0 || self.partial_motion == 0.0,
             "partial motion needs nonzero living math",
@@ -77,6 +89,8 @@ struct Decision {
     gain: f32,
     theft: bool,
     recalled_from: Option<MusicianId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signature: Option<crate::band::SignatureReturn>,
     math: Option<MathDecision>,
 }
 
@@ -117,6 +131,9 @@ impl Performance {
                 .cloned()
         });
         band.preserve_contour = features.preserve_contour;
+        if features.signature_return {
+            band.enable_signatures();
+        }
         band.remembered = std::array::from_fn(|i| {
             motifs[i]
                 .as_ref()
@@ -140,7 +157,8 @@ impl Performance {
     }
 
     pub(super) fn enabled(&self) -> bool {
-        self.features.preserve_contour
+        self.features.signature_return
+            || self.features.preserve_contour
             || self.math.is_some()
             || self.features.conductor > 0.0
             || self.memory_checkpoint.is_some()
@@ -213,6 +231,7 @@ impl Performance {
             competition: self.competition,
             gain,
             recalled_from,
+            signature: band.take_signature_return(),
             theft: plan.trace.theft.is_some(),
             math,
         });
@@ -236,6 +255,10 @@ impl Performance {
             .last_mut()
             .and_then(|d| d.math.as_mut())
             .ok_or("missing math decision")?;
+        let scale = self.features.reply_gain.unwrap_or(1.0);
+        if scale == 0.0 {
+            return Ok(());
+        }
         // Double the band's actual accent notes. No independent clock, no
         // invented notes in a rest, and the desk and listener both hear it.
         for track in [BandTrack::VoxTouch, BandTrack::SparkOrbit] {
@@ -273,7 +296,7 @@ impl Performance {
                     track: t,
                     at,
                     gate,
-                    gain,
+                    gain: gain * scale,
                     voice,
                 });
                 d.replies += 1;

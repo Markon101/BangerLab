@@ -49,6 +49,9 @@ enum Command {
         /// Comma-separated track names. The first drives the optional synth.
         #[arg(long, value_delimiter = ',', required = true)]
         tracks: Vec<String>,
+        /// Process the complete raw bundle including its tail (up to 10 million frames).
+        #[arg(long, conflicts_with_all = ["start_bar", "bars"])]
+        whole_song: bool,
         /// Zero-based first bar.
         #[arg(long, default_value_t = 0)]
         start_bar: u32,
@@ -1084,6 +1087,12 @@ struct BandArgs {
     /// Adaptive tuning, groove, turbulence and spectral replies (0..1).
     #[arg(long)]
     living_math: Option<f64>,
+    /// Quote an earlier four-note phrase with its rhythm during a later handoff.
+    #[arg(long)]
+    signature_return: bool,
+    /// Spectral reply amplitude multiplier (0..6, default 1). Zero mutes only replies.
+    #[arg(long)]
+    reply_gain: Option<f32>,
     /// Independent upper partial motion on the spectral replies (0..1).
     #[arg(long)]
     partial_motion: Option<f64>,
@@ -1108,6 +1117,8 @@ impl BandArgs {
             0.0
         });
         f.conductor = self.conductor.unwrap_or(f.conductor);
+        f.signature_return = self.signature_return;
+        f.reply_gain = self.reply_gain;
         f.validate()?;
         Ok(f)
     }
@@ -1585,6 +1596,7 @@ fn run(cli: Cli) -> Result<()> {
         Command::Scatter {
             bundle,
             tracks,
+            whole_song,
             start_bar,
             bars,
             width,
@@ -1594,8 +1606,14 @@ fn run(cli: Cli) -> Result<()> {
             arc,
             out,
         } => {
+            let bars = if whole_song {
+                load_json::<Score>(&bundle.join("score.json"))?.bars
+            } else {
+                bars
+            };
             let opts = bangerlab::scatter::Options {
                 tracks,
+                whole_song,
                 start_bar,
                 bars,
                 width,

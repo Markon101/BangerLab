@@ -340,6 +340,19 @@ Key options: `--ensemble <velvet-band|neon-bounce|iron-choir|glass-quartet|rando
 
 Opt-in full-band controls ([FB-01](docs/experiments/full-band-01.md)): `--full-band` (preset enabling `--preserve-contour`, `--living-math 0.75`, `--partial-motion 0.8`, `--conductor 0.65`), `--preserve-contour [true|false]` (unit-shift contour preservation across `ChamberBend`/`OctaveLift`/`Invert`), `--living-math <0..1>` (Kuramoto micro-timing, Sethares tuning, Sabra turbulence, and Wasserstein accent replies), `--partial-motion <0..1>` (stereo rotation of upper reply partials; requires `--living-math > 0`), `--conductor <0..1>` (causal beat/bar/4-bar density, competition, and accent-gain regulation; emits `band-decisions.json`), `--random-voices` / `--voice-seed <SEED>` (compatible pitched-voice recasting; emits `voice-selection.json`), and `--recall-from <CIV_DIR>` (strictly read-only pre-performance motif recall from a saved civilization). Use `scripts/full-band-study.sh <NEW_DIR>` for the controlled ablation suite and `scripts/conductor_preferences.py <LEDGER_JSON>` for conservative preference aggregation from explicit matched votes.
 
+[Second Wind](docs/experiments/second-wind-01.md) adds two independent options to
+`crosstalk` and `civilization perform`. The full-band preset keeps its previous behavior.
+
+- `--signature-return` remembers a four-note line per melodic player from the first
+  half. A different player can quote it once during a later motif theft. This
+  needs an opportunity to steal (`--competition` above 0.15). The trace records
+  the source attacks in `band-decisions.json`. The groove and tuning engines can
+  still vary the final score. This memory lasts one performance.
+- `--reply-gain 0..6` multiplies the spectral reply amplitude. The default is 1.
+  Use 0 to mute the extra voice while keeping the other living math engines active.
+  Requires positive `--living-math`, available through `--full-band`. The listener
+  hears these replies, so later decisions can change in closed loop.
+
 ### `afterglow` — Two-Bar Sound-to-Score Ecology (`AFG-01`)
 
 Composes and synthesizes in strictly causal two-bar epochs (`velvet`, `prism`, `obsidian`, `drift`), discovering resonant tails from a 24-mode `ModalChamber` via 8,192-sample FFT to steer later harmony, replies, and a causal Act IV self-sampled vocal-ghost hook (`15` aligned stems). See [AFG-01](docs/experiments/afterglow-01.md).
@@ -371,6 +384,12 @@ bangerlab scatter runs/my-bundle --tracks ribbon,answer,prism-stabs \
   --start-bar 0 --bars 8 --width 0.9 --speed 1.0 --synth 0.0 --morph 0.55 --arc \
   --out runs/my-scatter
 ```
+
+For a complete mix, replace `--start-bar 0 --bars 8` with `--whole-song`.
+This includes the release tail, up to 10 million stereo frames in total.
+The default excerpt limit stays at 4 million frames. With `--arc`, motion
+follows the musical bars and has faded out before the tail. The float mix
+can exceed full scale. Apply gain before converting it to a listening format.
 
 ---
 

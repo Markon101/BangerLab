@@ -1,5 +1,17 @@
 # Current state
 
+[Second Wind, part one](experiments/second-wind-01.md) presents five
+arrangements of 48–64 bars. `scatter --whole-song` includes the release
+tail. Crosstalk and civilization performances can quote four-note phrases
+with `--signature-return` and adjust the spectral voice with `--reply-gain`.
+Existing presets retain their defaults. All five songs and four controls
+passed bundle and listening-file checks. One machine listener heard the
+boost clearly and preferred unity in the reply comparison. Identifying
+the recalled phrases remains harder. The [next commit plan](experiments/second-wind-01.md#part-two-plan)
+covers arrangement edits, phrase selection and selective reply emphasis.
+Human feedback is open. Listen in
+`/sdcard/Download/BangerLab/2026-12-31_second-wind/Listening/`.
+
 [Full-Band Controls, Casting & Recall (FB-01)](experiments/full-band-01.md) wires
 opt-in seeded voice casting (`--ensemble random`, `--random-voices`,
 `--voice-seed`, `synth --instrument random`), generalized contour preservation

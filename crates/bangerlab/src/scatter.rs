@@ -23,6 +23,8 @@ const VOLTAGE: u64 = 0x766f6c74616765;
 #[derive(Serialize)]
 pub struct Options {
     pub tracks: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub whole_song: bool,
     pub start_bar: u32,
     pub bars: u32,
     pub width: f32,
@@ -292,16 +294,31 @@ pub fn run(bundle: &Path, out: &Path, opts: &Options) -> Result<Report> {
     score.validate()?;
     opts.check(&score)?;
     let raw = bundle.join("raw.wav");
-    let rate = hound::WavReader::open(&raw)?.spec().sample_rate;
+    let wav = hound::WavReader::open(&raw)?;
+    let rate = wav.spec().sample_rate;
     check_rate(rate)?;
     let bounds = score.bar_boundaries();
     let frame = |b: u32| score.frame(bounds[b as usize], rate);
     let first = frame(opts.start_bar);
-    let len = frame(opts.start_bar + opts.bars) - first;
-    require(
-        len <= 4_000_000,
-        "select at most 4 million frames per excerpt",
-    )?;
+    let musical_frames = frame(opts.start_bar + opts.bars) - first;
+    let len = if opts.whole_song {
+        require(
+            opts.start_bar == 0 && opts.bars == score.bars,
+            "expected the entire score",
+        )?;
+        let frames = wav.duration() as usize;
+        require(
+            (musical_frames..=10_000_000).contains(&frames),
+            "whole song needs the complete score and at most 10 million frames including tail",
+        )?;
+        frames
+    } else {
+        require(
+            musical_frames <= 4_000_000,
+            "select at most 4 million frames per excerpt",
+        )?;
+        musical_frames
+    };
     let mut mix = clip(&raw, rate, first, len)?;
     let mut layer = vec![[0.; 2]; len];
     let mut side = vec![0.; len];
@@ -337,7 +354,7 @@ pub fn run(bundle: &Path, out: &Path, opts: &Options) -> Result<Report> {
     };
     let mut delta = Vec::with_capacity(len);
     for (i, (dry, voice)) in mix.iter_mut().zip(&mut layer).enumerate() {
-        let pos = i as f32 / (len - 1) as f32;
+        let pos = i as f32 / (musical_frames - 1) as f32;
         let arc = if opts.arc {
             smooth(pos * 4.) * smooth((0.875 - pos) * 8.)
         } else {
@@ -419,6 +436,7 @@ mod tests {
         assert_ne!(paths.pan(1, 0.25), paths.pan(1, 0.5));
         let mut opts = Options {
             tracks: vec!["ribbon".into()],
+            whole_song: false,
             start_bar: 0,
             bars: 1,
             width: 1.,

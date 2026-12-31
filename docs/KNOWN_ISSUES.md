@@ -1,5 +1,15 @@
 # Known issues
 
+- [Second Wind](experiments/second-wind-01.md) records first-half phrases
+  for a single performance. A later theft may never occur, and future
+  silence can interrupt a quotation. Traces record the scheduled phrase
+  before groove and tuning. Verify the emitted score separately.
+  The 4× spectral reply was conspicuous in one open-loop test but
+  competed with the piano. Human preference is open.
+- Whole-song Scatter keeps audio in memory and caps the entire input at
+  10 million frames. Prism and Relay reached +0.5 dBTP before attenuation.
+  Use the gain-adjusted FLACs for listening.
+
 - [Full-Band Controls, Casting & Recall (FB-01)](experiments/full-band-01.md):
   - *Extra Wasserstein reply masking*: on isolated `02-vox-touch` +
     `07-spark-orbit` stems (`Q1b`), the Wasserstein spectral reply voice and
@@ -8,7 +18,7 @@
     dominant bass/pad/drum stems and were buried below reliable blind detection
     in the full mix (`Blind/03`, `Q1a`). Note also that `--living-math` couples
     Kuramoto micro-timing, Sethares tuning, Sabra turbulence, and Wasserstein
-    replies under one dial without a separate reply-gain/reply-off CLI knob.
+    replies under one dial in FB-01. SW-01 adds an independent reply multiplier and mute.
   - *Long-term motif recall salience*: `--recall-from` and
     `civilization perform --recall` transfer exact octave-rebased interval
     contours into later scores (`B5`, `B4`) and audibly alter same-lineage lead
