@@ -2314,6 +2314,17 @@ pub fn generate_with_voices(
     opts: &AfterglowOptions,
     voice_seed: Option<u64>,
 ) -> Result<AfterglowReport> {
+    generate_with_coda(out, opts, voice_seed, false)
+}
+
+/// Optionally answer the first coda call in the remaining two-bar epochs.
+/// The first call, earlier feedback, voice selection and RNG streams are unchanged.
+pub fn generate_with_coda(
+    out: &Path,
+    opts: &AfterglowOptions,
+    voice_seed: Option<u64>,
+    coda_answer: bool,
+) -> Result<AfterglowReport> {
     opts.validate()?;
     let w = opts.weirdness;
     let spec = style_spec(opts.style, w);
@@ -3289,6 +3300,35 @@ pub fn generate_with_voices(
         // Natural cymbal bloom entering Coda (smooth drum release!)
         if b_start == coda_start {
             push_note(&mut staged_notes, T_CRASH, ep_tick_start, PPQ * 4, 49, 0, 70.0, 0, 0, total_ticks);
+        }
+
+        if coda_answer && is_coda && b_start > coda_start {
+            // Let Cantor descend through the current voicing. Leave an
+            // empty exchange before the last, softer sustained tonic.
+            staged_notes[T_SCAV].clear();
+            staged_notes[T_ORBIT].clear();
+            if b_end == opts.bars {
+                staged_notes[T_BASS].clear();
+                staged_notes[T_GLASS].truncate(2);
+                push_note(
+                    &mut staged_notes, T_CANTOR, ep_tick_start + ep_dur_ticks / 8,
+                    ep_dur_ticks * 5 / 8, pitch_off(chord_root, 12), 0, 66.0, -85, 130, ep_tick_end,
+                );
+            } else if (b_start - coda_start) % 4 == 2 {
+                for (step, pitch, gate, velocity) in [
+                    (2, voicing[3], 2, 78.0),
+                    (5, voicing[2], 1, 69.0),
+                    (7, voicing[1], 4, 75.0),
+                ] {
+                    push_note(
+                        &mut staged_notes, T_CANTOR, ep_tick_start + ep_dur_ticks * step / 16,
+                        ep_dur_ticks * gate / 16, pitch, 0, velocity, 0, 0, ep_tick_end,
+                    );
+                }
+            } else {
+                staged_notes[T_BASS].clear();
+                staged_notes[T_GLASS].clear();
+            }
         }
 
         // ---- 5. COMMIT EPOCH EVENTS & SYNTHESIZE REAL AUDIO CONTINUOUSLY ----

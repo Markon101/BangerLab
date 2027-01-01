@@ -1,5 +1,14 @@
 # Current state
 
+[Second Wind II](experiments/second-wind-02.md) adds an optional Afterglow
+coda answer, a repeated four-note refrain shared across three players and
+adaptive spectral reply gain. Six arrangements are available in
+`/sdcard/Download/BangerLab/2026-12-31_second-wind-02/Listening/`.
+The source of the Iron Choir quote was misidentified in a listening trial.
+One machine listener preferred gentler replies in the fixed-score and
+combined Glass excerpts and the original mix in the FB-01 feedback test. All preset defaults are unchanged.
+Human listening remains open.
+
 [Second Wind, part one](experiments/second-wind-01.md) presents five
 arrangements of 48–64 bars. `scatter --whole-song` includes the release
 tail. Crosstalk and civilization performances can quote four-note phrases
@@ -7,7 +16,7 @@ with `--signature-return` and adjust the spectral voice with `--reply-gain`.
 Existing presets retain their defaults. All five songs and four controls
 passed bundle and listening-file checks. One machine listener heard the
 boost clearly and preferred unity in the reply comparison. Identifying
-the recalled phrases remains harder. The [next commit plan](experiments/second-wind-01.md#part-two-plan)
+the recalled phrases remains harder. The [part two plan](experiments/second-wind-01.md#part-two-plan)
 covers arrangement edits, phrase selection and selective reply emphasis.
 Human feedback is open. Listen in
 `/sdcard/Download/BangerLab/2026-12-31_second-wind/Listening/`.

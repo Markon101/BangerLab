@@ -25,6 +25,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
+mod refrain;
+use refrain::Refrain;
+
 /// Number of active live musicians tracked in `BeatObservation::musician_rms`.
 pub const ACTIVE_MUSICIANS: usize = 5;
 
@@ -848,10 +851,13 @@ pub(crate) struct SignatureReturn {
     to: MusicianId,
     start_beat: u32,
     notes: Vec<(u32, BeatNoteEvent)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recalled_at: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct Signatures {
+    refrain: Option<Refrain>,
     lines: [Vec<(u32, BeatNoteEvent)>; 3],
     returned: [bool; 3],
     event: Option<SignatureReturn>,
@@ -885,11 +891,21 @@ impl Signatures {
                         .any(|(t, x)| t + x.duration > (line[0].0 / PPQ + 6) * PPQ))
             {
                 line.remove(0);
+            } else if let Some(refrain) = &mut self.refrain {
+                if line.len() == 4 {
+                    refrain.consider(line);
+                    line.remove(0);
+                }
             }
         }
     }
 
     fn quote(&mut self, beat: u32, from: MusicianId, to: MusicianId) -> Option<SignatureReturn> {
+        if let Some(refrain) = &mut self.refrain {
+            let event = refrain.quote(beat, to)?;
+            self.event = Some(event.clone());
+            return Some(event);
+        }
         let i = from.index();
         let notes = self.lines.get(i)?;
         if self.returned[i] || notes.len() != 4 || beat < notes[3].0 / PPQ + 16 {
@@ -901,6 +917,7 @@ impl Signatures {
             to,
             start_beat: beat,
             notes: notes.clone(),
+            recalled_at: None,
         };
         self.event = Some(event.clone());
         Some(event)
@@ -983,8 +1000,11 @@ pub struct BandEcology {
 }
 
 impl BandEcology {
-    pub(crate) fn enable_signatures(&mut self) {
-        self.signatures = Some(Signatures::default());
+    pub(crate) fn enable_signatures(&mut self, refrain: bool) {
+        self.signatures = Some(Signatures {
+            refrain: refrain.then(Refrain::default),
+            ..Default::default()
+        });
     }
 
     pub(crate) fn take_signature_return(&mut self) -> Option<SignatureReturn> {
@@ -2438,7 +2458,9 @@ impl BandEcology {
         }
 
         // A saved contour can be borrowed once per source when a motif theft triggers.
-        if let Some(saved) = self.remembered.get_mut(from.index()).and_then(Option::take) {
+        let saved = self.remembered.get_mut(from.index()).and_then(Option::take);
+        let recalled = saved.is_some();
+        if let Some(saved) = saved {
             raw_intervals = saved;
         }
 
@@ -2578,6 +2600,7 @@ impl BandEcology {
         self.next_phrase_beat[vic_idx] = self.next_phrase_beat[vic_idx].max(beat + 4);
 
         // Queue spotlighted multi-beat transformed phrase and activate 4..=6 beat stereo ducking window
+        let queue_start = self.phrase_queue.len();
         let spotlight_beats = self.enqueue_theft_phrase(
             beat,
             to,
@@ -2588,6 +2611,11 @@ impl BandEcology {
             lo_reg,
             hi_reg,
         );
+        if recalled {
+            if let Some(refrain) = self.signatures.as_mut().and_then(|s| s.refrain.as_mut()) {
+                refrain.mark_loan(beat, &self.phrase_queue[queue_start..]);
+            }
+        }
         let theft = MotifTheft {
             beat,
             from,
@@ -2607,6 +2635,7 @@ impl BandEcology {
             to,
             start_beat: beat,
             notes,
+            ..
         } = quote;
         let track = match to {
             MusicianId::Vox => BandTrack::VoxLead,
@@ -2621,10 +2650,16 @@ impl BandEcology {
             .unwrap_or(4)
             .max(4);
         let end = beat + span;
-        // Make room for the quotation before adding it to the usual gain lanes.
+        // In refrain mode the whole front line leaves space for the solo.
+        let solo = self.signatures.as_ref().is_some_and(|s| s.refrain.is_some());
         self.phrase_queue.retain(|q| {
-            q.beat >= end || !matches!(q.track.musician(), Some(m) if m == from || m == to)
+            q.beat >= end || !matches!(q.track.musician(), Some(m) if solo || m == from || m == to)
         });
+        if solo {
+            for next in &mut self.next_phrase_beat {
+                *next = (*next).max(end);
+            }
+        }
         for (i, (tick, n)) in notes.iter().enumerate() {
             let offset = tick - first * PPQ;
             self.phrase_queue.push(QueuedPhraseNote {
@@ -3450,12 +3485,19 @@ impl BandEcology {
             let is_start = beat == spot.start_beat;
             let is_hold_end = spot.end_beat > spot.start_beat + 1 && beat + 1 == spot.end_beat;
             if is_start || is_hold_end {
-                let glass_gain = if spot.victim == MusicianId::Glass {
+                let refrain = self.signatures.as_ref()
+                    .and_then(|s| s.refrain.as_ref())
+                    .is_some_and(|r| r.playing(spot.start_beat));
+                let glass_gain = if refrain {
+                    0.31
+                } else if spot.victim == MusicianId::Glass {
                     0.58
                 } else {
                     0.61
                 };
-                let pad_gain = if spot.victim == MusicianId::Glass {
+                let pad_gain = if refrain {
+                    0.25
+                } else if spot.victim == MusicianId::Glass {
                     0.58
                 } else {
                     0.63
@@ -5390,7 +5432,7 @@ mod tests {
                 ..Default::default()
             }).unwrap();
             let mut baseline = band.clone();
-            band.enable_signatures();
+            band.enable_signatures(false);
             let mut history = Vec::new();
             let mut quotes = Vec::new();
             let mut seen = HashSet::new();

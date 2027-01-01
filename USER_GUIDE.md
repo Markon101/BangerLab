@@ -353,7 +353,33 @@ Opt-in full-band controls ([FB-01](docs/experiments/full-band-01.md)): `--full-b
   Requires positive `--living-math`, available through `--full-band`. The listener
   hears these replies, so later decisions can change in closed loop.
 
+[Second Wind II](docs/experiments/second-wind-02.md) adds two options
+to both `crosstalk` and `civilization perform`.
+
+- `--signature-refrain` selects one four-note phrase from the first half
+  and lets the other two players take turns quoting it over quieter pads.
+  It favors uneven rhythm and a distinct contour. A phrase played from
+  civilization memory takes priority. Returns depend on available thefts,
+  with a minimum of 16 beats between them. Choose either this option or
+  the original `--signature-return`.
+- `--adaptive-reply` scales spectral answers using space and time since
+  the last accent. It needs positive living math. In this mode
+  `--reply-gain` sets an upper bound (default 3). A ceiling of 2 was easier
+  to hear alongside the piano in the fixed-score comparison. Zero mutes
+  the voice. With `--listen-coupling 0`, space comes from the symbolic band
+  state. With feedback active, the previous beat's audio influences it.
+
+```sh
+d=${BANGERLAB_STUDY_DIR:-/sdcard/Download/BangerLab}
+bangerlab crosstalk --ensemble glass-quartet --seed 5527 --bars 48 \
+  --full-band --signature-refrain --adaptive-reply --reply-gain 2 --out "$d/refrain-$(date +%Y%m%d-%H%M%S)"
+```
+
 ### `afterglow` — Two-Bar Sound-to-Score Ecology (`AFG-01`)
+
+With `--coda-answer`, the first two bars of the coda keep the original call.
+In later epochs the lead answers over a thinner backing. Short codas with
+only one epoch are unchanged. Try `--style prism --bars 56 --coda-answer`.
 
 Composes and synthesizes in strictly causal two-bar epochs (`velvet`, `prism`, `obsidian`, `drift`), discovering resonant tails from a 24-mode `ModalChamber` via 8,192-sample FFT to steer later harmony, replies, and a causal Act IV self-sampled vocal-ghost hook (`15` aligned stems). See [AFG-01](docs/experiments/afterglow-01.md).
 

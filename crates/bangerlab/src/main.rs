@@ -334,6 +334,9 @@ enum Command {
     },
     /// Closed-loop sound-to-score compositional ecology (AFG-01).
     Afterglow {
+        /// Let the lead answer the repeated coda figure and thin the final chord.
+        #[arg(long)]
+        coda_answer: bool,
         #[command(flatten)]
         voices: VoiceArgs,
         #[arg(long)]
@@ -1090,7 +1093,13 @@ struct BandArgs {
     /// Quote an earlier four-note phrase with its rhythm during a later handoff.
     #[arg(long)]
     signature_return: bool,
-    /// Spectral reply amplitude multiplier (0..6, default 1). Zero mutes only replies.
+    /// Repeat one distinctive first-half phrase in two later thefts with sparser backing.
+    #[arg(long, conflicts_with = "signature_return")]
+    signature_refrain: bool,
+    /// Shape each spectral answer by prior space and accent spacing. Gain becomes a ceiling.
+    #[arg(long)]
+    adaptive_reply: bool,
+    /// Spectral reply scale, 0..6 (default 1, adaptive ceiling 3). Zero mutes only replies.
     #[arg(long)]
     reply_gain: Option<f32>,
     /// Independent upper partial motion on the spectral replies (0..1).
@@ -1118,6 +1127,8 @@ impl BandArgs {
         });
         f.conductor = self.conductor.unwrap_or(f.conductor);
         f.signature_return = self.signature_return;
+        f.signature_refrain = self.signature_refrain;
+        f.adaptive_reply = self.adaptive_reply;
         f.reply_gain = self.reply_gain;
         f.validate()?;
         Ok(f)
@@ -2468,6 +2479,7 @@ fn run(cli: Cli) -> Result<()> {
             print_json(&desk::process_bundle(&bundle, &out, &opts)?)
         }
         Command::Afterglow {
+            coda_answer,
             voices,
             out,
             seed,
@@ -2501,10 +2513,11 @@ fn run(cli: Cli) -> Result<()> {
                 rate,
                 write_stems: !no_stems,
             };
-            print_json(&afterglow::generate_with_voices(
+            print_json(&afterglow::generate_with_coda(
                 &out,
                 &opts,
                 voices.seed(seed),
+                coda_answer,
             )?)
         }
         Command::Crosstalk {

@@ -22,6 +22,10 @@ pub struct BandFeatures {
     pub conductor: f32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub signature_return: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signature_refrain: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub adaptive_reply: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_gain: Option<f32>,
 }
@@ -35,6 +39,8 @@ impl BandFeatures {
             conductor: 0.65,
             voice_seed: None,
             signature_return: false,
+            signature_refrain: false,
+            adaptive_reply: false,
             reply_gain: None,
         }
     }
@@ -49,6 +55,14 @@ impl BandFeatures {
             .iter()
             .all(|x| (0.0..=1.0).contains(x)),
             "band depths must be finite in 0..=1",
+        )?;
+        require(
+            !(self.signature_return && self.signature_refrain),
+            "select either signature return or signature refrain",
+        )?;
+        require(
+            !self.adaptive_reply || self.living_math > 0.0,
+            "adaptive replies require nonzero living math",
         )?;
         if let Some(gain) = self.reply_gain {
             require(
@@ -103,6 +117,8 @@ struct MathDecision {
     shifted_notes: usize,
     tuned_notes: usize,
     replies: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_scale: Option<f32>,
 }
 
 impl Performance {
@@ -131,8 +147,8 @@ impl Performance {
                 .cloned()
         });
         band.preserve_contour = features.preserve_contour;
-        if features.signature_return {
-            band.enable_signatures();
+        if features.signature_return || features.signature_refrain {
+            band.enable_signatures(features.signature_refrain);
         }
         band.remembered = std::array::from_fn(|i| {
             motifs[i]
@@ -158,6 +174,7 @@ impl Performance {
 
     pub(super) fn enabled(&self) -> bool {
         self.features.signature_return
+            || self.features.signature_refrain
             || self.features.preserve_contour
             || self.math.is_some()
             || self.features.conductor > 0.0
@@ -218,11 +235,27 @@ impl Performance {
                 }
             }
         }
-        let math = self
-            .math
-            .as_mut()
-            .map(|m| m.shape(&mut plan, obs, chamber, self.features.living_math, opts))
-            .transpose()?;
+        let math = if let Some(m) = &mut self.math {
+            let mut decision = m.shape(&mut plan, obs, chamber, self.features.living_math, opts)?;
+            if self.features.adaptive_reply {
+                // The trace contains the already fused prior-beat space estimate.
+                // With coupling off this is the band's symbolic prior alone.
+                let silence = plan.trace.regime == GrooveRegime::Vacuum;
+                if silence {
+                    m.active.clear();
+                    m.last_reply = None;
+                }
+                decision.reply_scale = Some(reply_scale(
+                    self.features.reply_gain.unwrap_or(3.0),
+                    plan.trace.openness,
+                    m.last_reply.map(|last| beat.saturating_sub(last)),
+                    silence,
+                ));
+            }
+            Some(decision)
+        } else {
+            None
+        };
         self.decisions.push(Decision {
             beat,
             previous_openness: obs
@@ -250,12 +283,9 @@ impl Performance {
         let Some(math) = &mut self.math else {
             return Ok(());
         };
-        let d = self
-            .decisions
-            .last_mut()
-            .and_then(|d| d.math.as_mut())
-            .ok_or("missing math decision")?;
-        let scale = self.features.reply_gain.unwrap_or(1.0);
+        let decision = self.decisions.last_mut().ok_or("missing beat decision")?;
+        let d = decision.math.as_mut().ok_or("missing math decision")?;
+        let scale = d.reply_scale.or(self.features.reply_gain).unwrap_or(1.0);
         if scale == 0.0 {
             return Ok(());
         }
@@ -300,6 +330,7 @@ impl Performance {
                     voice,
                 });
                 d.replies += 1;
+                math.last_reply = Some(decision.beat);
             }
         }
         math.mix(stems, gain_lanes, start, end)
@@ -327,7 +358,21 @@ struct Reply {
     voice: lm::WassersteinMorphVoice,
 }
 
+// Hold one scale for the lifetime of a note. A gap of four beats lets
+// the next accent step out. Rapid replies sit behind the original lead.
+fn reply_scale(ceiling: f32, openness: f32, gap: Option<u32>, silence: bool) -> f32 {
+    if silence || ceiling == 0.0 {
+        return 0.0;
+    }
+    let space = if openness.is_finite() { openness } else { 0.0 };
+    let room = crate::dsp::smooth((space - 0.25) / 0.55);
+    let rest = crate::dsp::smooth(gap.unwrap_or(4) as f32 / 4.0);
+    let floor = ceiling.min(0.72);
+    floor + (ceiling - floor) * room * rest
+}
+
 struct MathBand {
+    last_reply: Option<u32>,
     root: u8,
     rate: u32,
     seconds: f64,
@@ -376,6 +421,7 @@ impl MathBand {
             groove,
             sabra,
             active: Vec::new(),
+            last_reply: None,
         })
     }
 
@@ -460,6 +506,7 @@ impl MathBand {
             shifted_notes,
             tuned_notes,
             replies: 0,
+            reply_scale: None,
         })
     }
 
@@ -629,6 +676,36 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn adaptive_scale_is_bounded_and_respects_silence() {
+        for ceiling in [0.0, 0.3, 1.0, 3.0, 4.0, 6.0] {
+            for openness in [f32::NAN, f32::INFINITY, -1.0, 0.3, 0.6, 0.9, 1.0] {
+                let mut last = 0.0;
+                for gap in 0..8 {
+                    let value = reply_scale(ceiling, openness, Some(gap), false);
+                    assert!((last..=ceiling).contains(&value));
+                    assert_eq!(reply_scale(ceiling, openness, Some(gap), true), 0.0);
+                    last = value;
+                }
+            }
+        }
+        assert!(reply_scale(4.0, 0.8, None, false) > reply_scale(4.0, 0.3, None, false));
+        assert!(reply_scale(4.0, 0.8, Some(1), false) < reply_scale(4.0, 0.8, None, false));
+        assert!(BandFeatures {
+            adaptive_reply: true,
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
+        assert!(BandFeatures {
+            signature_return: true,
+            signature_refrain: true,
+            ..Default::default()
+        }
+        .validate()
+        .is_err());
     }
 
     #[test]

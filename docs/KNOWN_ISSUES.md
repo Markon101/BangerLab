@@ -1,5 +1,15 @@
 # Known issues
 
+- [Second Wind II](experiments/second-wind-02.md) schedules up to two
+  refrain returns. A short performance, limited competition, competing
+  recalls or a silence can prevent a complete pair. Only the opening four
+  attacks of a longer saved motif are eligible for priority. Score fidelity
+  did not guarantee recognition in Iron Choir.
+- The adaptive reply holds its chosen gain for each note. Feedback can
+  influence later notes, so isolate the voice on an open-loop score before
+  comparing complete performances. The new Afterglow answer requires more
+  than one coda epoch to change the score.
+
 - [Second Wind](experiments/second-wind-01.md) records first-half phrases
   for a single performance. A later theft may never occur, and future
   silence can interrupt a quotation. Traces record the scheduled phrase

@@ -1037,7 +1037,7 @@ fn independent_reply_scale_preserves_open_loop_score() {
     .validate()
     .is_err());
     let d = Work::new("scale");
-    for dir in ["base", "0", "1", "4"] {
+    for dir in ["base", "0", "1", "4", "adaptive"] {
         let mut args = vec![
             "crosstalk",
             "--ensemble",
@@ -1059,7 +1059,9 @@ fn independent_reply_scale_preserves_open_loop_score() {
             "--out",
             dir,
         ];
-        if dir != "base" {
+        if dir == "adaptive" {
+            args.extend(["--adaptive-reply", "--reply-gain", "4"]);
+        } else if dir != "base" {
             args.extend(["--reply-gain", dir]);
         }
         d.run(&args);
@@ -1072,10 +1074,79 @@ fn independent_reply_scale_preserves_open_loop_score() {
         .unwrap()
         .iter()
         .all(|d| d["math"]["replies"] == 0));
-    for dir in ["0", "4"] {
+    let adaptive = d.data("adaptive/band-decisions.json");
+    let scales: Vec<_> = adaptive["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["math"]["replies"].as_u64().unwrap() > 0)
+        .map(|d| d["math"]["reply_scale"].as_f64().unwrap())
+        .collect();
+    assert!(scales.iter().all(|v| (0.0..=4.0).contains(v)));
+    assert!(scales.windows(2).any(|p| p[0] != p[1]));
+    for dir in ["0", "4", "adaptive"] {
         assert!(
             fs::read(d.0.join("base/master.wav")).unwrap()
                 != fs::read(d.0.join(dir).join("master.wav")).unwrap()
         );
     }
+}
+
+#[test]
+fn coda_answer_changes_only_later_epochs() {
+    let d = Work::new("coda");
+    for dir in ["default", "answer"] {
+        let mut args = vec![
+            "afterglow",
+            "--style",
+            "prism",
+            "--bars",
+            "32",
+            "--seed",
+            "6203",
+            "--rate",
+            "12000",
+            "--no-stems",
+            "--out",
+            dir,
+        ];
+        if dir == "answer" {
+            args.push("--coda-answer");
+        }
+        d.run(&args);
+    }
+    let read = |dir: &str| -> Score { load_json(&d.0.join(dir).join("score.json")).unwrap() };
+    let base = read("default");
+    let answer = read("answer");
+    let start = 30 * 4 * bangerlab::music::PPQ; // Prism is in 4/4.
+    let prefix = |s: &Score| {
+        s.tracks
+            .iter()
+            .map(|t| {
+                t.notes
+                    .iter()
+                    .take_while(|n| n.tick < start)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        serde_json::to_value(prefix(&base)).unwrap(),
+        serde_json::to_value(prefix(&answer)).unwrap()
+    );
+    assert_eq!(base.total_ticks(), answer.total_ticks());
+    let cantor = |s: &Score| {
+        s.tracks
+            .iter()
+            .find(|t| t.name == "cantor-lead")
+            .unwrap()
+            .notes
+            .iter()
+            .filter(|n| n.tick >= start)
+            .count()
+    };
+    assert_eq!(cantor(&base), 0);
+    assert_eq!(cantor(&answer), 1);
+    answer.validate().unwrap();
 }
